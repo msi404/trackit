@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+src-tauri/target/
+src-tauri/gen/
+/Trackit.exe
+/WebView2Loader.dll
+.env*
+!.env.example
+*.log
+*.tsbuildinfo

@@ -1,0 +1,189 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import fixtures from "@/fixtures/workspace.json";
+import { workspaceSchema } from "@/types/workspace";
+import { DashboardContext } from "./context";
+import { TimeProvider } from "./Duration";
+import TicketDetail from "./TicketDetail";
+
+function showTicket(unavailable = false, additionalSources = false) {
+  const report = workspaceSchema.parse(fixtures)[0];
+  const ticket = report.tickets[0];
+  const at = (seconds: number) => new Date(seconds * 1000).toISOString();
+  const note = (seconds: number, author: string, text: string) => ({
+    id: String(seconds),
+    at: at(seconds),
+    author,
+    text,
+  });
+  const correction = note(
+    40,
+    "Developer",
+    "I moved this to Pending by mistake.",
+  );
+  const qa = note(
+    500,
+    "QA",
+    "Verification failed. " + "Test details. ".repeat(35),
+  );
+  ticket.comments = unavailable
+    ? []
+    : [
+        correction,
+        qa,
+        note(900, "Developer", "Waiting for the backend."),
+        note(4100, "Reviewer", "The fix has shipped."),
+        note(5200, "Reviewer", "Confirmed after completion."),
+      ];
+  ticket.visits = [
+    "Pending",
+    "In development",
+    "Progress review",
+    "Pending",
+    "Done",
+  ].map((status, index) => ({
+    at: at([0, 5, 15, 100, 5200][index]),
+    status,
+    elapsedMs: [5, 10, 85, 5100, 0][index] * 1000,
+    completed: status === "Done",
+    ongoing: false,
+    reason: index === 0 ? "Uncategorized" : index === 3 ? "Bug" : null,
+    area: !unavailable && index === 3 ? "Backend" : undefined,
+    relatedKeys: !unavailable && index === 3 ? ["API-126"] : [],
+    reviewedCount: status === "Pending" ? ticket.comments.length : 0,
+    sources: unavailable
+      ? []
+      : index === 0
+        ? [{ commentId: correction.id, signals: ["Accidental move"] }]
+        : index === 3
+          ? [
+              { commentId: qa.id, signals: ["Failure reported"] },
+              { commentId: "900", signals: ["Dependency", "Backend"] },
+              { commentId: "4100", signals: ["Follow-up"] },
+            ]
+          : [],
+    explanation:
+      index === 0
+        ? "Accidental change"
+        : index === 3
+          ? "A failed test and a backend dependency were reported."
+          : undefined,
+  }));
+  if (additionalSources) {
+    ticket.comments.splice(4, 0, note(4800, "QA", "Retest passed."));
+    ticket.visits[3].sources.push({
+      commentId: "4800",
+      signals: ["Follow-up"],
+    });
+    for (const v of ticket.visits) {
+      if (v.reason) v.reviewedCount = ticket.comments.length;
+    }
+  }
+  ticket.totals = [
+    { status: "Pending", elapsedMs: 5105000 },
+    { status: "Progress review", elapsedMs: 85000 },
+    { status: "In development", elapsedMs: 10000 },
+  ];
+  ticket.totalMs = 5200000;
+  const user = userEvent.setup();
+  render(
+    <TimeProvider>
+      <DashboardContext
+        value={{
+          report,
+          open: () => {},
+          sample: false,
+          status: "",
+          filter: () => {},
+          activityDate: (iso) => iso,
+          missingComments: unavailable ? [ticket.key] : [],
+        }}
+      >
+        <TicketDetail ticket={ticket} close={() => {}} />
+      </DashboardContext>
+    </TimeProvider>,
+  );
+  return user;
+}
+
+it("shows the full conversation once, including later replies and comments at completion", async () => {
+  const user = showTicket();
+  const history = within(screen.getByRole("list", { name: "Status history" }));
+  const visits = history.getAllByRole("listitem");
+  expect(history.getAllByRole("article")).toHaveLength(5);
+  expect(within(visits[2]).getByText(/by mistake/)).toBeVisible();
+  await user.click(
+    within(visits[0]).getByRole("button", { name: /Show source/ }),
+  );
+  expect(within(visits[2]).getByRole("article")).toHaveFocus();
+  const second = within(visits[3]);
+  expect(second.getByText(/Verification failed/)).toBeVisible();
+  expect(second.getByText("3 cited · 5 comments reviewed")).toBeVisible();
+  expect(second.getByText("Backend")).toBeVisible();
+  expect(second.getByText("API-126")).toBeVisible();
+  expect(second.getByText("Dependency · Backend")).toBeVisible();
+  const reply = second.getByRole("button", { name: /Show source #900/ });
+  reply.focus();
+  await user.keyboard("{Enter}");
+  expect(second.getAllByRole("article")[1]).toHaveFocus();
+  expect(within(visits[3]).getByText(/Waiting for the backend/)).toBeVisible();
+  expect(within(visits[3]).getByText(/fix has shipped/)).toBeVisible();
+  expect(within(visits[4]).getByText(/after completion/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: /^Pending ·/ }));
+  expect(history.getByText(/by mistake/)).toBeVisible();
+  expect(history.getAllByRole("article")).toHaveLength(4);
+  expect(history.queryByRole("button", { name: /Show source/ })).toBeNull();
+  await user.click(screen.getByRole("tab", { name: "Comments (5)" }));
+  const thread = within(screen.getByRole("region", { name: "All comments" }));
+  expect(thread.getAllByRole("article")).toHaveLength(5);
+  expect(thread.getAllByText("Pending reason source")).toHaveLength(4);
+  expect(thread.getByText(/after completion/)).toBeVisible();
+});
+
+it("switches ticket tabs with the arrow keys and preserves the history filter", async () => {
+  const user = showTicket();
+  await user.click(screen.getByRole("button", { name: /^Pending/ }));
+  const history = screen.getByRole("tab", { name: "History" });
+  history.focus();
+  await user.keyboard("{ArrowRight}");
+  expect(
+    await screen.findByRole("tabpanel", { name: "Comments (5)" }),
+  ).toBeVisible();
+  expect(screen.getByRole("tab", { selected: true })).toHaveFocus();
+  await user.keyboard("{ArrowLeft}");
+  expect(
+    await screen.findByRole("tabpanel", { name: "History" }),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Show all visits" })).toBeVisible();
+});
+
+it("distinguishes unavailable comments from a complete empty conversation", async () => {
+  const user = showTicket(true);
+  await user.click(screen.getByRole("tab", { name: "Comments" }));
+  expect(
+    screen.getByText(/Comments unavailable in this snapshot/),
+  ).toBeVisible();
+  expect(screen.queryByText(/No visible comments/)).toBeNull();
+});
+it("expands every cited reply in long discussions and jumps to the last source", async () => {
+  const user = showTicket(false, true);
+  const history = within(screen.getByRole("list", { name: "Status history" }));
+  const review = within(
+    history.getAllByRole("region", { name: "Pending analysis" })[1],
+  );
+  expect(review.getByText("4 cited · 6 comments reviewed")).toBeVisible();
+  const more = review.getByRole("button", { name: "Show 1 more" });
+  expect(more).toHaveAttribute("aria-expanded", "false");
+  await user.click(more);
+  expect(review.getAllByRole("button", { name: /Show source/ })).toHaveLength(
+    4,
+  );
+  await user.click(review.getByRole("button", { name: /Show source #4800/ }));
+  expect(history.getByText("Retest passed.").closest("article")).toHaveFocus();
+  expect(history.getAllByRole("article")).toHaveLength(6);
+  await user.click(review.getByRole("button", { name: "Show less" }));
+  expect(
+    review.queryByRole("button", { name: /Show source #4800/ }),
+  ).toBeNull();
+});

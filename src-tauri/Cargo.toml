@@ -1,0 +1,42 @@
+[package]
+name = "trackit"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json"] }
+tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "macros"] }
+futures-util = "0.3"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+keyring = { version = "3", features = ["windows-native"] }
+uuid = "1"
+zeroize = "1"
+open = "5"
+regex = "1"
+unicode-normalization = "0.1"
+model2vec-rs = { version = "0.6.1", default-features = false, features = ["local-only"] }
+# Select the tokenizer regex backend directly. model2vec-rs's bundled feature
+# also enables the esaxx C++ trainer, adding a MinGW DLL to the portable app.
+tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security_Credentials", "Win32_Security_Cryptography"] }
+
+[dev-dependencies]
+wiremock = "0.6"
+tempfile = "3"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = "symbols"

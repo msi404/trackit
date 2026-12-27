@@ -1,0 +1,137 @@
+[
+  {
+    "label": "A backend blocker",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "QA verification failed on the location filter.",
+        "cited": true
+      },
+      {
+        "author": "Reviewer",
+        "text": "Thanks, I’ll check.",
+        "cited": false
+      },
+      {
+        "author": "Developer",
+        "text": "No further frontend changes are required. Waiting for the backend fix.",
+        "cited": true
+      }
+    ],
+    "reason": "Bug",
+    "area": "Backend",
+    "method": "Rules",
+    "summary": "QA reported a failure. The developer’s reply points to the backend. The acknowledgment adds no evidence."
+  },
+  {
+    "label": "No visit to Pending",
+    "status": "In QA",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "Customer details vanish as soon as I reload.",
+        "cited": false
+      }
+    ],
+    "reason": null,
+    "area": null,
+    "method": "Skipped",
+    "summary": "This ticket has never entered Pending. Trackit still counts time and displays the comment. There is no return to explain."
+  },
+  {
+    "label": "A clear QA failure",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "QA verification failed. I cannot save my changes.",
+        "cited": true
+      }
+    ],
+    "reason": "Bug",
+    "area": null,
+    "method": "Rules",
+    "summary": "The failed check is explicit. The rules identify a bug without an embedding. A failure alone tells us little about who should fix it."
+  },
+  {
+    "label": "An indirect failure",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "Customer details vanish as soon as I reload.",
+        "cited": true
+      }
+    ],
+    "reason": "Bug",
+    "area": null,
+    "method": "Similar wording",
+    "summary": "The wording resembles examples of lost changes. The local model helps flag a likely failure even though the comment never says “bug”."
+  },
+  {
+    "label": "A testing question",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "Please clarify which account to use for testing.",
+        "cited": true
+      }
+    ],
+    "reason": "Clarification",
+    "area": null,
+    "method": "Rules",
+    "summary": "The tester needs instructions for an existing feature. They have not reported a failed check."
+  },
+  {
+    "label": "A product decision",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "Analyst",
+        "text": "Should archived orders be visible to everyone?",
+        "cited": true
+      }
+    ],
+    "reason": "Business question",
+    "area": "Product",
+    "method": "Rules",
+    "summary": "The team needs to decide who can see archived orders. The answer could change the requirement."
+  },
+  {
+    "label": "An accidental move",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "Developer",
+        "text": "I moved this ticket to Pending by mistake.",
+        "cited": true
+      }
+    ],
+    "reason": "Uncategorized",
+    "area": null,
+    "method": "Rules",
+    "summary": "Jira recorded the move, so the visit still counts. The correction explains why it happened without implying a defect."
+  },
+  {
+    "label": "A disputed report",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "Bug found.",
+        "cited": true
+      },
+      {
+        "author": "Analyst",
+        "text": "Not a defect. Working as designed.",
+        "cited": true
+      }
+    ],
+    "reason": "Uncategorized",
+    "area": null,
+    "method": "Rules",
+    "summary": "A later comment disputes the original report. Both remain available for review. A successful retest alone would leave the original failure intact."
+  }
+]

@@ -1,0 +1,49 @@
+use serde::{Serialize, Serializer};
+use thiserror::Error;
+
+/// Fixed user-facing messages. Raw HTTP errors and credential values never cross IPC.
+#[derive(Debug, Error, PartialEq)]
+pub enum AppError {
+    #[error("Enter a Jira Cloud site such as team.atlassian.net.")]
+    Site,
+    #[error("Windows sign-in was cancelled.")]
+    Cancelled,
+    #[error("Could not open the Windows credentials prompt.")]
+    Prompt,
+    #[error("Enter your Atlassian email and a scoped Jira API token in the Windows prompt.")]
+    Credentials,
+    #[error("Connect Jira to load or refresh tickets.")]
+    Disconnected,
+    #[error("Windows Credential Manager could not read or save the connection.")]
+    Vault,
+    #[error("The saved workspace could not be opened or saved for this Windows user.")]
+    Storage,
+    #[error(
+        "Jira rejected the credentials. Check the site, email, token and expiration, then reconnect."
+    )]
+    Unauthorized,
+    #[error("Jira denied read access. Check project permissions and token scopes.")]
+    Forbidden,
+    #[error("The Jira site or requested resource was not found.")]
+    NotFound,
+    #[error("Jira is limiting requests. Wait a moment and try again.")]
+    RateLimit,
+    #[error("Cannot reach Jira. Check your connection and try again.")]
+    Network,
+    #[error("Jira returned incomplete or unexpected data. Refresh to try again.")]
+    InvalidResponse,
+    #[error("Trackit could not analyze this snapshot. Reopen Trackit to try again.")]
+    Analysis,
+    #[error("Select a valid Jira project and sprint.")]
+    Scope,
+    #[error("Unable to open that Jira page in your browser.")]
+    Open,
+}
+
+impl Serialize for AppError {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.to_string())
+    }
+}
+
+pub type Result<T> = std::result::Result<T, AppError>;

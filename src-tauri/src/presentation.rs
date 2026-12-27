@@ -1,0 +1,317 @@
+use crate::application::{Report, TicketReport};
+use crate::domain::{Area, Comment, Reason, Signal, Status, Visit};
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dashboard {
+    name: String,
+    as_of: DateTime<Utc>,
+    total_ms: i64,
+    pending_count: usize,
+    tickets: Vec<Ticket>,
+    totals: Vec<Total>,
+    reasons: Vec<Count>,
+}
+
+#[derive(Serialize)]
+struct Count {
+    reason: &'static str,
+    count: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Total {
+    status: String,
+    elapsed_ms: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Ticket {
+    key: String,
+    title: String,
+    total_ms: i64,
+    totals: Vec<Total>,
+    visits: Vec<Interval>,
+    links: Vec<Related>,
+    comments: Vec<Evidence>,
+}
+
+#[derive(Serialize)]
+struct Related {
+    key: String,
+    title: String,
+    relation: String,
+    status: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Interval {
+    status: String,
+    completed: bool,
+    at: DateTime<Utc>,
+    elapsed_ms: i64,
+    ongoing: bool,
+    reason: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    explanation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    area: Option<&'static str>,
+    reviewed_count: usize,
+    sources: Vec<Citation>,
+    related_keys: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Citation {
+    comment_id: String,
+    signals: Vec<&'static str>,
+}
+
+#[derive(Serialize)]
+struct Evidence {
+    id: String,
+    author: String,
+    at: DateTime<Utc>,
+    text: String,
+}
+
+fn status_label(status: Status) -> String {
+    match status {
+        Status::Development => "In development",
+        Status::CodeReview => "Code review",
+        Status::ReadyForQa => "Ready for QA",
+        Status::InQa => "In QA",
+        Status::Pending => "Pending",
+        Status::Done => "Done",
+        Status::Other(name) | Status::Completed(name) => return name,
+    }
+    .into()
+}
+
+fn reason_label(reason: Reason) -> &'static str {
+    match reason {
+        Reason::Bug => "Bug",
+        Reason::Clarification => "Clarification",
+        Reason::BusinessQuestion => "Business question",
+        Reason::Uncategorized => "Uncategorized",
+    }
+}
+
+fn area_label(area: Area) -> &'static str {
+    match area {
+        Area::Backend => "Backend",
+        Area::Frontend => "Frontend",
+        Area::TestEnvironment => "Test environment",
+        Area::Product => "Product",
+        Area::External => "External dependency",
+    }
+}
+
+fn signal_label(signal: Signal) -> &'static str {
+    match signal {
+        Signal::Failure => "Failure reported",
+        Signal::Expected => "Expected result",
+        Signal::Actual => "Observed result",
+        Signal::Decision => "Decision needed",
+        Signal::Clarification => "Clarification requested",
+        Signal::Dependency => "Dependency",
+        Signal::Correction => "Accidental move",
+        Signal::Disputed => "Defect disputed",
+        Signal::Resolution => "Follow-up",
+        Signal::Context(area) => area_label(area),
+        Signal::RuledOut(Area::Backend) => "Backend ruled out",
+        Signal::RuledOut(Area::Frontend) => "Frontend ruled out",
+        Signal::RuledOut(_) => "Area ruled out",
+        Signal::Similarity => "Similar wording",
+    }
+}
+
+fn totals(values: BTreeMap<Status, i64>) -> Vec<Total> {
+    values
+        .into_iter()
+        .map(|(status, elapsed_ms)| Total {
+            status: status_label(status),
+            elapsed_ms,
+        })
+        .collect()
+}
+
+impl From<Comment> for Evidence {
+    fn from(c: Comment) -> Self {
+        Self {
+            id: c.id,
+            author: c.author,
+            at: c.at,
+            text: c.text,
+        }
+    }
+}
+
+impl From<Visit> for Interval {
+    fn from(visit: Visit) -> Self {
+        let event = visit.event;
+        let reason = visit
+            .review
+            .as_ref()
+            .map(|review| reason_label(review.reason));
+        let review = visit.review.unwrap_or_default();
+        Self {
+            completed: event.status.completed(),
+            status: status_label(event.status),
+            at: event.at,
+            elapsed_ms: visit.elapsed_ms,
+            ongoing: visit.ongoing,
+            reason,
+            explanation: review.explanation,
+            area: review.area.map(area_label),
+            reviewed_count: review.reviewed_count,
+            sources: review
+                .sources
+                .into_iter()
+                .map(|source| Citation {
+                    comment_id: source.comment_id,
+                    signals: source.signals.into_iter().map(signal_label).collect(),
+                })
+                .collect(),
+            related_keys: review.related_keys,
+        }
+    }
+}
+
+impl From<TicketReport> for Ticket {
+    fn from(ticket: TicketReport) -> Self {
+        Self {
+            key: ticket.key,
+            title: ticket.title,
+            total_ms: ticket.timeline.totals_ms.values().sum(),
+            totals: totals(ticket.timeline.totals_ms),
+            visits: ticket.timeline.visits.into_iter().map(Into::into).collect(),
+            comments: ticket.comments.into_iter().map(Into::into).collect(),
+            links: ticket
+                .links
+                .into_iter()
+                .map(|l| Related {
+                    key: l.key,
+                    title: l.title,
+                    relation: l.relation,
+                    status: l.status,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<Report> for Dashboard {
+    fn from(report: Report) -> Self {
+        Self {
+            name: report.name,
+            as_of: report.as_of,
+            total_ms: report.totals_ms.values().sum(),
+            pending_count: report.counts.values().sum(),
+            tickets: report.tickets.into_iter().map(Into::into).collect(),
+            totals: totals(report.totals_ms),
+            reasons: report
+                .counts
+                .into_iter()
+                .map(|(reason, count)| Count {
+                    reason: reason_label(reason),
+                    count,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::{PendingClassifier, discussion::ConversationEngine};
+    use crate::domain::{Event, timeline};
+    use chrono::Duration;
+    use serde::Deserialize;
+
+    #[derive(Deserialize)]
+    struct Example {
+        label: String,
+        status: String,
+        comments: Vec<Note>,
+        reason: Option<String>,
+        area: Option<String>,
+        method: String,
+    }
+
+    #[derive(Deserialize)]
+    struct Note {
+        author: String,
+        text: String,
+        cited: bool,
+    }
+
+    // The About page is available offline. Keep its worked examples in sync
+    // with the same engine and presentation labels used for live tickets.
+    #[test]
+    fn about_examples_match_the_conversation_engine() {
+        let examples: Vec<Example> =
+            serde_json::from_str(include_str!("../../src/features/about/examples.json")).unwrap();
+        let start = DateTime::UNIX_EPOCH;
+        let end = start + Duration::days(1);
+        for example in examples {
+            let status = match example.status.as_str() {
+                "In QA" => Status::InQa,
+                "Pending" => Status::Pending,
+                other => panic!("Unsupported example status {other}"),
+            };
+            let history = timeline(vec![Event { at: start, status }], end).unwrap();
+            let comments = example
+                .comments
+                .iter()
+                .enumerate()
+                .map(|(i, note)| Comment {
+                    id: i.to_string(),
+                    at: start + Duration::minutes(i as i64 * 45),
+                    author: note.author.clone(),
+                    text: note.text.clone(),
+                })
+                .collect::<Vec<_>>();
+            let mut results = ConversationEngine.classify(&history.visits, &comments, &[], end);
+            let mut visit = history.visits.into_iter().next().unwrap();
+            visit.review = results.remove(&0);
+            let data = Interval::from(visit);
+            let label = &example.label;
+            assert_eq!(data.reason, example.reason.as_deref(), "{label}");
+            assert_eq!(data.area, example.area.as_deref(), "{label}");
+            let method = if data.reason.is_none() {
+                "Skipped"
+            } else if data
+                .sources
+                .iter()
+                .any(|source| source.signals.contains(&"Similar wording"))
+            {
+                "Similar wording"
+            } else {
+                "Rules"
+            };
+            assert_eq!(method, example.method, "{label}");
+            assert_eq!(
+                data.reviewed_count,
+                if method == "Skipped" {
+                    0
+                } else {
+                    comments.len()
+                },
+                "{label}"
+            );
+            for (note, comment) in example.comments.iter().zip(&comments) {
+                let cited = data.sources.iter().any(|s| s.comment_id == comment.id);
+                assert_eq!(cited, note.cited, "{label} comment {}", comment.id);
+            }
+        }
+    }
+}

@@ -1,0 +1,959 @@
+[
+  {
+    "name": "Sprint 24",
+    "asOf": "2026-12-23T15:00:00Z",
+    "totalMs": 396000000,
+    "pendingCount": 4,
+    "tickets": [
+      {
+        "key": "WEB-248",
+        "title": "Add filters to the orders table",
+        "totalMs": 70200000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 32400000
+          },
+          {
+            "status": "Code review",
+            "elapsedMs": 9000000
+          },
+          {
+            "status": "Ready for QA",
+            "elapsedMs": 6300000
+          },
+          {
+            "status": "In QA",
+            "elapsedMs": 7200000
+          },
+          {
+            "status": "Pending",
+            "elapsedMs": 15300000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-22T19:30:00Z",
+            "elapsedMs": 32400000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Code review",
+            "completed": false,
+            "at": "2026-12-23T04:30:00Z",
+            "elapsedMs": 9000000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Ready for QA",
+            "completed": false,
+            "at": "2026-12-23T07:00:00Z",
+            "elapsedMs": 6300000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-23T08:45:00Z",
+            "elapsedMs": 7200000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Pending",
+            "completed": false,
+            "at": "2026-12-23T10:45:00Z",
+            "elapsedMs": 15300000,
+            "ongoing": true,
+            "reason": "Business question",
+            "explanation": "A comment asks for a business rule, scope decision or approval.",
+            "area": "Product",
+            "reviewedCount": 1,
+            "sources": [
+              {
+                "commentId": "WEB-248-1",
+                "signals": [
+                  "Decision needed"
+                ]
+              }
+            ],
+            "relatedKeys": []
+          }
+        ],
+        "links": [
+          {
+            "key": "API-126",
+            "title": "Expose archived order status",
+            "relation": "Blocked by",
+            "status": null
+          }
+        ],
+        "comments": [
+          {
+            "id": "WEB-248-1",
+            "author": "Maya Chen",
+            "at": "2026-12-23T10:45:00Z",
+            "text": "Should archived orders appear in the default view? We need a product decision before we can sign off."
+          }
+        ]
+      },
+      {
+        "key": "WEB-246",
+        "title": "Update checkout validation",
+        "totalMs": 63900000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 45000000
+          },
+          {
+            "status": "Code review",
+            "elapsedMs": 18900000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-22T21:15:00Z",
+            "elapsedMs": 45000000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Code review",
+            "completed": false,
+            "at": "2026-12-23T09:45:00Z",
+            "elapsedMs": 18900000,
+            "ongoing": true,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          }
+        ],
+        "links": [],
+        "comments": []
+      },
+      {
+        "key": "WEB-243",
+        "title": "Improve mobile navigation",
+        "totalMs": 53100000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 21600000
+          },
+          {
+            "status": "Code review",
+            "elapsedMs": 5400000
+          },
+          {
+            "status": "Ready for QA",
+            "elapsedMs": 3600000
+          },
+          {
+            "status": "In QA",
+            "elapsedMs": 15300000
+          },
+          {
+            "status": "Pending",
+            "elapsedMs": 7200000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-23T00:15:00Z",
+            "elapsedMs": 21600000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Code review",
+            "completed": false,
+            "at": "2026-12-23T06:15:00Z",
+            "elapsedMs": 5400000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Ready for QA",
+            "completed": false,
+            "at": "2026-12-23T07:45:00Z",
+            "elapsedMs": 3600000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-23T08:45:00Z",
+            "elapsedMs": 5400000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Pending",
+            "completed": false,
+            "at": "2026-12-23T10:15:00Z",
+            "elapsedMs": 7200000,
+            "ongoing": false,
+            "reason": "Clarification",
+            "explanation": "A comment requests an explanation, reproduction steps or test instructions.",
+            "reviewedCount": 1,
+            "sources": [
+              {
+                "commentId": "WEB-243-1",
+                "signals": [
+                  "Clarification requested"
+                ]
+              }
+            ],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-23T12:15:00Z",
+            "elapsedMs": 9900000,
+            "ongoing": true,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          }
+        ],
+        "links": [],
+        "comments": [
+          {
+            "id": "WEB-243-1",
+            "author": "Liam Patel",
+            "at": "2026-12-23T10:15:00Z",
+            "text": "Can you share the device size and steps for testing the collapsed menu?"
+          }
+        ]
+      },
+      {
+        "key": "WEB-241",
+        "title": "Build the payment history view",
+        "totalMs": 37800000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 37800000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-23T04:30:00Z",
+            "elapsedMs": 37800000,
+            "ongoing": true,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          }
+        ],
+        "links": [],
+        "comments": []
+      },
+      {
+        "key": "WEB-239",
+        "title": "Add CSV export to reports",
+        "totalMs": 68400000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 30600000
+          },
+          {
+            "status": "Code review",
+            "elapsedMs": 14400000
+          },
+          {
+            "status": "Ready for QA",
+            "elapsedMs": 23400000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-22T20:00:00Z",
+            "elapsedMs": 30600000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Code review",
+            "completed": false,
+            "at": "2026-12-23T04:30:00Z",
+            "elapsedMs": 14400000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Ready for QA",
+            "completed": false,
+            "at": "2026-12-23T08:30:00Z",
+            "elapsedMs": 23400000,
+            "ongoing": true,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          }
+        ],
+        "links": [
+          {
+            "key": "API-114",
+            "title": "Stream CSV exports",
+            "relation": "Related to",
+            "status": null
+          }
+        ],
+        "comments": []
+      },
+      {
+        "key": "WEB-236",
+        "title": "Fix session timeout redirect",
+        "totalMs": 27000000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 12600000
+          },
+          {
+            "status": "Code review",
+            "elapsedMs": 3600000
+          },
+          {
+            "status": "Ready for QA",
+            "elapsedMs": 1800000
+          },
+          {
+            "status": "In QA",
+            "elapsedMs": 3600000
+          },
+          {
+            "status": "Pending",
+            "elapsedMs": 5400000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-23T07:30:00Z",
+            "elapsedMs": 12600000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Code review",
+            "completed": false,
+            "at": "2026-12-23T11:00:00Z",
+            "elapsedMs": 3600000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Ready for QA",
+            "completed": false,
+            "at": "2026-12-23T12:00:00Z",
+            "elapsedMs": 1800000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-23T12:30:00Z",
+            "elapsedMs": 3600000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Pending",
+            "completed": false,
+            "at": "2026-12-23T13:30:00Z",
+            "elapsedMs": 5400000,
+            "ongoing": true,
+            "reason": "Bug",
+            "explanation": "A comment reports a failed check or unexpected behavior. The discussion points to a backend dependency.",
+            "area": "Backend",
+            "reviewedCount": 2,
+            "sources": [
+              {
+                "commentId": "WEB-236-1",
+                "signals": [
+                  "Failure reported"
+                ]
+              },
+              {
+                "commentId": "WEB-236-2",
+                "signals": [
+                  "Dependency",
+                  "Backend"
+                ]
+              }
+            ],
+            "relatedKeys": [
+              "API-121"
+            ]
+          }
+        ],
+        "links": [
+          {
+            "key": "API-121",
+            "title": "[BE] Reject expired sessions",
+            "relation": "Blocked by",
+            "status": null
+          }
+        ],
+        "comments": [
+          {
+            "id": "WEB-236-1",
+            "author": "Maya Chen",
+            "at": "2026-12-23T13:30:00Z",
+            "text": "The session expires, but the page stays on the dashboard instead of redirecting to sign in."
+          },
+          {
+            "id": "WEB-236-2",
+            "author": "Alex Kim",
+            "at": "2026-12-23T14:35:00Z",
+            "text": "The API still returns 200 for an expired session. We are blocked by API-121 until the backend fix is deployed."
+          }
+        ]
+      },
+      {
+        "key": "WEB-232",
+        "title": "Add profile photo upload",
+        "totalMs": 54000000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 23400000
+          },
+          {
+            "status": "Code review",
+            "elapsedMs": 7200000
+          },
+          {
+            "status": "Ready for QA",
+            "elapsedMs": 5400000
+          },
+          {
+            "status": "In QA",
+            "elapsedMs": 7200000
+          },
+          {
+            "status": "Pending",
+            "elapsedMs": 10800000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-22T16:00:00Z",
+            "elapsedMs": 23400000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Code review",
+            "completed": false,
+            "at": "2026-12-22T22:30:00Z",
+            "elapsedMs": 7200000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Ready for QA",
+            "completed": false,
+            "at": "2026-12-23T00:30:00Z",
+            "elapsedMs": 5400000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-23T02:00:00Z",
+            "elapsedMs": 4500000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Pending",
+            "completed": false,
+            "at": "2026-12-23T03:15:00Z",
+            "elapsedMs": 10800000,
+            "ongoing": false,
+            "reason": "Clarification",
+            "explanation": "A comment requests an explanation, reproduction steps or test instructions.",
+            "reviewedCount": 1,
+            "sources": [
+              {
+                "commentId": "WEB-232-1",
+                "signals": [
+                  "Clarification requested"
+                ]
+              }
+            ],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-23T06:15:00Z",
+            "elapsedMs": 2700000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Done",
+            "completed": true,
+            "at": "2026-12-23T07:00:00Z",
+            "elapsedMs": 0,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          }
+        ],
+        "links": [
+          {
+            "key": "API-103",
+            "title": "Accept profile image uploads",
+            "relation": "Related to",
+            "status": null
+          }
+        ],
+        "comments": [
+          {
+            "id": "WEB-232-1",
+            "author": "Liam Patel",
+            "at": "2026-12-23T03:15:00Z",
+            "text": "Where can QA find the supported image formats for this test?"
+          }
+        ]
+      },
+      {
+        "key": "WEB-229",
+        "title": "Refresh empty search results",
+        "totalMs": 21600000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 10800000
+          },
+          {
+            "status": "Code review",
+            "elapsedMs": 2700000
+          },
+          {
+            "status": "Ready for QA",
+            "elapsedMs": 2700000
+          },
+          {
+            "status": "In QA",
+            "elapsedMs": 5400000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-22T20:00:00Z",
+            "elapsedMs": 10800000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Code review",
+            "completed": false,
+            "at": "2026-12-22T23:00:00Z",
+            "elapsedMs": 2700000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Ready for QA",
+            "completed": false,
+            "at": "2026-12-22T23:45:00Z",
+            "elapsedMs": 2700000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-23T00:30:00Z",
+            "elapsedMs": 5400000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Done",
+            "completed": true,
+            "at": "2026-12-23T02:00:00Z",
+            "elapsedMs": 0,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          }
+        ],
+        "links": [],
+        "comments": []
+      }
+    ],
+    "totals": [
+      {
+        "status": "In development",
+        "elapsedMs": 214200000
+      },
+      {
+        "status": "Code review",
+        "elapsedMs": 61200000
+      },
+      {
+        "status": "Ready for QA",
+        "elapsedMs": 43200000
+      },
+      {
+        "status": "In QA",
+        "elapsedMs": 38700000
+      },
+      {
+        "status": "Pending",
+        "elapsedMs": 38700000
+      }
+    ],
+    "reasons": [
+      {
+        "reason": "Bug",
+        "count": 1
+      },
+      {
+        "reason": "Clarification",
+        "count": 2
+      },
+      {
+        "reason": "Business question",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "name": "Sprint 23",
+    "asOf": "2026-12-09T15:00:00Z",
+    "totalMs": 115200000,
+    "pendingCount": 1,
+    "tickets": [
+      {
+        "key": "WEB-222",
+        "title": "Add address autocomplete",
+        "totalMs": 63000000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 43200000
+          },
+          {
+            "status": "Code review",
+            "elapsedMs": 7200000
+          },
+          {
+            "status": "Ready for QA",
+            "elapsedMs": 3600000
+          },
+          {
+            "status": "In QA",
+            "elapsedMs": 3600000
+          },
+          {
+            "status": "Pending",
+            "elapsedMs": 5400000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-08T18:30:00Z",
+            "elapsedMs": 43200000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Code review",
+            "completed": false,
+            "at": "2026-12-09T06:30:00Z",
+            "elapsedMs": 7200000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Ready for QA",
+            "completed": false,
+            "at": "2026-12-09T08:30:00Z",
+            "elapsedMs": 3600000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-09T09:30:00Z",
+            "elapsedMs": 1800000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Pending",
+            "completed": false,
+            "at": "2026-12-09T10:00:00Z",
+            "elapsedMs": 5400000,
+            "ongoing": false,
+            "reason": "Uncategorized",
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-09T11:30:00Z",
+            "elapsedMs": 1800000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Done",
+            "completed": true,
+            "at": "2026-12-09T12:00:00Z",
+            "elapsedMs": 0,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          }
+        ],
+        "links": [],
+        "comments": []
+      },
+      {
+        "key": "WEB-219",
+        "title": "Polish account preferences",
+        "totalMs": 52200000,
+        "totals": [
+          {
+            "status": "In development",
+            "elapsedMs": 28800000
+          },
+          {
+            "status": "Code review",
+            "elapsedMs": 5400000
+          },
+          {
+            "status": "Ready for QA",
+            "elapsedMs": 14400000
+          },
+          {
+            "status": "In QA",
+            "elapsedMs": 3600000
+          }
+        ],
+        "visits": [
+          {
+            "status": "In development",
+            "completed": false,
+            "at": "2026-12-08T19:30:00Z",
+            "elapsedMs": 28800000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Code review",
+            "completed": false,
+            "at": "2026-12-09T03:30:00Z",
+            "elapsedMs": 5400000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Ready for QA",
+            "completed": false,
+            "at": "2026-12-09T05:00:00Z",
+            "elapsedMs": 14400000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "In QA",
+            "completed": false,
+            "at": "2026-12-09T09:00:00Z",
+            "elapsedMs": 3600000,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          },
+          {
+            "status": "Done",
+            "completed": true,
+            "at": "2026-12-09T10:00:00Z",
+            "elapsedMs": 0,
+            "ongoing": false,
+            "reason": null,
+            "reviewedCount": 0,
+            "sources": [],
+            "relatedKeys": []
+          }
+        ],
+        "links": [],
+        "comments": []
+      }
+    ],
+    "totals": [
+      {
+        "status": "In development",
+        "elapsedMs": 72000000
+      },
+      {
+        "status": "Code review",
+        "elapsedMs": 12600000
+      },
+      {
+        "status": "Ready for QA",
+        "elapsedMs": 18000000
+      },
+      {
+        "status": "In QA",
+        "elapsedMs": 7200000
+      },
+      {
+        "status": "Pending",
+        "elapsedMs": 5400000
+      }
+    ],
+    "reasons": [
+      {
+        "reason": "Uncategorized",
+        "count": 1
+      }
+    ]
+  }
+]

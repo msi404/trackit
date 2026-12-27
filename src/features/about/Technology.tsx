@@ -1,0 +1,167 @@
+import Heading from "@atlaskit/heading";
+import { ShieldIcon } from "@/lib/icons";
+
+export function ModelGuide() {
+  return (
+    <div className="guide-grid">
+      <section className="panel guide-card">
+        <Heading as="h2" size="medium">
+          What does the model do?
+        </Heading>
+        <div className="guide-copy">
+          <p>
+            <strong>Potion Base 8M</strong> runs on your device through
+            Model2Vec. It turns text into a list of numbers called an{" "}
+            <strong>embedding</strong>. Sentences with similar meanings often
+            have similar numbers.
+          </p>
+          <div className="guide-result">
+            <strong>“Customer details vanish as soon as I reload.”</strong>
+            <p className="mt-1">
+              This resembles reports of lost changes. A match appears as{" "}
+              <strong>Similar wording</strong> on the cited comment.
+            </p>
+          </div>
+          <p>
+            Trackit checks English and Arabic phrases first. When the rules
+            leave room for interpretation, it can send an English request or
+            possible failure of at least four words to the local model.
+          </p>
+          <p>
+            Trackit uses <strong>cosine similarity</strong> to measure how
+            closely embeddings match. It averages the two closest examples in
+            each group of bugs, business questions, clarifications and routine
+            updates. The best score must reach <strong>0.47</strong> and lead
+            the next group by at least <strong>0.11</strong>. A similarity score
+            of 0.47 does not mean a 47% chance of a bug.
+          </p>
+          <p>
+            Weak, ambiguous or routine matches add no model suggestion. Sarcasm,
+            shorthand and mixed languages can still lead to mistakes.
+          </p>
+        </div>
+      </section>
+      <section className="panel guide-card">
+        <Heading as="h2" size="medium">
+          The concepts behind Trackit
+        </Heading>
+        <dl className="guide-glossary">
+          <div>
+            <dt>Process mining</dt>
+            <dd>
+              Reconstructing the path a ticket took from recorded Jira events.
+              This reveals repeated visits and long waits.
+            </dd>
+          </div>
+          <div>
+            <dt>Natural language processing (NLP)</dt>
+            <dd>
+              Using software to interpret text. Trackit uses language rules and
+              embeddings to recognize what people are asking or reporting.
+            </dd>
+          </div>
+          <div>
+            <dt>Deterministic rules</dt>
+            <dd>
+              The rules are written in Rust. They combine timing, corrections
+              and linked evidence in a fixed order. The same snapshot and engine
+              version give the same result.
+            </dd>
+          </div>
+          <div>
+            <dt>Generative AI and large language models (LLMs)</dt>
+            <dd>
+              An LLM can write new text. Trackit uses no generative LLM. It
+              displays predefined explanations alongside the original comments.
+            </dd>
+          </div>
+          <div>
+            <dt>Operations research</dt>
+            <dd>
+              This field uses models to choose among alternatives, such as how
+              to allocate QA capacity. Trackit shows past workflow and leaves
+              staffing decisions to your team.
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  );
+}
+
+export function PrivacyGuide() {
+  return (
+    <div className="guide-grid">
+      <section className="panel guide-card">
+        <Heading as="h2" size="medium">
+          What comes from Jira?
+        </Heading>
+        <div className="guide-copy">
+          <p>
+            Connect your Jira Cloud site, select a project and optionally an
+            active sprint. Trackit reads the tickets in scope, their status
+            history, comments and linked issue details.
+          </p>
+          <p>
+            A <strong>snapshot</strong> captures the last successful read.
+            Opening a saved snapshot runs the analysis locally. Choose{" "}
+            <strong>Refresh from Jira</strong> for new or edited comments and
+            status changes.
+          </p>
+          <p>
+            Trackit can only read comments your Jira account can see. In the
+            Comments column, <strong>0</strong> means the read returned no
+            visible comments. A dash means the comments were unavailable.
+          </p>
+          <div className="guide-result flex items-start gap-2">
+            <ShieldIcon label="" />
+            <p>
+              <strong>Read-only access.</strong> Trackit never edits tickets,
+              adds comments or changes statuses in Jira.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section className="panel guide-card">
+        <Heading as="h2" size="medium">
+          What stays on this device?
+        </Heading>
+        <dl className="guide-glossary">
+          <div>
+            <dt>Analysis</dt>
+            <dd>
+              Rust and the embedded model process comments locally. Trackit
+              sends no ticket text to an external AI service. The model does not
+              train on your comments.
+            </dd>
+          </div>
+          <div>
+            <dt>Snapshots</dt>
+            <dd>
+              The Windows app encrypts saved ticket data for your Windows
+              account. Quoted text and code remain readable. Trackit does not
+              fetch attachments or follow links for analysis.
+            </dd>
+          </div>
+          <div>
+            <dt>Credentials</dt>
+            <dd>
+              Enter your email and API token in the Windows prompt. Remembering
+              the connection stores it in Windows Credential Manager. Otherwise
+              the token lasts for this session.
+            </dd>
+          </div>
+          <div>
+            <dt>Remove saved data</dt>
+            <dd>
+              Open Jira settings, choose{" "}
+              <strong>Disconnect and remove local data</strong>, then confirm.
+              This clears saved snapshots and credentials. You can revoke the
+              API token separately in Atlassian.
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  );
+}

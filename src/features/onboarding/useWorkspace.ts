@@ -1,0 +1,111 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  connectJira,
+  disconnectJira,
+  errorMessage,
+  loadWorkspace,
+  syncJira,
+} from "@/services/workspace";
+import type { Scope, SyncProgress, WorkspaceData } from "@/types/workspace";
+
+export type Step = "connect" | "choose" | "manage" | "remove";
+const workspaceKey = ["workspace"] as const;
+
+export function useWorkspace() {
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: workspaceKey,
+    queryFn: loadWorkspace,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const [selected, setSelected] = useState(0);
+  const [step, setStep] = useState<Step | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [progress, setProgress] = useState<SyncProgress>();
+  const data = query.data;
+  const current = data?.snapshots[selected];
+
+  function show(next: Step | null) {
+    setStep(next);
+    setError("");
+  }
+
+  async function run(message: string, action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(message);
+    setProgress(undefined);
+    setError("");
+    try {
+      await action();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy("");
+      setProgress(undefined);
+    }
+  }
+
+  function replace(data: WorkspaceData, index = 0) {
+    client.setQueryData(workspaceKey, data);
+    setSelected(index);
+  }
+
+  async function importScope(scope: Scope) {
+    setBusy("Reading your Jira tickets");
+    const result = await syncJira(scope, setProgress);
+    replace(result);
+    show(null);
+  }
+
+  const sync = (scope: Scope) =>
+    run("Reading your Jira tickets", () => importScope(scope));
+  const connect = (site: string, remember: boolean) =>
+    run("Waiting for Windows sign-in", async () => {
+      const result = await connectJira(site, remember);
+      client.removeQueries({ queryKey: ["jira"] });
+      const position = result.snapshots.findIndex(
+        (s) =>
+          s.scope.project.id === current?.scope.project.id &&
+          s.scope.sprint?.id === current?.scope.sprint?.id,
+      );
+      replace(result, Math.max(0, position));
+      if (position >= 0) {
+        show(null);
+        await importScope(result.snapshots[position].scope);
+      } else show("choose");
+    });
+
+  const disconnect = () =>
+    run("Removing the local workspace", async () => {
+      await disconnectJira();
+      client.removeQueries({ queryKey: ["jira"] });
+      replace({ sample: false, site: null, connected: false, snapshots: [] });
+      show(null);
+    });
+
+  const activity =
+    busy && progress?.total
+      ? busy + " · " + progress.done + " / " + progress.total
+      : busy;
+  return {
+    query,
+    data,
+    current,
+    selected,
+    select: (index: number) => {
+      setSelected(index);
+      setError("");
+    },
+    step,
+    show,
+    connect,
+    sync,
+    disconnect,
+    error,
+    activity,
+  };
+}
+export type WorkspaceController = ReturnType<typeof useWorkspace>;

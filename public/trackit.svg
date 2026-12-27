@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Trackit</title>
+  <defs>
+    <linearGradient id="under" gradientUnits="userSpaceOnUse" x1="142" y1="181" x2="219" y2="214">
+      <stop stop-color="#0047B8"/>
+      <stop offset=".55" stop-color="#087AF2"/>
+      <stop offset="1" stop-color="#00A6FC"/>
+    </linearGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="64" y1="205" x2="42" y2="235">
+      <stop stop-color="#003FAF"/>
+      <stop offset="1" stop-color="#006DE9"/>
+    </linearGradient>
+  </defs>
+  <path id="comment-tail" fill="url(#fold)" d="M48 193L90 204 49 236C43 241 36 237 38 229Z"/>
+  <path id="back-panel" fill="url(#under)" d="M89 208L172 100 242 78V155A53 53 0 0 1 189 208Z"/>
+  <path id="comment" fill="#2684FF" d="M67 24H189A53 53 0 0 1 242 77V87C242 146 168 184 96 208Q86 208 77 213L50 204C27 196 14 178 14 155V77A53 53 0 0 1 67 24Z"/>
+  <path id="return-t" fill="white" d="M58 84L94 55C97 52.5 101 54 101 58V72H182C190 72 196 78 196 86V88C196 96 190 102 182 102H144V171A7 7 0 0 1 137 178H119A7 7 0 0 1 112 171V102H101V116C101 120 97 121.5 94 119L58 90Q54 87 58 84Z"/>
+</svg>

@@ -1,0 +1,66 @@
+.about [role="tabpanel"] {
+  min-width: 0;
+}
+
+.guide-grid {
+  width: 100%;
+  margin-top: 20px;
+  display: grid;
+  align-items: start;
+  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.guide-card {
+  padding: clamp(18px, 2.2cqi, 28px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.guide-copy > *,
+.guide-glossary > div {
+  margin-top: 16px;
+}
+
+.guide-glossary dt {
+  font: var(--ds-font-heading-xsmall);
+}
+
+.guide-glossary dd {
+  margin-top: 4px;
+  color: var(--ds-text-subtle);
+}
+
+.guide-result {
+  background: var(--ds-background-information);
+  border-radius: var(--ds-radius-medium, 8px);
+  padding: 14px 16px;
+}
+
+.guide-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--ds-icon-information);
+  background: var(--ds-background-information);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ds-radius-full, 50%);
+}
+
+.guide-steps li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 36px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--ds-border);
+}
+
+@container (max-width: 780px) {
+  .guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
