@@ -10,7 +10,7 @@ import SectionMessage from "@atlaskit/section-message";
 import { MetricText } from "@atlaskit/primitives/compiled";
 import { useMemo, useState } from "react";
 import { errorMessage } from "@/services/workspace";
-import { CloseIcon, TreeIcon } from "@/lib/icons";
+import { CloseIcon, DataFlowIcon } from "@/lib/icons";
 import type { Ticket } from "@/types/workspace";
 import { statusColor } from "./format";
 import { currentVisit, ticketActivity } from "./activity";
@@ -61,7 +61,7 @@ export default function TicketDetail({
               <Button
                 appearance="subtle"
                 spacing="compact"
-                iconBefore={TreeIcon}
+                iconBefore={DataFlowIcon}
                 onClick={viewTree}
               >
                 Node view

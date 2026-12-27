@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import {
   useReactFlow,
   useViewport,
   useViewportStore,
+  type NodeMouseHandler,
   type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/base.css";
@@ -46,6 +48,10 @@ import {
 } from "./layout";
 
 const nodeTypes = { card: TreeCard };
+const minimapColor = (node: TreeNode) =>
+  node.data.kind === "related"
+    ? "var(--ds-border-discovery)"
+    : "var(--ds-border-brand)";
 
 function ZoomControls({
   reset,
@@ -157,7 +163,7 @@ function TreeExplorer({
   const tall = (height - 40) / bounds.height < readableZoom * 0.85;
   const showMinimap = (tall || wide) && height >= 540;
   const pendingFocus = useRef<string | null>(null);
-  const anchor = useRef<string | null>(null);
+  const initialFrame = useRef(true);
   const targets = useMemo(
     () => [
       { value: "ticket", label: ticket.key + " · Root ticket" },
@@ -209,37 +215,20 @@ function TreeExplorer({
       pendingFocus.current = null;
       return;
     }
-    // A late linked-ticket response can arrive after its branch was closed.
-    if (moves.layoutHeld) return;
-    const path = anchor.current;
-    const parent =
-      path && nodes.some((node) => node.id === panelId(path)) ? path : "ticket";
-    const prefix = parent === "ticket" ? "" : parent + "/";
-    const ids = [
-      panelId(parent),
-      prefix + "history",
-      prefix + "links",
-      prefix + "related",
-      prefix + "notice",
-      prefix + "timeline",
-    ];
-    // Use the complete layout even while React Flow measures individual row handles.
-    const area =
-      parent === "ticket" && !tall
-        ? bounds
-        : getNodesBounds(moves.nodes.filter((node) => ids.includes(node.id)));
+    if (!initialFrame.current) return;
+    initialFrame.current = false;
     void setViewport(
       getViewportForBounds(
-        area,
+        bounds,
         width,
         height,
         0.02,
-        parent === "ticket" ? fit.maxZoom : 1,
+        fit.maxZoom,
         fit.padding,
       ),
     );
   });
-  // Dragging nodes and collapsing branches must leave the camera alone.
+  // Only frame a new ticket or an explicit jump, never a layout or data update.
   useEffect(() => {
     if (!viewportInitialized || !width || !height) return;
     const frame = requestAnimationFrame(() => frameTree());
@@ -247,7 +236,6 @@ function TreeExplorer({
   }, [nodes, width, height, viewportInitialized]);
 
   function resetLayout() {
-    anchor.current = null;
     moves.reset();
     void setViewport(
       getViewportForBounds(
@@ -269,12 +257,7 @@ function TreeExplorer({
       case "branch":
         if (data.count) {
           if (data.expanded) moves.holdLayout();
-          else {
-            moves.releaseLayout();
-            anchor.current = id.includes("/")
-              ? id.slice(0, id.lastIndexOf("/"))
-              : null;
-          }
+          else moves.expandAt(id);
           setCollapsed((state) => ({
             ...state,
             [id]: !state[id],
@@ -289,21 +272,14 @@ function TreeExplorer({
         else if (row.backTo) focusTarget(row.backTo);
         else {
           if (row.expanded) moves.holdLayout();
-          else {
-            moves.releaseLayout();
-            anchor.current = row.id;
-          }
+          else moves.expandAt(id);
           toggle(row.id, row.item.key);
         }
         break;
       }
       case "notice":
         if (data.retryKey) {
-          moves.releaseLayout();
-          anchor.current = id.slice(0, id.lastIndexOf("/"));
-          document
-            .getElementById("tree-" + anchor.current)
-            ?.focus({ preventScroll: true });
+          moves.expandAt(panelId(id.slice(0, id.lastIndexOf("/"))));
           void retry(data.retryKey);
         }
         break;
@@ -311,6 +287,21 @@ function TreeExplorer({
         break;
     }
   }
+
+  // React Flow passes this callback to every node wrapper. Keep its identity
+  // stable while each click still reads the latest layout and ticket data.
+  const click = useRef<NodeMouseHandler<TreeNode> | null>(null);
+  useLayoutEffect(() => {
+    click.current = (event, node) => {
+      if (event.ctrlKey) return;
+      moves.clearSelection();
+      activate(node, event.target as Element);
+    };
+  });
+  const onNodeClick = useCallback<NodeMouseHandler<TreeNode>>(
+    (event, node) => click.current?.(event, node),
+    [],
+  );
 
   return (
     <>
@@ -339,38 +330,7 @@ function TreeExplorer({
           <ZoomControls reset={resetLayout} hasMoves={moves.hasMoves} />
         </div>
       </div>
-      <div
-        className="tree-canvas"
-        onFocusCapture={({ target, currentTarget }) => {
-          // Keyboard focus belongs to the Atlaskit button inside each node.
-          if (
-            pendingFocus.current ||
-            !target.matches(
-              "button[data-kind]:focus-visible, [data-details] button:focus-visible",
-            )
-          )
-            return;
-          const card = target.getBoundingClientRect();
-          const pane = currentTarget.getBoundingClientRect();
-          if (
-            card.top < pane.top ||
-            card.left < pane.left ||
-            card.bottom > pane.bottom ||
-            card.right > pane.right
-          ) {
-            void fitView({
-              ...fit,
-              nodes: [
-                {
-                  id:
-                    target.closest<HTMLElement>("[data-panel]")?.dataset
-                      .panel ?? target.id.slice("tree-".length),
-                },
-              ],
-            });
-          }
-        }}
-      >
+      <div className="tree-canvas">
         <VisitSelection value={setDetails}>
           <ReactFlow<TreeNode>
             aria-label={"Node view for " + ticket.key}
@@ -380,14 +340,14 @@ function TreeExplorer({
             onNodeDragStop={moves.onNodeDragStop}
             edges={edges}
             nodeTypes={nodeTypes}
-            onNodeClick={(event, node) => {
-              if (!event.ctrlKey) activate(node, event.target as Element);
-            }}
+            onNodeClick={onNodeClick}
             nodeDragThreshold={4}
             selectionMode={SelectionMode.Partial}
             selectionKeyCode="Shift"
             multiSelectionKeyCode="Control"
             nodesConnectable={false}
+            autoPanOnNodeFocus={false}
+            selectNodesOnDrag={false}
             nodesFocusable={false}
             edgesFocusable={false}
             deleteKeyCode={null}
@@ -406,11 +366,7 @@ function TreeExplorer({
                 height={90}
                 pannable
                 zoomable
-                nodeColor={(node) =>
-                  node.data.kind === "related"
-                    ? "var(--ds-border-discovery)"
-                    : "var(--ds-border-brand)"
-                }
+                nodeColor={minimapColor}
                 bgColor="var(--ds-surface)"
                 maskColor="var(--ds-background-neutral-hovered)"
                 maskStrokeColor="var(--ds-border-focused)"
