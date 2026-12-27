@@ -1,27 +1,30 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useAutoRefresh } from "./useAutoRefresh";
 import {
   connectJira,
   disconnectJira,
   errorMessage,
   loadWorkspace,
   syncJira,
+  workspaceKey,
 } from "@/services/workspace";
 import type { Scope, SyncProgress, WorkspaceData } from "@/types/workspace";
 
 export type Step = "connect" | "choose" | "manage" | "remove";
-const workspaceKey = ["workspace"] as const;
 
-export function useWorkspace() {
+export function useWorkspace(path: string) {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: workspaceKey,
     queryFn: loadWorkspace,
+    networkMode: "always",
     staleTime: Infinity,
     retry: false,
   });
   const [selected, setSelected] = useState(0);
   const [step, setStep] = useState<Step | null>(null);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [progress, setProgress] = useState<SyncProgress>();
@@ -62,6 +65,11 @@ export function useWorkspace() {
 
   const sync = (scope: Scope) =>
     run("Reading your Jira tickets", () => importScope(scope));
+  const refresh = useAutoRefresh(
+    data?.connected && !data.sample ? current : undefined,
+    !!step || !!busy || editing,
+    path,
+  );
   const connect = (site: string, remember: boolean) =>
     run("Waiting for Windows sign-in", async () => {
       const result = await connectJira(site, remember);
@@ -100,6 +108,9 @@ export function useWorkspace() {
       setError("");
     },
     step,
+    editing,
+    setEditing,
+    refresh,
     show,
     connect,
     sync,

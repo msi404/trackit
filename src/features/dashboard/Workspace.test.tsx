@@ -133,7 +133,13 @@ describe("Sample workspace", () => {
     expect(bug).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText("WEB-248")).toBeVisible();
     await user.click(bug);
+    expect(
+      screen.getByRole("status", { name: "Sprint status" }),
+    ).toHaveTextContent("Active");
     await chooseMenuItem(user, "Sprint", "Sprint 23");
+    expect(
+      screen.getByRole("status", { name: "Sprint status" }),
+    ).toHaveTextContent("Closed");
     expect(screen.queryByText("Chart filters")).toBeNull();
     expect(await screen.findByText("WEB-222")).toBeVisible();
   });

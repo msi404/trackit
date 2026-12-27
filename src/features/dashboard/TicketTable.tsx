@@ -5,9 +5,11 @@ import {
   FilterIcon,
   LinkIcon,
   CloseIcon,
+  WorkItemsIcon,
 } from "@/lib/icons";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DynamicTableStateless } from "@atlaskit/dynamic-table";
+import Pagination from "@atlaskit/pagination/pagination";
 import Badge from "@atlaskit/badge";
 import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
@@ -32,7 +34,30 @@ import { StatusBadge, StatusBar } from "./Status";
 import { matchesCharts, type ChartFilters } from "./chart";
 import { currentVisit } from "./activity";
 
-const pageSize = 50;
+const pageSizes = [5, 10, 25, 50].map((value) => ({
+  value,
+  label: `${value} per page`,
+}));
+
+function LinkedWorkButton({ ticket }: { ticket: Ticket }) {
+  const { open } = useDashboard();
+  const label = `Linked work items for ${ticket.key} (${ticket.links.length})`;
+  return (
+    <Tooltip content={label}>
+      <IconButton
+        appearance="subtle"
+        spacing="compact"
+        icon={LinkIcon}
+        label={label}
+        onClick={(event) => {
+          event.stopPropagation();
+          open(ticket, "links");
+        }}
+      />
+    </Tooltip>
+  );
+}
+
 const ticketColumns: ColumnDef<Ticket>[] = [
   {
     id: "ticket",
@@ -50,11 +75,7 @@ const ticketColumns: ColumnDef<Ticket>[] = [
             </bdi>
           </Tooltip>
           {!!row.original.links.length && (
-            <LinkIcon
-              label="Has linked work"
-              color="currentColor"
-              size="small"
-            />
+            <LinkedWorkButton ticket={row.original} />
           )}
         </span>
       </div>
@@ -189,12 +210,24 @@ export function TicketTable({
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     state: { sorting },
-
     onSortingChange: setSorting,
     getPaginationRowModel: getPaginationRowModel(),
-    initialState: { pagination: { pageSize, pageIndex: 0 } },
+    autoResetPageIndex: false,
+    initialState: { pagination: { pageSize: 10, pageIndex: 0 } },
     enableMultiSort: false,
   });
+  const { pageIndex, pageSize } = table.getState().pagination;
+  // A background refresh can shrink the result set. Keep the current page
+  // where possible, resetting only for user changes to filters or sorting.
+  useEffect(() => {
+    table.setPageIndex(0);
+  }, [table, term, status, filters.status, filters.reason, sorting]);
+  useEffect(() => {
+    const lastPage = Math.max(0, table.getPageCount() - 1);
+    if (table.getState().pagination.pageIndex > lastPage)
+      table.setPageIndex(lastPage);
+  }, [table, tickets]);
+  const offset = pageIndex * pageSize;
   const activeSort = sorting[0];
   const head = {
     cells: [
@@ -304,9 +337,6 @@ export function TicketTable({
             table.getColumn(key)?.toggleSorting()
           }
           totalRows={data.length}
-          rowsPerPage={pageSize}
-          page={table.getState().pagination.pageIndex + 1}
-          onSetPage={(page) => table.setPageIndex(page - 1)}
           emptyView={
             <div role="status">
               <EmptyState
@@ -317,6 +347,35 @@ export function TicketTable({
           }
         />
       </div>
+      {rows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-3">
+          <span className="text-[13px] text-muted-foreground" role="status">
+            {offset + 1}–{offset + rows.length} of {data.length}{" "}
+            {data.length === 1 ? "ticket" : "tickets"}
+          </span>
+          {table.getPageCount() > 1 && (
+            <Pagination
+              label="Pagination"
+              previousLabel="Previous Page"
+              nextLabel="Next Page"
+              pageLabel="Page"
+              pages={table.getPageOptions()}
+              getPageLabel={(index) => index + 1}
+              selectedIndex={pageIndex}
+              onChange={(_, index) => table.setPageIndex(index)}
+            />
+          )}
+          <DisplayMenu
+            label="Tickets per page"
+            icon={WorkItemsIcon}
+            value={pageSize}
+            options={pageSizes}
+            onChange={(size) =>
+              table.setPagination({ pageSize: size, pageIndex: 0 })
+            }
+          />
+        </div>
+      )}
     </section>
   );
 }

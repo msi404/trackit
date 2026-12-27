@@ -104,9 +104,11 @@ export function PrivacyGuide() {
           </p>
           <p>
             A <strong>snapshot</strong> captures the last successful read.
-            Opening a saved snapshot runs the analysis locally. Choose{" "}
-            <strong>Refresh from Jira</strong> for new or edited comments and
-            status changes.
+            While connected and visible, Trackit checks Jira when you open a
+            screen or ticket and every minute afterward. It reuses saved
+            histories for unchanged tickets and recalculates sprint metrics.
+            Turn off automatic refresh in Jira settings or choose{" "}
+            <strong>Refresh from Jira</strong> for an immediate update.
           </p>
           <p>
             Trackit can only read comments your Jira account can see. In the

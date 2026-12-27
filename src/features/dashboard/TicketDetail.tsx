@@ -9,7 +9,8 @@ import Heading from "@atlaskit/heading";
 import SectionMessage from "@atlaskit/section-message";
 import { MetricText } from "@atlaskit/primitives/compiled";
 import { useMemo, useState } from "react";
-import { CloseIcon } from "@/lib/icons";
+import { errorMessage } from "@/services/workspace";
+import { CloseIcon, TreeIcon } from "@/lib/icons";
 import type { Ticket } from "@/types/workspace";
 import { statusColor } from "./format";
 import { currentVisit, ticketActivity } from "./activity";
@@ -17,15 +18,22 @@ import { Duration } from "./Duration";
 import { useDashboard, type TicketTab } from "./context";
 import { StatusBadge, TimeBreakdown } from "./Status";
 import { Discussion } from "./Discussion";
-import { Relationship, Comment, JiraLink } from "./TicketContext";
+import { Comment, JiraLink } from "./TicketContext";
+import { LinkedWorkItems } from "./LinkedWorkItems";
 
 export default function TicketDetail({
   ticket,
+  checking,
+  refreshError,
   initialTab = "history",
+  viewTree,
   close,
 }: {
   ticket: Ticket;
+  checking?: boolean;
+  refreshError?: unknown;
   initialTab?: TicketTab;
+  viewTree?: () => void;
   close: () => void;
 }) {
   const [status, select] = useState<string>();
@@ -33,7 +41,9 @@ export default function TicketDetail({
   const unavailable = missingComments.includes(ticket.key);
   const { groups, sources } = useMemo(() => ticketActivity(ticket), [ticket]);
 
-  const [tab, changeTab] = useState(initialTab === "comments" ? 1 : 0);
+  const [tab, changeTab] = useState(
+    { history: 0, comments: 1, links: 2 }[initialTab],
+  );
   return (
     <ModalDialog
       width="min(1110px, calc(100vw - 80px))"
@@ -43,9 +53,20 @@ export default function TicketDetail({
     >
       <ModalHeader hasCloseButton closeButtonLabel="Close ticket">
         <div className="min-w-0">
-          <div className="mb-2 flex items-center gap-3 font-medium text-muted-foreground">
+          <div className="mb-2 flex flex-wrap items-center gap-3 font-medium text-muted-foreground">
             <JiraLink issue={ticket.key} label={ticket.key} />
             <StatusBadge status={currentVisit(ticket).status} />
+            {checking && <span role="status">Checking Jira…</span>}
+            {viewTree && (
+              <Button
+                appearance="subtle"
+                spacing="compact"
+                iconBefore={TreeIcon}
+                onClick={viewTree}
+              >
+                View tree
+              </Button>
+            )}
           </div>
           <div
             dir="auto"
@@ -56,9 +77,17 @@ export default function TicketDetail({
         </div>
       </ModalHeader>
       <ModalBody>
-        <div className="ticket-layout">
+        {!!refreshError && (
+          <SectionMessage
+            appearance="warning"
+            title="Showing saved ticket details"
+          >
+            {errorMessage(refreshError)}
+          </SectionMessage>
+        )}
+        <div className={tab === 2 ? undefined : "ticket-layout"}>
           <div className="ticket-activity">
-            {unavailable && (
+            {unavailable && tab !== 2 && (
               <div role="status" className="mb-3">
                 <SectionMessage appearance="warning">
                   Comments unavailable in this snapshot. Refresh from Jira to
@@ -77,6 +106,7 @@ export default function TicketDetail({
                 <Tab>
                   Comments{!unavailable && " (" + ticket.comments.length + ")"}
                 </Tab>
+                <Tab>Linked work items ({ticket.links.length})</Tab>
               </TabList>
               <TabPanel>
                 <div className="w-full">
@@ -164,9 +194,18 @@ export default function TicketDetail({
                   )}
                 </section>
               </TabPanel>
+              <TabPanel>
+                <div className="mt-4 w-full min-w-0">
+                  <LinkedWorkItems ticket={ticket} />
+                </div>
+              </TabPanel>
             </Tabs>
           </div>
-          <aside aria-label="Ticket details" className="ticket-info">
+          <aside
+            aria-label="Ticket details"
+            className="ticket-info"
+            hidden={tab === 2}
+          >
             <div className="panel p-4">
               <Heading size="small" as="h2">
                 Time in status
@@ -190,18 +229,6 @@ export default function TicketDetail({
                 detail
               />
             </div>
-            {!!ticket.links.length && (
-              <div className="panel p-4">
-                <Heading size="small" as="h2">
-                  Linked work
-                </Heading>
-                <div className="mt-4 space-y-4">
-                  {ticket.links.map((item, index) => (
-                    <Relationship item={item} key={item.key + index} />
-                  ))}
-                </div>
-              </div>
-            )}
           </aside>
         </div>
       </ModalBody>

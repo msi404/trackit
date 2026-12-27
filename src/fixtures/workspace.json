@@ -102,7 +102,10 @@
             "key": "API-126",
             "title": "Expose archived order status",
             "relation": "Blocked by",
-            "status": null
+            "status": "In Progress",
+            "issueType": "Bug",
+            "priority": "High",
+            "assignee": "Alex Kim"
           }
         ],
         "comments": [
@@ -351,7 +354,10 @@
             "key": "API-114",
             "title": "Stream CSV exports",
             "relation": "Related to",
-            "status": null
+            "status": "Done",
+            "issueType": "Task",
+            "priority": "Medium",
+            "assignee": "Maya Chen"
           }
         ],
         "comments": []
@@ -462,7 +468,10 @@
             "key": "API-121",
             "title": "[BE] Reject expired sessions",
             "relation": "Blocked by",
-            "status": null
+            "status": "In Progress",
+            "issueType": "Bug",
+            "priority": "High",
+            "assignee": "Alex Kim"
           }
         ],
         "comments": [
@@ -598,7 +607,10 @@
             "key": "API-103",
             "title": "Accept profile image uploads",
             "relation": "Related to",
-            "status": null
+            "status": "Done",
+            "issueType": "Task",
+            "priority": "Medium",
+            "assignee": "Maya Chen"
           }
         ],
         "comments": [

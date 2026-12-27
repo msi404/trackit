@@ -1,9 +1,8 @@
-import { ExternalLinkIcon, LinkIcon } from "@/lib/icons";
+import { ExternalLinkIcon } from "@/lib/icons";
 import Avatar from "@atlaskit/avatar";
 import AtlaskitComment, { CommentAuthor } from "@atlaskit/comment";
 import Lozenge from "@atlaskit/lozenge";
 import { Pressable } from "@atlaskit/primitives/compiled";
-import { StatusBadge } from "./Status";
 import { useState } from "react";
 import { openIssue, errorMessage } from "@/services/workspace";
 import { useDashboard } from "./context";
@@ -101,17 +100,5 @@ export function Comment({
         }
       />
     </article>
-  );
-}
-
-export function Relationship({ item }: { item: Ticket["links"][number] }) {
-  return (
-    <div className="relationship flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      <LinkIcon label="" size="small" />
-      <span className="text-muted-foreground">{item.relation}</span>
-      <JiraLink issue={item.key} label={item.key} />
-      <bdi className="min-w-0 [overflow-wrap:anywhere]">{item.title}</bdi>
-      {item.status && <StatusBadge status={item.status} />}
-    </div>
   );
 }

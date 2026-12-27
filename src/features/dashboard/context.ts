@@ -1,9 +1,14 @@
 import { createContext, useContext } from "react";
-import type { Report, Ticket } from "@/types/workspace";
+import type { Report, Ticket, Snapshot } from "@/types/workspace";
 
-export type TicketTab = "history" | "comments";
+export type TicketTab = "history" | "comments" | "links";
 
 type DashboardState = {
+  snapshot?: Snapshot;
+  editing: boolean;
+  setEditing: (value: boolean) => void;
+  refreshing: boolean;
+  automatic?: boolean;
   report: Report;
   open: (ticket: Ticket, tab?: TicketTab) => void;
   sample: boolean;

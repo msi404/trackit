@@ -1,11 +1,12 @@
 //! Read-only Jira Cloud REST v3. Never follow redirects or use a site-supplied URL for credentials.
 mod convert;
+mod metrics;
 #[cfg(test)]
 mod tests;
 
 use super::windows::Credentials;
 use crate::{
-    application::workspace::{Project, Scope, Snapshot, SprintRef, WorkItem},
+    application::workspace::{Project, Scope, Snapshot, SprintRef, SprintState, WorkItem},
     error::{AppError, Result},
 };
 use chrono::Utc;
@@ -14,6 +15,7 @@ use reqwest::{Client, StatusCode, redirect::Policy};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashSet},
+    sync::OnceLock,
     time::Duration,
 };
 use uuid::Uuid;
@@ -48,7 +50,20 @@ pub struct Jira {
     base: String,
     pub auth: Credentials,
     pub account_id: String,
+    timezone: Option<chrono_tz::Tz>,
+    sprint_field_id: OnceLock<String>,
+    discovered_links: HashSet<String>,
 }
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Refresh {
+    Check,
+    Reconcile,
+    Ticket(String),
+}
+
+const ISSUE_FIELDS: &str = "summary,created,updated,project,status,assignee,issuelinks,issuetype";
 
 impl Jira {
     pub async fn connect(auth: Credentials) -> Result<Self> {
@@ -84,9 +99,13 @@ impl Jira {
             base,
             auth,
             account_id: String::new(),
+            timezone: None,
+            sprint_field_id: OnceLock::new(),
+            discovered_links: HashSet::new(),
         };
         let me = client.get("myself", &[]).await?;
         client.account_id = convert::required(&me["accountId"])?.to_owned();
+        client.timezone = me["timeZone"].as_str().and_then(|name| name.parse().ok());
         Ok(client)
     }
 
@@ -177,6 +196,16 @@ impl Jira {
             .collect()
     }
 
+    async fn my_issues(&self, jql: &str, fields: &str) -> Result<Vec<Value>> {
+        let mut items = vec![];
+        for issue in self.search(jql, fields).await? {
+            if convert::required(&issue["fields"]["assignee"]["accountId"])? == self.account_id {
+                items.push(issue);
+            }
+        }
+        Ok(items)
+    }
+
     async fn search(&self, jql: &str, fields: &str) -> Result<Vec<Value>> {
         let mut seen = HashSet::new();
         let mut tokens = HashSet::new();
@@ -193,8 +222,7 @@ impl Jira {
                 .ok_or(AppError::InvalidResponse)?;
             for issue in issues.drain(..) {
                 let id = convert::required(&issue["id"])?;
-                let owner = convert::required(&issue["fields"]["assignee"]["accountId"])?;
-                if owner == self.account_id && seen.insert(id.to_owned()) {
+                if seen.insert(id.to_owned()) {
                     result.push(issue);
                 }
             }
@@ -217,8 +245,10 @@ impl Jira {
     }
 
     /// Discover sprint fields instead of assuming an installation-specific custom field ID.
-    pub async fn sprints(&self, project_id: &str) -> Result<Vec<SprintRef>> {
-        let project = number(project_id)?;
+    async fn sprint_field(&self) -> Result<Option<String>> {
+        if let Some(id) = self.sprint_field_id.get() {
+            return Ok(Some(id.clone()));
+        }
         let fields = self.get("field", &[]).await?;
         let Some(id) = fields
             .as_array()
@@ -227,21 +257,43 @@ impl Jira {
             .find(|f| f["schema"]["custom"] == "com.pyxis.greenhopper.jira:gh-sprint")
             .and_then(|f| f["id"].as_str())
         else {
-            return Ok(vec![]);
+            return Ok(None);
         };
         number(
             id.strip_prefix("customfield_")
                 .ok_or(AppError::InvalidResponse)?,
         )?;
+        Ok(Some(self.sprint_field_id.get_or_init(|| id.into()).clone()))
+    }
+
+    async fn scope_fields(&self, scope: &Scope, fields: &mut String) -> Result<Option<String>> {
+        if scope.sprint.is_none() {
+            return Ok(None);
+        }
+        match self.sprint_field().await {
+            Ok(Some(id)) => {
+                fields.push(',');
+                fields.push_str(&id);
+                Ok(Some(id))
+            }
+            Err(AppError::Unauthorized) => Err(AppError::Unauthorized),
+            _ => Ok(None),
+        }
+    }
+
+    pub async fn sprints(&self, project_id: &str) -> Result<Vec<SprintRef>> {
+        let project = number(project_id)?;
+        let Some(id) = self.sprint_field().await? else {
+            return Ok(vec![]);
+        };
         let jql =
             format!("project = {project} AND assignee = currentUser() AND sprint IN openSprints()");
-        let items = self.search(&jql, &format!("assignee,{id}")).await?;
+        let items = self.my_issues(&jql, &format!("assignee,{id}")).await?;
         let mut active = BTreeMap::new();
         for issue in items {
-            for sprint in issue["fields"][id].as_array().into_iter().flatten() {
-                if sprint["state"]
-                    .as_str()
-                    .is_some_and(|s| s.eq_ignore_ascii_case("active"))
+            for sprint in issue["fields"][&id].as_array().into_iter().flatten() {
+                if let Some(details) = convert::sprint_details(sprint)
+                    && details.state == SprintState::Active
                 {
                     let id = sprint["id"].as_u64().ok_or(AppError::InvalidResponse)?;
                     active.insert(
@@ -249,6 +301,7 @@ impl Jira {
                         SprintRef {
                             id,
                             name: convert::required(&sprint["name"])?.into(),
+                            details: Some(details),
                         },
                     );
                 }
@@ -257,9 +310,14 @@ impl Jira {
         Ok(active.into_values().rev().collect())
     }
 
-    async fn work_item(&self, issue: Value) -> Result<WorkItem> {
+    async fn work_item(&self, issue: Value, prior: Option<WorkItem>) -> Result<WorkItem> {
         let id = number(convert::required(&issue["id"])?)?;
         let mut item = convert::issue(&issue)?;
+        // Always use fresh summary and link fields. Only reuse the expensive
+        // paginated evidence when the same revision was read completely.
+        if prior.is_some_and(|old| item.reuse_evidence(old, Utc::now())) {
+            return Ok(item);
+        }
         let history = self.pages(&format!("issue/{id}/changelog"), "values").await;
         item.history = match history {
             Ok(records) => convert::changes(records).ok(),
@@ -277,11 +335,76 @@ impl Jira {
         Ok(item)
     }
 
-    pub async fn snapshot(
-        &self,
-        scope: Scope,
-        progress: impl Fn(usize, usize),
-    ) -> Result<Snapshot> {
+    pub async fn linked_item(
+        &mut self,
+        key: &str,
+        cache: &crate::application::workspace::Cache,
+    ) -> Result<WorkItem> {
+        if self.auth.site != cache.site
+            || self.account_id != cache.account_id
+            || !(cache.contains_link(key) || self.discovered_links.contains(key))
+            || !valid_key(key)
+        {
+            return Err(AppError::Scope);
+        }
+        let raw = self
+            .get(
+                &format!("issue/{key}"),
+                &[("fields", "summary,created,status,issuelinks".into())],
+            )
+            .await?;
+        if raw["key"] != key {
+            return Err(AppError::InvalidResponse);
+        }
+        let mut item = self.work_item(raw, None).await?;
+        self.complete_links(std::slice::from_mut(&mut item)).await?;
+        self.discovered_links
+            .extend(item.links.iter().map(|link| link.key.clone()));
+        Ok(item)
+    }
+
+    // Jira often omits the assignee from embedded links. Resolve only missing
+    // context in batches, without loading linked histories or adding tickets.
+    async fn complete_links(&self, issues: &mut [WorkItem]) -> Result<()> {
+        let mut by_key = BTreeMap::<String, Vec<_>>::new();
+        for link in issues.iter_mut().flat_map(|issue| &mut issue.links) {
+            if link.assignee.is_some()
+                && link.priority.is_some()
+                && link.issue_type.is_some()
+                && link.status.is_some()
+            {
+                continue;
+            }
+            if valid_key(&link.key) {
+                by_key.entry(link.key.clone()).or_default().push(link);
+            }
+        }
+        let keys: Vec<_> = by_key.keys().cloned().collect();
+        for batch in keys.chunks(50) {
+            let jql = format!("key in ({})", batch.join(","));
+            let items = match self
+                .search(&jql, "status,issuetype,priority,assignee")
+                .await
+            {
+                Ok(items) => items,
+                Err(AppError::Unauthorized) => return Err(AppError::Unauthorized),
+                Err(AppError::RateLimit | AppError::Network) => break,
+                Err(_) => continue,
+            };
+            for item in items {
+                if let Some(key) = item["key"].as_str()
+                    && let Some(links) = by_key.get_mut(key)
+                {
+                    for link in links {
+                        convert::fill_link(link, &item["fields"]);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn scope_query(scope: &Scope) -> Result<(u64, String)> {
         let project = number(&scope.project.id)?;
         let mut jql = format!("project = {project} AND assignee = currentUser()");
         if let Some(sprint) = &scope.sprint {
@@ -290,9 +413,118 @@ impl Jira {
             }
             jql.push_str(&format!(" AND sprint = {}", sprint.id));
         }
-        jql.push_str(" ORDER BY updated DESC");
+        Ok((project, jql))
+    }
+
+    pub async fn needs_sync(&self, saved: &Snapshot, now: chrono::DateTime<Utc>) -> Result<bool> {
+        // Changes to team totals, linked tickets and the working day need
+        // not touch any personal ticket. Reconcile those periodically too.
+        if saved.minute_precision || now - saved.as_of >= chrono::Duration::minutes(15) {
+            return Ok(true);
+        }
+        let (_, jql) = Self::scope_query(&saved.scope)?;
+        let mut fields = String::from("assignee,updated");
+        let sprint_field = self.scope_fields(&saved.scope, &mut fields).await?;
         let items = self
-            .search(&jql, "summary,created,project,status,assignee,issuelinks")
+            .my_issues(&format!("{jql} ORDER BY updated DESC"), &fields)
+            .await?;
+        if items.len() != saved.issues.len() {
+            return Ok(true);
+        }
+        // A sprint can close or change dates without any ticket edits.
+        if let (Some(sprint), Some(field)) = (&saved.scope.sprint, sprint_field)
+            && let Some(info) = convert::selected_sprint(&items, &field, sprint.id)
+            && Some(info) != sprint.details
+        {
+            return Ok(true);
+        }
+        let mut known: BTreeMap<_, _> = saved
+            .issues
+            .iter()
+            .map(|i| (i.key.as_str(), i.updated))
+            .collect();
+        for item in items {
+            let key = convert::required(&item["key"])?;
+            let updated = convert::date(&item["fields"]["updated"])?;
+            if known.remove(key) != Some(Some(updated)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub async fn snapshot(
+        &self,
+        scope: Scope,
+        progress: impl Fn(usize, usize),
+    ) -> Result<Snapshot> {
+        self.read_scope(scope, BTreeMap::new(), progress).await
+    }
+
+    // The caller owns a private copy of the encrypted cache. Commit only
+    // after every required page and the new report have succeeded.
+    pub async fn refresh(&self, saved: &mut Snapshot, request: Refresh) -> Result<bool> {
+        match request {
+            Refresh::Check if !self.needs_sync(saved, Utc::now()).await? => return Ok(false),
+            Refresh::Ticket(key) => {
+                if !valid_key(&key) {
+                    return Err(AppError::Scope);
+                }
+                let previous = saved
+                    .issues
+                    .iter_mut()
+                    .find(|item| item.key == key)
+                    .ok_or(AppError::Scope)?;
+                let (_, jql) = Self::scope_query(&saved.scope)?;
+                let mut matches = self
+                    .my_issues(&format!("{jql} AND key = {key}"), ISSUE_FIELDS)
+                    .await?;
+                if let Some(raw) = matches.pop() {
+                    if !matches.is_empty()
+                        || raw["key"] != key
+                        || raw["fields"]["project"]["id"] != saved.scope.project.id
+                    {
+                        return Err(AppError::InvalidResponse);
+                    }
+                    let mut fresh = self.work_item(raw, None).await?;
+                    self.complete_links(std::slice::from_mut(&mut fresh))
+                        .await?;
+                    if fresh == *previous {
+                        return Ok(false);
+                    }
+                    *previous = fresh;
+                }
+                // Missing from the scoped search may mean reassignment or
+                // removal. Reconcile membership before changing any totals.
+            }
+            _ => {}
+        }
+        let prior = std::mem::take(&mut saved.issues)
+            .into_iter()
+            .map(|item| (item.key.clone(), item))
+            .collect();
+        let mut next = self
+            .read_scope(saved.scope.clone(), prior, |_, _| {})
+            .await?;
+        next.kpi.refresh_draft(std::mem::take(&mut saved.kpi));
+        *saved = next;
+        Ok(true)
+    }
+
+    async fn read_scope(
+        &self,
+        mut scope: Scope,
+        mut prior: BTreeMap<String, WorkItem>,
+        progress: impl Fn(usize, usize),
+    ) -> Result<Snapshot> {
+        let (project, jql) = Self::scope_query(&scope)?;
+        let mut fields = ISSUE_FIELDS.to_owned();
+        if scope.sprint.is_some() {
+            fields.push_str(",labels,worklog");
+        }
+        let sprint_field = self.scope_fields(&scope, &mut fields).await?;
+        let items = self
+            .my_issues(&format!("{jql} ORDER BY updated DESC"), &fields)
             .await?;
         if items
             .iter()
@@ -300,10 +532,20 @@ impl Jira {
         {
             return Err(AppError::InvalidResponse);
         }
+        let mut kpi = crate::application::kpi::SprintData::default();
         let total = items.len();
         progress(0, total);
+        if let Some(sprint) = &mut scope.sprint {
+            kpi.observed = Some(
+                self.sprint_metrics(project, sprint, sprint_field.as_deref(), &items, Utc::now())
+                    .await?,
+            );
+        }
         let mut work = stream::iter(items)
-            .map(|item| self.work_item(item))
+            .map(|item| {
+                let previous = item["key"].as_str().and_then(|key| prior.remove(key));
+                self.work_item(item, previous)
+            })
             .buffered(3);
         let mut issues = Vec::with_capacity(total);
         while let Some(issue) = work.try_next().await? {
@@ -313,11 +555,29 @@ impl Jira {
         if total > 0 && issues.iter().all(|i| i.history.is_none()) {
             return Err(AppError::InvalidResponse);
         }
+        self.complete_links(&mut issues).await?;
+        let as_of = Utc::now();
+        if let Some(observed) = &mut kpi.observed {
+            observed.count_returns(&issues, as_of);
+        }
         Ok(Snapshot {
+            kpi,
             scope,
-            as_of: Utc::now(),
+            as_of,
             minute_precision: false,
             issues,
         })
     }
+}
+
+fn valid_key(key: &str) -> bool {
+    key.len() <= 128
+        && key.split_once('-').is_some_and(|(project, id)| {
+            !project.is_empty()
+                && project
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                && !id.is_empty()
+                && id.bytes().all(|c| c.is_ascii_digit())
+        })
 }

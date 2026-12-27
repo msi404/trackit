@@ -1,0 +1,224 @@
+[
+  {
+    "ticket": {
+      "key": "API-126",
+      "title": "Expose archived order status",
+      "totalMs": 18000000,
+      "totals": [
+        {
+          "status": "In Progress",
+          "elapsedMs": 12600000
+        },
+        {
+          "status": "To Do",
+          "elapsedMs": 5400000
+        }
+      ],
+      "visits": [
+        {
+          "status": "To Do",
+          "completed": false,
+          "at": "2026-12-23T10:00:00Z",
+          "elapsedMs": 5400000,
+          "ongoing": false,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        },
+        {
+          "status": "In Progress",
+          "completed": false,
+          "at": "2026-12-23T11:30:00Z",
+          "elapsedMs": 12600000,
+          "ongoing": true,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        }
+      ],
+      "links": [
+        {
+          "key": "API-114",
+          "title": "Stream CSV exports",
+          "relation": "Related to",
+          "status": "Done",
+          "issueType": "Task",
+          "priority": "Medium",
+          "assignee": "Maya Chen"
+        }
+      ],
+      "comments": []
+    },
+    "missingComments": false,
+    "asOf": "2026-12-23T15:00:00Z"
+  },
+  {
+    "ticket": {
+      "key": "API-114",
+      "title": "Stream CSV exports",
+      "totalMs": 18000000,
+      "totals": [
+        {
+          "status": "In Progress",
+          "elapsedMs": 12600000
+        },
+        {
+          "status": "To Do",
+          "elapsedMs": 5400000
+        }
+      ],
+      "visits": [
+        {
+          "status": "To Do",
+          "completed": false,
+          "at": "2026-12-23T09:15:00Z",
+          "elapsedMs": 5400000,
+          "ongoing": false,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        },
+        {
+          "status": "In Progress",
+          "completed": false,
+          "at": "2026-12-23T10:45:00Z",
+          "elapsedMs": 12600000,
+          "ongoing": false,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        },
+        {
+          "status": "Done",
+          "completed": true,
+          "at": "2026-12-23T14:15:00Z",
+          "elapsedMs": 0,
+          "ongoing": false,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        }
+      ],
+      "links": [
+        {
+          "key": "API-126",
+          "title": "Expose archived order status",
+          "relation": "Blocked by",
+          "status": "In Progress",
+          "issueType": "Bug",
+          "priority": "High",
+          "assignee": "Alex Kim"
+        }
+      ],
+      "comments": []
+    },
+    "missingComments": false,
+    "asOf": "2026-12-23T15:00:00Z"
+  },
+  {
+    "ticket": {
+      "key": "API-121",
+      "title": "[BE] Reject expired sessions",
+      "totalMs": 18000000,
+      "totals": [
+        {
+          "status": "In Progress",
+          "elapsedMs": 12600000
+        },
+        {
+          "status": "To Do",
+          "elapsedMs": 5400000
+        }
+      ],
+      "visits": [
+        {
+          "status": "To Do",
+          "completed": false,
+          "at": "2026-12-23T10:00:00Z",
+          "elapsedMs": 5400000,
+          "ongoing": false,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        },
+        {
+          "status": "In Progress",
+          "completed": false,
+          "at": "2026-12-23T11:30:00Z",
+          "elapsedMs": 12600000,
+          "ongoing": true,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        }
+      ],
+      "links": [],
+      "comments": []
+    },
+    "missingComments": false,
+    "asOf": "2026-12-23T15:00:00Z"
+  },
+  {
+    "ticket": {
+      "key": "API-103",
+      "title": "Accept profile image uploads",
+      "totalMs": 18000000,
+      "totals": [
+        {
+          "status": "In Progress",
+          "elapsedMs": 12600000
+        },
+        {
+          "status": "To Do",
+          "elapsedMs": 5400000
+        }
+      ],
+      "visits": [
+        {
+          "status": "To Do",
+          "completed": false,
+          "at": "2026-12-23T09:15:00Z",
+          "elapsedMs": 5400000,
+          "ongoing": false,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        },
+        {
+          "status": "In Progress",
+          "completed": false,
+          "at": "2026-12-23T10:45:00Z",
+          "elapsedMs": 12600000,
+          "ongoing": false,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        },
+        {
+          "status": "Done",
+          "completed": true,
+          "at": "2026-12-23T14:15:00Z",
+          "elapsedMs": 0,
+          "ongoing": false,
+          "reason": null,
+          "reviewedCount": 0,
+          "sources": [],
+          "relatedKeys": []
+        }
+      ],
+      "links": [],
+      "comments": []
+    },
+    "missingComments": false,
+    "asOf": "2026-12-23T15:00:00Z"
+  }
+]

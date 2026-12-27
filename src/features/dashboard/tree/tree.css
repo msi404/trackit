@@ -1,0 +1,212 @@
+.tree-panel {
+  display: flex;
+  flex-direction: column;
+  height: max(460px, calc(100dvh - var(--topbar) - 122px));
+}
+.tree-canvas {
+  min-height: 0;
+  flex: 1;
+  background: var(--ds-surface-sunken);
+}
+.tree-canvas .react-flow {
+  --xy-background-color: transparent;
+  --xy-selection-background-color: color-mix(
+    in srgb,
+    var(--ds-border-focused) 12%,
+    transparent
+  );
+  --xy-selection-border: 1px dashed var(--ds-border-focused);
+  --xy-edge-stroke-width: 2;
+  --xy-attribution-background-color: var(--ds-surface);
+  color-scheme: inherit;
+}
+.tree-canvas .react-flow__node {
+  border-radius: var(--ds-radius-large, 12px);
+  user-select: none;
+}
+.tree-canvas .react-flow__node.selected {
+  outline: 2px solid var(--ds-border-focused);
+  outline-offset: 3px;
+}
+.tree-canvas .react-flow__nodesselection-rect {
+  background: transparent;
+}
+.tree-canvas .tree-stack > div:first-child,
+.tree-canvas .react-flow__node > button[data-kind] {
+  cursor: grab;
+}
+.tree-canvas .react-flow__node > button:disabled {
+  pointer-events: none;
+}
+.tree-canvas .react-flow__node.dragging * {
+  cursor: grabbing;
+}
+.tree-canvas .tree-history {
+  --xy-edge-stroke: var(--ds-border-brand);
+}
+.tree-canvas .tree-related {
+  --xy-edge-stroke: var(--ds-border-discovery);
+}
+.tree-canvas .react-flow__minimap {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-medium, 8px);
+  box-shadow: var(--ds-shadow-raised);
+  overflow: hidden;
+}
+.tree-canvas .react-flow__handle {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--ds-surface);
+  border-radius: 50%;
+  background: var(--ds-icon-subtle);
+  pointer-events: none;
+}
+.tree-canvas button[data-kind] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  font: var(--ds-font-body);
+  color: var(--ds-text);
+  background: var(--ds-surface-raised);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-large, 12px);
+  box-shadow: var(--ds-shadow-raised);
+}
+.tree-canvas button[data-kind="ticket"] {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.tree-canvas button[data-kind="ticket"] {
+  border: 2px solid var(--ds-border-brand);
+  gap: 10px;
+}
+.tree-canvas button[data-kind="notice"] {
+  color: var(--ds-text-subtle);
+}
+.tree-canvas button[data-kind="branch"] {
+  padding-inline: 12px;
+  gap: 6px;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--ds-text-brand);
+  background: var(--ds-background-selected);
+  border-color: var(--ds-border-brand);
+}
+.tree-canvas button[data-branch="links"] {
+  color: var(--ds-text-discovery);
+  background: var(--ds-background-discovery);
+  border-color: var(--ds-border-discovery);
+}
+.tree-canvas button[data-kind]:enabled:is(:hover, :focus) {
+  box-shadow: var(--ds-shadow-overlay);
+  outline: 2px solid var(--ds-border-focused);
+  outline-offset: 2px;
+}
+.tree-stack {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-large, 12px);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-raised);
+  font: var(--ds-font-body);
+  color: var(--ds-text);
+}
+.tree-stack > ol {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-height: 0;
+  scrollbar-width: thin;
+  border-radius: 0 0 var(--ds-radius-large, 12px) var(--ds-radius-large, 12px);
+  overflow-x: hidden;
+}
+.tree-stack li {
+  margin: 0;
+  position: relative;
+}
+.tree-stack li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  height: 1px;
+  inset-inline: 54px 16px;
+  bottom: 0;
+  background: var(--ds-border);
+  pointer-events: none;
+}
+.tree-timeline button[data-kind="visit"] {
+  padding: 0 16px;
+  gap: 12px;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  position: relative;
+}
+.tree-timeline button[aria-current="step"] {
+  background: var(--ds-background-selected);
+}
+.tree-stack button[data-kind]:enabled:is(:hover, :focus) {
+  background: var(--ds-background-neutral-hovered);
+  outline: none;
+  box-shadow: none;
+}
+.tree-stack button[data-kind]:enabled:focus-visible {
+  outline: 2px solid var(--ds-border-focused);
+  outline-offset: -2px;
+}
+.tree-step {
+  display: grid;
+  place-items: center;
+  border: 2px solid;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  position: relative;
+  font-size: 12px;
+  font-weight: var(--ds-font-weight-semibold, 600);
+}
+.tree-timeline li:not(:first-child) .tree-step::before,
+.tree-timeline li:not(:last-child) .tree-step::after {
+  content: "";
+  position: absolute;
+  width: 2px;
+  height: 16px;
+  background: var(--ds-border-bold);
+}
+.tree-step::before {
+  bottom: calc(100% + 2px);
+}
+.tree-step::after {
+  top: calc(100% + 2px);
+}
+.tree-linked li:not(:last-child)::after {
+  inset-inline: 16px;
+}
+.tree-linked button[data-kind="link"] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 46px 0 12px;
+  border: 0;
+  border-inline-start: 4px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.tree-linked button[data-kind="link"][aria-expanded="true"] {
+  border-color: var(--ds-border-discovery);
+  background: var(--ds-background-discovery);
+}

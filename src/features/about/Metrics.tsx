@@ -135,7 +135,7 @@ export function TimeGuide() {
         <div className="guide-copy">
           <p>
             A visit runs from entry to exit. An open visit runs to the snapshot
-            time. Refresh to include new activity. Time stops during completed
+            time. Each refresh includes new activity. Time stops during completed
             statuses and resumes if the ticket reopens.
           </p>
           <p>

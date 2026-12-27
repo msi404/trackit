@@ -4,6 +4,10 @@ use thiserror::Error;
 /// Fixed user-facing messages. Raw HTTP errors and credential values never cross IPC.
 #[derive(Debug, Error, PartialEq)]
 pub enum AppError {
+    #[error("This sprint snapshot changed. Reopen the KPI inputs and try again.")]
+    StaleKpi,
+    #[error(transparent)]
+    Kpi(crate::domain::kpi::Invalid),
     #[error("Enter a Jira Cloud site such as team.atlassian.net.")]
     Site,
     #[error("Windows sign-in was cancelled.")]

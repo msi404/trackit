@@ -1,3 +1,4 @@
+pub mod kpi;
 use chrono::{DateTime, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;

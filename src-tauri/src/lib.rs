@@ -25,6 +25,91 @@ pub fn sample_json() -> Result<String, Box<dyn std::error::Error>> {
     Ok(serde_json::to_string_pretty(&sample_workspace()?)?)
 }
 
+pub fn sample_links_json() -> Result<String, Box<dyn std::error::Error>> {
+    let mut items = vec![];
+    for (as_of, ticket) in infrastructure::sample_links() {
+        items.push(commands::LinkedTicket::Complete {
+            ticket: application::ticket_report(ticket, as_of, &ConversationEngine)?.into(),
+            as_of,
+            missing_comments: false,
+        });
+    }
+    Ok(serde_json::to_string_pretty(&items)?)
+}
+
+pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
+    use application::kpi::automatic::{Automatic, Return, Team, Window};
+    use application::kpi::{Inputs, Observed, SprintData};
+    use chrono::Duration;
+    let mut cards = vec![];
+    for sprint in infrastructure::samples() {
+        let mut observed = Observed::default();
+        let period = Window {
+            start: sprint.as_of - Duration::days(11),
+            through: sprint.as_of,
+        };
+        let mut returns = vec![];
+        for ticket in sprint.my_tickets {
+            for pair in ticket.events.windows(2) {
+                if period.contains(pair[1].at)
+                    && let Some(event) = Return::transition(
+                        &ticket.key,
+                        pair[1].at,
+                        &presentation::status_label(pair[0].status.clone()),
+                        &presentation::status_label(pair[1].status.clone()),
+                        false,
+                    )
+                {
+                    returns.push(event);
+                }
+            }
+            let done = ticket
+                .events
+                .last()
+                .is_some_and(|e| e.status == domain::Status::Done);
+            observed.record(
+                &ticket.key,
+                Some(true),
+                Some("Sub-task"),
+                if done { "Done" } else { "Open" },
+            );
+        }
+        let zone = chrono_tz::Asia::Baghdad;
+        let logs = (0..11)
+            .filter(|i| *i != 2)
+            .map(|i| sprint.as_of - Duration::days(i))
+            .collect();
+        observed.automatic = Some(Automatic {
+            start: Some(period.start),
+            through: Some(period.through),
+            timezone: Some(zone.name().into()),
+            team: Some(Team {
+                done: 23,
+                total: 30,
+            }),
+            returns: Some(returns),
+            calendar: Some(period.calendar(zone, Some(logs))),
+            defects_complete: true,
+            ..Default::default()
+        });
+        let mut data = SprintData {
+            observed: Some(observed),
+            ..Default::default()
+        };
+        let inputs = data.scorecard()?.inputs;
+        data.draft = Some(Inputs {
+            lead: Some(90.),
+            pm: Some(85.),
+            reviewer: Some(92.),
+            ..inputs
+        });
+        let mut card = data.scorecard()?;
+        card.edited = false;
+        cards.push(card);
+    }
+    Ok(serde_json::to_string_pretty(&cards)?)
+}
+
 pub fn run() {
     tracing_subscriber::fmt().init();
     tauri::Builder::default()
@@ -36,6 +121,9 @@ pub fn run() {
             commands::jira_projects,
             commands::jira_sprints,
             commands::sync_jira,
+            commands::refresh_jira,
+            commands::save_kpi,
+            commands::linked_ticket,
             commands::disconnect_jira,
             commands::open_jira_issue,
             commands::open_token_page,
@@ -98,6 +186,18 @@ mod tests {
 
     #[test]
     fn browser_snapshot_matches_desktop_output() {
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&sample_kpi_json().unwrap()).unwrap(),
+            serde_json::from_str::<serde_json::Value>(include_str!("../../src/fixtures/kpi.json"))
+                .unwrap()
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&sample_links_json().unwrap()).unwrap(),
+            serde_json::from_str::<serde_json::Value>(include_str!(
+                "../../src/fixtures/linked.json"
+            ))
+            .unwrap()
+        );
         let snapshot = include_str!("../../src/fixtures/workspace.json");
         let expected: serde_json::Value = serde_json::from_str(snapshot).unwrap();
         assert_eq!(

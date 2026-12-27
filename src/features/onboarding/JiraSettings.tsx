@@ -244,9 +244,16 @@ function SettingsContent({ controller: c, step }: Props & { step: Step }) {
       {step === "manage" && (
         <>
           <p>
-            Snapshots are saved for this Windows user. Refresh reads the
-            selected scope from Jira. Trackit never changes Jira tickets.
+            Trackit saves snapshots for this Windows user and only reads Jira.
+            Automatic refresh checks Jira when you open a screen or ticket
+            and every minute while Trackit is visible.
           </p>
+          <Checkbox
+            id="auto-refresh"
+            label="Refresh automatically from Jira"
+            isChecked={c.refresh.automatic}
+            onChange={(event) => c.refresh.setAutomatic(event.target.checked)}
+          />
           <div className="space-y-3">
             {c.data?.connected && (
               <Button

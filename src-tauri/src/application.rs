@@ -4,13 +4,19 @@ use crate::domain::{
 use chrono::{DateTime, Utc};
 use std::collections::{BTreeMap, HashSet};
 pub mod discussion;
+pub mod kpi;
 pub mod workspace;
 
+#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Link {
     pub key: String,
     pub title: String,
     pub relation: String,
     pub status: Option<String>,
+    pub issue_type: Option<String>,
+    pub priority: Option<String>,
+    pub assignee: Option<String>,
 }
 
 pub struct Ticket {
@@ -55,6 +61,27 @@ pub trait PendingClassifier {
     ) -> BTreeMap<usize, PendingReview>;
 }
 
+pub fn ticket_report(
+    ticket: Ticket,
+    as_of: DateTime<Utc>,
+    classifier: &impl PendingClassifier,
+) -> Result<TicketReport, HistoryError> {
+    let mut timeline = timeline(ticket.events, as_of)?;
+    let mut reviews = classifier.classify(&timeline.visits, &ticket.comments, &ticket.links, as_of);
+    for (index, visit) in timeline.visits.iter_mut().enumerate() {
+        if visit.event.status == Status::Pending {
+            visit.review = Some(reviews.remove(&index).unwrap_or_default());
+        }
+    }
+    Ok(TicketReport {
+        key: ticket.key,
+        title: ticket.title,
+        links: ticket.links,
+        comments: ticket.comments,
+        timeline,
+    })
+}
+
 pub fn report(sprint: Sprint, classifier: &impl PendingClassifier) -> Result<Report, HistoryError> {
     let mut seen = HashSet::new();
     let mut tickets = Vec::new();
@@ -64,30 +91,19 @@ pub fn report(sprint: Sprint, classifier: &impl PendingClassifier) -> Result<Rep
         if !seen.insert(ticket.key.clone()) {
             continue;
         }
-        let mut timeline = timeline(ticket.events, sprint.as_of)?;
-        for (status, elapsed) in &timeline.totals_ms {
+        let ticket = ticket_report(ticket, sprint.as_of, classifier)?;
+        for (status, elapsed) in &ticket.timeline.totals_ms {
             *totals_ms.entry(status.clone()).or_default() += elapsed;
         }
-        let mut reviews = classifier.classify(
-            &timeline.visits,
-            &ticket.comments,
-            &ticket.links,
-            sprint.as_of,
-        );
-        for (index, visit) in timeline.visits.iter_mut().enumerate() {
-            if visit.event.status == Status::Pending {
-                let review = reviews.remove(&index).unwrap_or_default();
-                *counts.entry(review.reason).or_default() += 1;
-                visit.review = Some(review);
-            }
+        for review in ticket
+            .timeline
+            .visits
+            .iter()
+            .filter_map(|visit| visit.review.as_ref())
+        {
+            *counts.entry(review.reason).or_default() += 1;
         }
-        tickets.push(TicketReport {
-            key: ticket.key,
-            title: ticket.title,
-            links: ticket.links,
-            comments: ticket.comments,
-            timeline,
-        });
+        tickets.push(ticket);
     }
     Ok(Report {
         name: sprint.name,

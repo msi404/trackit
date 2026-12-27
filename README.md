@@ -2,11 +2,13 @@
 
 Trackit is a Windows desktop app for reviewing elapsed time on your own Jira Cloud tickets. All Jira calls are reads. You can open saved snapshots offline and refresh a selected scope after connecting.
 
-Preview the sample workspace in the [light theme](docs/previews/overview.png), [dark theme](docs/previews/dark.png) or [ticket dialog](docs/previews/history.png).
+Preview the sample workspace in the [light theme](docs/previews/overview.png) or [dark theme](docs/previews/dark.png), or explore the [ticket dialog](docs/previews/history.png) and [ticket tree](docs/previews/ticket-tree.png).
 
 ## Open the Windows app
 
-Double-click **Trackit.exe** in this folder. If Windows hides file extensions, choose **Trackit** with type **Application**. Keep `WebView2Loader.dll` beside the executable. This copy runs without a terminal or a development server.
+Double-click **Trackit.exe** in this folder. If Windows hides file extensions, choose **Trackit** with type **Application**. If the build includes `WebView2Loader.dll`, keep it beside the executable. This copy runs without a terminal or a development server.
+
+A fresh checkout contains only the source. Install the [build prerequisites](#run-from-source), then double-click **Build Trackit.cmd**. It installs missing dependencies and builds **Trackit.exe** in this folder without creating an installer. The first build needs internet access and can take several minutes. Close Trackit before rebuilding.
 
 ## Explore About
 
@@ -19,23 +21,54 @@ Under **How it works**, compare **No visit to Pending** with **An indirect failu
 1. Choose **Connect Jira**. Confirm the site name, such as `your-team.atlassian.net`. A clean installation opens the connection screen directly.
 2. Open [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens). Choose **Create API token with scopes**, select Jira, and grant only `read:jira-work` and `read:jira-user`. Follow [Atlassian's token instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/). Your organization may restrict token use.
 3. In Trackit, select **Continue with Windows**. In the native Windows prompt, enter your Atlassian account email in **User name** and paste the token into **Password**. Never enter an account password or share a token in chat.
-4. Choose a project and an active sprint with assigned tickets, or select the entire project. On first connection from an imported snapshot, Trackit refreshes that scope. Use **+** for additional scopes and the refresh button to fetch changes. The timestamp shows the last successful read for each scope.
+4. Choose a project and an active sprint with assigned tickets, or select the entire project. On first connection from an imported snapshot, Trackit refreshes that scope. Use **+** for additional scopes. The timestamp shows when the current snapshot was built.
+
+Trackit shows saved data immediately. While connected and visible, it checks the selected sprint or project when you open a dashboard screen and every minute afterward. Opening a ticket reads its current details, status history and comments. Checks pause while you edit KPI inputs or manage Jira settings. If Jira is unavailable, the last saved snapshot stays visible.
+
+Background updates read the current list of assigned tickets, reusing complete histories and comments for unchanged revisions. Trackit recalculates sprint metrics and keeps saved corrections. Opening KPI Center, Linked work or Ticket tree also checks team and linked data, as does the next check once a snapshot is 15 minutes old. Use the manual refresh to download all histories and comments again.
+
+Choose **Jira settings → Refresh automatically from Jira** to turn automatic checks off or on. **Refresh from Jira** forces a full read immediately.
+
+The sprint menu shows the last state reported by Jira for each saved sprint. **KPI Center** shows its start, planned end, actual close when available, and the team's Done sub-task count. A planned end date alone never marks a sprint closed. Older snapshots show **Unknown** until Jira supplies the state. The project-wide view has no sprint status.
 
 Rust resolves the site's cloud ID and calls the scoped Jira API over HTTPS. No token enters React. The optional **Remember** choice saves the connection in Windows Credential Manager. Otherwise the token lives in the current process only. Snapshot data is stored in a current-user DPAPI-encrypted SQLite record under `%LOCALAPPDATA%\app.trackit.desktop\jira.sqlite3`. The installer and executable contain no workspace data. **Jira settings → Disconnect and remove local data** clears saved snapshots and credentials. Use Atlassian's token page to revoke the token itself.
 
 ## How to read the dashboard
 
-- Switch the project or sprint in the top bar. Use the sidebar to move between **Overview**, **Pending review** and **Linked work**. The sidebar button beside Trackit toggles the compact view. **Appearance** offers **Match Windows**, **Light** and **Dark**. Trackit saves these preferences on this device.
-- The sidebar counts tickets by their **current** status. Select a status or use the dropdown above the table to apply the same filter. **All tickets** clears that status selection. Search and sorting cover all matches, with up to 50 tickets per page.
+- Switch the project or sprint in the top bar. Use the sidebar to move between **Overview**, **Ticket tree**, **Pending review**, **Linked work** and **KPI Center**. The sidebar button beside Trackit toggles the compact view. **Appearance** offers **Match Windows**, **Light** and **Dark**. Trackit saves these preferences on this device.
+- Open **Ticket tree** or choose **View tree** in a ticket. Search by key or title. Select **Status history** or **Linked work** to collapse or expand that branch. The stacked bar shows elapsed time in visit order. Select a segment or its numbered row to open timestamps, comments and any Pending evidence. Long histories scroll inside the timeline and open at the latest visit.
+- Scroll inside **Linked work** to browse related tickets. Select a row to expand its own timeline and links, or use the info button to inspect its details. **Jump to a node** brings an offscreen row into view.
+- Drag a node or stack header to move it. **Alt-drag** moves a whole visible branch. **Shift-drag** on the canvas to draw a selection box, or **Ctrl-click** nodes to add or remove them, then drag the group. Click empty space to clear the selection. **Fit tree** adjusts the view and **Reset layout** restores automatic placement. Positions stay local to the open ticket tree.
+- Click a linked ticket to expand its history and links in place. Click again to collapse it. Follow **Back to** to return to a ticket already on the path. The information button opens Jira details.
+- The tree uses the selected snapshot for your tickets. Expanding an outside ticket requires a Jira connection. Trackit reads that ticket on demand and keeps its history only while you explore the current tree. These reads never change your saved snapshot or totals.
+- Drag to pan, scroll to zoom, or use **Fit tree** for an overview. **Jump to a node** finds root visits and links, plus visible nodes in expanded tickets. Larger trees include a draggable minimap.
+- The sidebar counts tickets by their **current** status. Select a status or use the dropdown above the table to apply the same filter. **All tickets** clears that status selection.
+- The Tickets table shows 10 tickets per page by default. Use the footer to move between pages or choose 5, 10, 25, or 50 tickets per page. Search, filters, and sorting apply to all matches and return you to the first page.
 - **Comments** counts all comments visible in each ticket's saved snapshot. Click the count to open the conversation, or click the column heading to sort. A dash means comments were unavailable. A zero means the read succeeded and returned no visible comments.
 - Hover over a chart segment or focus its legend button to inspect the value and percentage. Select a status to see tickets that spent time there, including completed tickets. Select a Pending reason to see tickets with at least one matching transition. You can combine both with search and current status. The charts keep the full scope totals. Select an item again or remove its filter above the table to clear it.
 - Open a ticket to see its centered dialog. Select a status in the time breakdown to isolate every visit to that status. Clear the selection to restore the full history.
 - Use the clock menu near the page title to choose **Auto**, **Hours**, **Days**, **Weeks** or **Months**. Auto picks the largest applicable unit for each duration and keeps hours and minutes for durations under a day. A day is 24 hours, a week is 7 days and a month is 30 days. Hover over a converted value for hours and minutes. The choice is saved on this device and affects display only.
-- Each selected project or sprint includes tickets assigned to the authenticated user at sync time. A linked ticket only contributes time if it independently qualifies. Linked work shows link direction and the related ticket's status where available.
+- Each selected project or sprint includes tickets assigned to the authenticated user at sync time. A linked ticket only contributes time if it independently qualifies.
+- Select the link icon in **Tickets**, the **Linked work items** tab in a ticket, or **Linked work** in the sidebar. Each table shows the relationship, work item, priority, assignee, and status. Use the column menu to hide fields or **Show more linked work items** to see past the first five.
+- Refresh from Jira to load details missing from older snapshots. Trackit uses read-only searches for linked fields and shows unavailable values when Jira omits them. An explicit empty assignee appears as **Unassigned**.
 - Durations cover the ticket's complete visible history from creation, including time before the selected sprint, nights, weekends and repeated visits. Completed intervals add no time. The observation cutoff is the snapshot timestamp. Incomplete histories and inaccessible comments are identified separately.
 - **History** displays every comment visible to the connected Jira account in the snapshot, grouped under the status at posting time. **Comments** shows the entire conversation even when a status filter is active. These views include all authors, late replies and comments after completion. Refresh to load new activity. Access failures are flagged separately.
 - **Pending review** examines the entire visible discussion once per ticket, including your own replies. Each visit shows its suggested reason, likely area when supported, the number of comments reviewed and how many it cites. In **History**, select a source to focus its original comment. **Show more** expands long source lists. When you filter to Pending, the cited comments stay readable even if someone posted them under a different status.
 - Select a ticket key, a linked issue, or a comment ID to open it in the browser. The browser uses its own Atlassian session.
+
+## Developer KPI preview
+
+Select a sprint and open [KPI Center](docs/previews/kpi-center.png). Saved snapshots from earlier versions need one refresh, which runs automatically when connected with automatic refresh enabled. Trackit uses fixed Jira ownership. Linked work only contributes if it independently qualifies. The preview uses current statuses, so check cancellations and QA rejections at sprint close.
+
+- **Achievement** counts your assigned sub-tasks and those in Done.
+- **Quality** uses the selected sprint's time window and your sub-task histories. **Jira evidence → Returns** shows each Progress review → In Development or Pending and Ready for QA, In QA or Done → Pending or To Do. The tab opens on the selected sprint and shows the dates covered by the snapshot. Select **Before sprint** or **After sprint** when available to inspect returns outside those dates. They do not affect the sprint’s automatic Quality score. An Environment value recorded in the QA return reason or Tester return reason field in the same transition is shown as excluded. Check tester attribution and any exceptions recorded only in comments. Pending suggestions never generate deductions.
+- **Team sprint success** uses all visible sub-tasks in the selected sprint. Trackit saves the Done and total counts only. Jira permissions may limit the set.
+- **Bug score** includes assigned Bugs in the sprint and your bugs without a sprint created during its dates in the same project. Explicit finding types and labels such as `code-review-finding`, `security-finding` and `pentest` count as half a bug, once. Check the counts if your site uses different labels or parallel sprints.
+- **Daily worklog** uses distinct Sunday–Thursday dates in your Jira profile time zone, through today for active sprints. Only your positive time entries on your assigned sprint issues count. See **Jira evidence → Worklog days**. Trackit retains dates without copying worklog descriptions into the saved workspace.
+
+**Review inputs** shows the automatic counts beside the editable values. Leave unknowns blank. **Save inputs** stores corrections and assessor scores with the encrypted sprint snapshot. On refresh, unmodified counts update automatically. Review any retained overrides. **Use latest Jira counts** restores the measured inputs while keeping assessor scores in the form. **Reset to Jira** clears the entire saved draft after confirmation. The browser demo uses synthetic data.
+
+The December 2026 draft weights achievement at 40%, quality at 20%, and team success, bug score, daily worklog and manual assessment at 10% each. The first five components produce the measured score rescaled to 100. Enter the Tech Lead, PM and Code Reviewer scores to see the assessed result. Fewer than five assigned sub-tasks yields **Insufficient data**. Phase 1 shows a single sprint preview. Sprint-close verification and the three-sprint, 20-sub-task evaluation period remain outside this preview.
 
 ## How Pending analysis works
 
@@ -51,7 +84,7 @@ The classifier can miss sarcasm, indirect references or local terminology. Check
 
 ## Run from source
 
-Use Node.js 24, npm, stable Rust with Cargo, a matching Windows linker, and WebView2. The standard MSVC Rust host uses Visual Studio C++ Build Tools and the Windows SDK. For a GNU Rust host, put MinGW-w64's bin directory on PATH. Open a fresh terminal after installing tools.
+Use Node.js 24.15.0 or later in the 24.x series, npm, stable Rust with Cargo, a matching Windows linker, and WebView2. The standard MSVC Rust host uses Visual Studio C++ Build Tools and the Windows SDK. For a GNU Rust host, put MinGW-w64's bin directory on PATH. Open a fresh terminal after installing tools.
 
 ```powershell
 npm ci

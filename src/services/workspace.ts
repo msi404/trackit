@@ -1,6 +1,9 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { scorecardSchema, type Inputs } from "@/types/kpi";
 import {
   workspaceSchema,
+  snapshotSchema,
+  linkedTicketSchema,
   jiraWorkspaceSchema,
   projectSchema,
   sprintSchema,
@@ -8,6 +11,36 @@ import {
   type WorkspaceData,
   type SyncProgress,
 } from "@/types/workspace";
+
+export const workspaceKey = ["workspace"] as const;
+
+export async function refreshJira(
+  scope: Scope,
+  asOf: string,
+  request: "check" | "reconcile" | { ticket: string },
+) {
+  const result = await invoke<unknown>("refresh_jira", { scope, asOf, request });
+  return snapshotSchema.nullable().parse(result);
+}
+
+export async function saveKpi(
+  scope: Scope,
+  asOf: string,
+  inputs: Inputs | null,
+) {
+  return scorecardSchema.parse(
+    await invoke("save_kpi", { scope, asOf, inputs }),
+  );
+}
+
+export async function loadLinkedTicket(key: string, sample: boolean) {
+  const raw = sample
+    ? (await import("@/fixtures/linked.json")).default.find(
+        (item) => item.ticket.key === key,
+      )
+    : await invoke<unknown>("linked_ticket", { key });
+  return linkedTicketSchema.parse(raw);
+}
 
 export async function loadSampleWorkspace() {
   const raw = isTauri()
@@ -27,18 +60,31 @@ async function workspace(
 export async function loadWorkspace(): Promise<WorkspaceData> {
   if (isTauri()) return workspace("load_workspace");
   const samples = await loadSampleWorkspace();
+  const cards = scorecardSchema
+    .array()
+    .parse((await import("@/fixtures/kpi.json")).default);
   return {
     site: null,
     connected: false,
     sample: true,
     snapshots: samples.map((report, index) => ({
+      kpi: cards[index],
       report,
       minutePrecision: false,
       excluded: [],
       missingComments: [],
       scope: {
         project: { key: "WEB", id: "1", name: "Atlas Web" },
-        sprint: { id: index + 1, name: report.name },
+        sprint: {
+          id: index + 1,
+          name: report.name,
+          details: {
+            state: index === 0 ? "active" : "closed",
+            startDate: cards[index]?.observed?.automatic?.start ?? null,
+            endDate: index === 0 ? "2026-12-25T15:00:00Z" : report.asOf,
+            completeDate: index === 0 ? null : report.asOf,
+          },
+        },
       },
     })),
   };

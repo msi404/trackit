@@ -92,6 +92,9 @@ function showTicket(unavailable = false, additionalSources = false) {
       <DashboardContext
         value={{
           report,
+          editing: false,
+          setEditing: () => {},
+          refreshing: false,
           open: () => {},
           sample: false,
           status: "",
