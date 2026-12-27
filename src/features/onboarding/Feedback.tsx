@@ -15,11 +15,12 @@ export function Feedback({
         {c.activity}
       </div>
     );
-  if (!c.error) return null;
+  const error = c.error || c.refresh.error;
+  if (!error) return null;
   return (
     <div role="alert">
       <SectionMessage appearance="error">
-        {c.error} {c.current && "Your saved snapshot is still available."}
+        {error} {c.current && "Your saved snapshot is still available."}
         {c.step !== "connect" && (
           <Button
             appearance="subtle"

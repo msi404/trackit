@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { scorecardSchema } from "./kpi";
 
 const status = z.string().min(1);
 const reason = z.enum([
@@ -45,6 +46,9 @@ const link = z.object({
   title: z.string(),
   relation: z.string(),
   status: z.string().nullable(),
+  issueType: z.string().nullish(),
+  priority: z.string().nullish(),
+  assignee: z.string().nullish(),
 });
 const ticket = z.object({
   key: z.string(),
@@ -55,6 +59,11 @@ const ticket = z.object({
   links: z.array(link),
   comments: z.array(comment),
 });
+export const linkedTicketSchema = z.union([
+  z.object({ ticket, missingComments: z.boolean(), asOf: timestamp }),
+  z.object({ links: z.array(link) }),
+]);
+export type LinkedTicket = z.infer<typeof linkedTicketSchema>;
 const dashboard = z.object({
   name: z.string(),
   asOf: timestamp,
@@ -77,12 +86,48 @@ export const projectSchema = z.object({
 export const sprintSchema = z.object({
   id: z.number().int().positive(),
   name: z.string(),
+  details: z
+    .object({
+      state: z.enum(["active", "closed", "future"]),
+      startDate: timestamp.nullable(),
+      endDate: timestamp.nullable(),
+      completeDate: timestamp.nullable(),
+    })
+    .nullish(),
 });
 const scope = z.object({
   project: projectSchema,
   sprint: sprintSchema.nullable(),
 });
-const snapshot = z.object({
+export const insightsSchema = z.object({
+  points: z.boolean(),
+  done: z.number().nonnegative(),
+  total: z.number().nonnegative(),
+  count: z.number().int().nonnegative(),
+  doneCount: z.number().int().nonnegative(),
+  percent: z.number().min(0).max(100).nullable(),
+  through: timestamp,
+  attention: z.array(
+    z.object({
+      key: z.string(),
+      reasons: z.array(z.string()),
+      since: timestamp,
+    }),
+  ),
+  flagsMissing: z.boolean(),
+  burndown: z.array(
+    z.object({
+      at: z.number(),
+      remaining: z.number().nullable(),
+      percent: z.number().nullable(),
+      guideline: z.number().nullable(),
+    }),
+  ),
+});
+export type Insights = z.infer<typeof insightsSchema>;
+export const snapshotSchema = z.object({
+  insights: insightsSchema.nullish(),
+  kpi: scorecardSchema.nullish(),
   scope,
   report: dashboard,
   minutePrecision: z.boolean(),
@@ -92,11 +137,12 @@ const snapshot = z.object({
 export const jiraWorkspaceSchema = z.object({
   site: z.string().nullable(),
   connected: z.boolean(),
-  snapshots: z.array(snapshot),
+  snapshots: z.array(snapshotSchema),
 });
 export type Project = z.infer<typeof projectSchema>;
+export type Sprint = z.infer<typeof sprintSchema>;
 export type Scope = z.infer<typeof scope>;
-export type Snapshot = z.infer<typeof snapshot>;
+export type Snapshot = z.infer<typeof snapshotSchema>;
 export type WorkspaceData = z.infer<typeof jiraWorkspaceSchema> & {
   sample: boolean;
 };

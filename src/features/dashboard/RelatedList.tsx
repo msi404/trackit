@@ -5,7 +5,7 @@ import EmptyState from "@atlaskit/empty-state";
 import { useDashboard } from "./context";
 import { Duration } from "./Duration";
 import { Discussion } from "./Discussion";
-import { Relationship } from "./TicketContext";
+import { LinkedWorkItems } from "./LinkedWorkItems";
 import { ticketActivity } from "./activity";
 
 export default function RelatedList() {
@@ -23,7 +23,7 @@ export default function RelatedList() {
           ? sample
             ? "Sample categories are shown with the comments used to explain each return. Suggestions have no impact on your KPI."
             : "Trackit reviews the full discussion on this device. Each return shows the comments behind its suggested reason. The affected area indicates where to investigate. Suggestions never assign blame or deduct points."
-          : "Linked tickets provide context. Their hours are excluded from your totals."}
+          : "Linked work adds time to your totals only when it also qualifies as one of your tickets."}
       </p>
       {!tickets.length && (
         <EmptyState header="No matching tickets in this scope." />
@@ -41,29 +41,29 @@ export default function RelatedList() {
               <strong>{ticket.title}</strong>
             </ButtonItem>
             <div className="space-y-4 px-3 pt-2 pb-2">
-              {activity
-                ? activity.groups.map((group, i) => {
-                    const { visit } = group;
-                    return (
-                      visit.reason && (
-                        <div key={i}>
-                          <p className="text-[13px] text-muted-foreground">
-                            {activityDate(visit.at)} ·{" "}
-                            {i > 0 && ticket.visits[i - 1].status + " → "}
-                            Pending · <Duration ms={visit.elapsedMs} />
-                          </p>
-                          <Discussion
-                            group={group}
-                            ticket={ticket}
-                            sources={activity.sources}
-                          />
-                        </div>
-                      )
-                    );
-                  })
-                : ticket.links.map((item, index) => (
-                    <Relationship key={item.key + index} item={item} />
-                  ))}
+              {activity ? (
+                activity.groups.map((group, i) => {
+                  const { visit } = group;
+                  return (
+                    visit.reason && (
+                      <div key={i}>
+                        <p className="text-[13px] text-muted-foreground">
+                          {activityDate(visit.at)} ·{" "}
+                          {i > 0 && ticket.visits[i - 1].status + " → "}
+                          Pending · <Duration ms={visit.elapsedMs} />
+                        </p>
+                        <Discussion
+                          group={group}
+                          ticket={ticket}
+                          sources={activity.sources}
+                        />
+                      </div>
+                    )
+                  );
+                })
+              ) : (
+                <LinkedWorkItems ticket={ticket} />
+              )}
             </div>
           </article>
         );

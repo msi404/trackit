@@ -51,9 +51,37 @@ fn linked(mut ticket: Ticket, key: &str, title: &str, blocks: bool) -> Ticket {
         key: key.into(),
         title: title.into(),
         relation: if blocks { "Blocked by" } else { "Related to" }.into(),
-        status: None,
+        status: Some(if blocks { "In Progress" } else { "Done" }.into()),
+        issue_type: Some(if blocks { "Bug" } else { "Task" }.into()),
+        priority: Some(if blocks { "High" } else { "Medium" }.into()),
+        assignee: Some(if blocks { "Alex Kim" } else { "Maya Chen" }.into()),
     });
     ticket
+}
+
+pub fn sample_links() -> Vec<(DateTime<Utc>, Ticket)> {
+    let sprint = samples().remove(0);
+    let mut result = vec![];
+    for parent in sprint.my_tickets {
+        for link in parent.links {
+            let mut stages = vec![
+                (Other("To Do".into()), 90),
+                (Other("In Progress".into()), 210),
+            ];
+            if link.status.as_deref() == Some("Done") {
+                stages.push((Done, 45));
+            }
+            let mut item = ticket(sprint.as_of, &link.key, &link.title, &stages);
+            if link.key == "API-126" {
+                item = linked(item, "API-114", "Stream CSV exports", false);
+            }
+            if link.key == "API-114" {
+                item = linked(item, "API-126", "Expose archived order status", true);
+            }
+            result.push((sprint.as_of, item));
+        }
+    }
+    result
 }
 
 pub fn samples() -> Vec<Sprint> {

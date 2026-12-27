@@ -21,6 +21,15 @@ const routeTree = root.addChildren([
   }),
   createRoute({
     getParentRoute: () => root,
+    path: "/tree",
+    validateSearch: (search): { ticket?: string } =>
+      typeof search.ticket === "string" ? { ticket: search.ticket } : {},
+    component: lazyRouteComponent(
+      () => import("@/features/dashboard/tree/TicketTree"),
+    ),
+  }),
+  createRoute({
+    getParentRoute: () => root,
     path: "/pending",
     component: RelatedList,
   }),
@@ -28,6 +37,13 @@ const routeTree = root.addChildren([
     getParentRoute: () => root,
     path: "/linked",
     component: RelatedList,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/kpi",
+    component: lazyRouteComponent(
+      () => import("@/features/dashboard/kpi/KpiCenter"),
+    ),
   }),
   createRoute({
     getParentRoute: () => root,

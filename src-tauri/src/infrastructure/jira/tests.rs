@@ -23,6 +23,9 @@ fn fixture(server: &MockServer) -> Jira {
             token: "synthetic-token".into(),
         },
         account_id: "me".into(),
+        timezone: Some(chrono_tz::Asia::Baghdad),
+        custom_fields: OnceLock::new(),
+        discovered_links: HashSet::new(),
     }
 }
 
@@ -36,6 +39,7 @@ fn scope() -> Scope {
         sprint: Some(SprintRef {
             id: 7,
             name: "Test".into(),
+            details: None,
         }),
     }
 }
@@ -44,16 +48,300 @@ fn answer(value: Value) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(value)
 }
 
+#[test]
+fn discovers_optional_estimates_and_flags_without_treating_missing_fields_as_zero() {
+    let custom = CustomFields::discover(&[
+        json!({"id":"customfield_233", "name":"Story Points"}),
+        json!({"id":"customfield_234", "name":"Story point estimate"}),
+        json!({"id":"customfield_235", "name":"Flagged"}),
+        json!({"id":"customfield_236,description", "name":"Flagged"}),
+    ]);
+    let mut fields = String::from("status");
+    custom.append(&mut fields);
+    assert_eq!(
+        fields,
+        "status,customfield_233,customfield_234,customfield_235"
+    );
+    let data = custom
+        .indicators(&json!({"customfield_234":2.5,"customfield_235":[{"value":"Impediment"}]}));
+    assert_eq!(data.points, Some(2.5));
+    assert_eq!(data.flagged, Some(true));
+    let unknown = custom.indicators(&json!({"customfield_233":5,"customfield_234":2}));
+    assert_eq!(unknown.points, None);
+    assert_eq!(unknown.flagged, None);
+    assert_eq!(
+        custom.indicators(&json!({"customfield_235":null})).flagged,
+        Some(false)
+    );
+}
+
 fn issue() -> Value {
     json!({"key":"WEB-1","id":"10","fields":{
-        "summary":"Test","created":"2026-12-18T16:00:00.000+0000",
+        "summary":"Test","created":"2026-12-18T16:00:00.000+0000","issuetype":{"name":"Sub-task","subtask":true},
         "project":{"id":"101"},"assignee":{"accountId":"me"},
         "status":{"name":"Done","statusCategory":{"key":"done"}},
         "issuelinks":[
-          {"type":{"outward":"blocks","inward":"is blocked by"},"inwardIssue":{"key":"API-1","fields":{"summary":"API update","status":{"name":"In Progress"}}}},
+          {"type":{"outward":"blocks","inward":"is blocked by"},"inwardIssue":{"key":"API-1","fields":{"summary":"API update","status":{"name":"In Progress"},"issuetype":{"name":"Bug"},"priority":{"name":"High"}}}},
           {"type":{"outward":"blocks","inward":"is blocked by"},"outwardIssue":{"key":"TEST-4","fields":{"summary":"Integration testing"}}}
         ]
     }})
+}
+
+#[tokio::test]
+async fn detects_sprint_closure_without_ticket_changes_and_preserves_the_planned_end() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let at = "2026-12-23T12:00:00Z".parse().unwrap();
+    let mut raw = issue();
+    raw["fields"]["updated"] = json!("2026-12-21T12:00:00Z");
+    let active = json!({"id":7, "state":"active", "startDate":"2026-12-15T10:00Z", "endDate":"2026-12-22T10:00:00Z"});
+    let mut closed = active.clone();
+    closed["state"] = json!("CLOSED");
+    closed["completeDate"] = json!("2026-12-23T11:00:00+03:00");
+    raw["fields"]["customfield_999"] = json!([{"id":9,"state":"active"},closed]);
+    let mut saved = Snapshot {
+        scope: scope(),
+        kpi: Default::default(),
+        as_of: at,
+        minute_precision: false,
+        issues: vec![convert::issue(&raw).unwrap()],
+    };
+    saved.scope.sprint.as_mut().unwrap().details = convert::sprint_details(&active);
+    Mock::given(method("GET")).and(path("/field"))
+        .respond_with(answer(json!([{"id":"customfield_999","schema":{"custom":"com.pyxis.greenhopper.jira:gh-sprint"}}])))
+        .expect(1).mount(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("fields", "assignee,updated,customfield_999"))
+        .respond_with(answer(json!({"isLast":true,"issues":[raw]})))
+        .expect(2)
+        .mount(&server)
+        .await;
+    assert!(client.needs_sync(&saved, at).await.unwrap());
+    let info = convert::sprint_details(&closed).unwrap();
+    assert_eq!(
+        info.window(at).unwrap().through,
+        "2026-12-23T08:00:00Z"
+            .parse::<chrono::DateTime<Utc>>()
+            .unwrap()
+    );
+    assert_ne!(info.end_date, info.complete_date);
+    saved.scope.sprint.as_mut().unwrap().details = Some(info);
+    assert!(!client.needs_sync(&saved, at).await.unwrap());
+    assert_eq!(
+        serde_json::to_value(&saved.scope).unwrap()["sprint"]["details"]["state"],
+        "closed"
+    );
+    assert!(
+        convert::sprint_details(&json!({"state":"future"}))
+            .unwrap()
+            .window(at)
+            .is_none()
+    );
+    assert!(convert::sprint_details(&json!({"state":"unknown"})).is_none());
+}
+
+#[tokio::test]
+async fn automatic_checks_compare_all_personal_keys_and_revisions_without_fetching_histories() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let at = "2026-12-23T12:00:00Z".parse().unwrap();
+    let mut first = issue();
+    first["fields"]["updated"] = json!("2026-12-23T14:59:00.000+0300");
+    let mut second = first.clone();
+    second["id"] = json!("11");
+    second["key"] = json!("WEB-2");
+    let mut saved = Snapshot {
+        kpi: Default::default(),
+        scope: scope(),
+        as_of: at,
+        minute_precision: false,
+        issues: vec![
+            convert::issue(&second).unwrap(),
+            convert::issue(&first).unwrap(),
+        ],
+    };
+    let jql = "project = 101 AND assignee = currentUser() AND sprint = 7 ORDER BY updated DESC";
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("nextPageToken", "second"))
+        .and(query_param("jql", jql))
+        .respond_with(answer(json!({"isLast":true,"issues":[second]})))
+        .expect(4)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("fields", "assignee,updated"))
+        .and(query_param("jql", jql))
+        .respond_with(answer(
+            json!({"isLast":false,"nextPageToken":"second","issues":[first]}),
+        ))
+        .expect(4)
+        .mount(&server)
+        .await;
+    assert!(!client.needs_sync(&saved, at).await.unwrap());
+    assert!(
+        client
+            .needs_sync(&saved, at + chrono::Duration::minutes(15))
+            .await
+            .unwrap()
+    );
+    saved.issues[0].updated = Some(at - chrono::Duration::minutes(2));
+    assert!(client.needs_sync(&saved, at).await.unwrap());
+    saved.issues[0] = convert::issue(&second).unwrap();
+    saved.issues[0].key = "WEB-3".into();
+    assert!(client.needs_sync(&saved, at).await.unwrap());
+    saved.issues.pop();
+    assert!(client.needs_sync(&saved, at).await.unwrap());
+    server.reset().await;
+    Mock::given(path("/search/jql"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    assert_eq!(
+        client.needs_sync(&saved, at).await,
+        Err(AppError::Forbidden)
+    );
+}
+
+#[tokio::test]
+async fn opening_a_ticket_updates_only_changed_histories_and_recalculates_the_sprint() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let mut raw = issue();
+    raw["fields"]["created"] = json!("2024-01-01T00:00:00Z");
+    raw["fields"]["updated"] = json!("2024-01-02T00:00:00Z");
+    raw["fields"]["issuelinks"] = json!([]);
+    let mut old = convert::issue(&raw).unwrap();
+    old.history = Some(vec![]);
+    old.comments = Some(vec![]);
+    let mut other = old.clone();
+    other.key = "WEB-2".into();
+    let mut removed = other.clone();
+    removed.key = "WEB-3".into();
+    let mut saved = Snapshot {
+        kpi: Default::default(),
+        scope: scope(),
+        as_of: "2024-01-03T00:00:00Z".parse().unwrap(),
+        minute_precision: false,
+        issues: vec![old, other, removed],
+    };
+    assert_eq!(
+        client
+            .refresh(&mut saved, Refresh::Ticket("API-4".into()))
+            .await,
+        Err(AppError::Scope)
+    );
+    let mut unchanged = raw.clone();
+    unchanged["key"] = json!("WEB-2");
+    unchanged["id"] = json!("11");
+    raw["fields"]["updated"] = json!("2024-01-04T00:00:00Z");
+    raw["fields"]["status"] = json!({"name":"In QA"});
+    let jql = "project = 101 AND assignee = currentUser() AND sprint = 7";
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("jql", format!("{jql} AND key = WEB-1")))
+        .respond_with(answer(json!({"isLast":true,"issues":[raw]})))
+        .expect(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("jql", format!("{jql} ORDER BY updated DESC")))
+        .respond_with(answer(json!({"isLast":true,"issues":[raw,unchanged]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    for (suffix, body) in [
+        ("changelog", json!({"total":0,"values":[]})),
+        (
+            "comment",
+            json!({"total":1,"comments":[{"id":"9","created":"2024-01-04T00:00:00Z","body":"Ready for another check"}]}),
+        ),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/issue/10/{suffix}")))
+            .respond_with(answer(body))
+            .expect(2)
+            .mount(&server)
+            .await;
+        Mock::given(path(format!("/issue/11/{suffix}")))
+            .respond_with(ResponseTemplate::new(403))
+            .expect(0)
+            .mount(&server)
+            .await;
+    }
+    let open = || Refresh::Ticket("WEB-1".into());
+    assert!(client.refresh(&mut saved, open()).await.unwrap());
+    assert_eq!(saved.issues.len(), 2);
+    assert_eq!(saved.issues[0].comments.as_ref().unwrap()[0].id, "9");
+    let card = saved.scorecard().unwrap();
+    assert_eq!(card.inputs.assigned, Some(2));
+    assert_eq!(card.inputs.done, Some(1));
+    assert!(!client.refresh(&mut saved, open()).await.unwrap());
+}
+
+#[tokio::test]
+async fn only_expands_known_links_and_keeps_nested_items_out_of_snapshots() {
+    let server = MockServer::start().await;
+    let mut client = fixture(&server);
+    let mut cache = Cache {
+        site: client.auth.site.clone(),
+        account_id: client.account_id.clone(),
+        snapshots: vec![Snapshot {
+            kpi: Default::default(),
+            scope: scope(),
+            as_of: "2026-12-19T00:00:00Z".parse().unwrap(),
+            minute_precision: false,
+            issues: vec![convert::issue(&issue()).unwrap()],
+        }],
+    };
+    for key in ["API-1", "OPS-7"] {
+        let mut raw = issue();
+        raw["key"] = json!(key);
+        raw["fields"]["issuelinks"] = if key == "API-1" {
+            json!([{"type":{"outward":"blocks"},"outwardIssue":{"key":"OPS-7","fields":{
+                "summary":"Deployment","status":{"name":"To Do"},"issuetype":{"name":"Task"},
+                "priority":{"name":"High"},"assignee":null
+            }}}])
+        } else {
+            json!([])
+        };
+        Mock::given(method("GET"))
+            .and(path(format!("/issue/{key}")))
+            .respond_with(answer(raw))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    for (endpoint, body) in [
+        ("changelog", json!({"startAt":0,"total":0,"values":[]})),
+        ("comment", json!({"startAt":0,"total":0,"comments":[]})),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/issue/10/{endpoint}")))
+            .respond_with(answer(body))
+            .expect(2)
+            .mount(&server)
+            .await;
+    }
+    assert!(matches!(
+        client.linked_item("OPS-7", &cache).await,
+        Err(AppError::Scope)
+    ));
+    let first = client.linked_item("API-1", &cache).await.unwrap();
+    assert_eq!(first.links[0].key, "OPS-7");
+    let nested = client.linked_item("OPS-7", &cache).await.unwrap();
+    let report =
+        crate::application::workspace::linked_history(nested, cache.snapshots[0].as_of).unwrap();
+    assert_eq!(report.key, "OPS-7");
+    assert_eq!(cache.snapshots[0].issues.len(), 1);
+    cache.account_id = "other".into();
+    assert!(matches!(
+        client.linked_item("OPS-7", &cache).await,
+        Err(AppError::Scope)
+    ));
 }
 
 #[test]
@@ -76,6 +364,200 @@ fn accepts_only_canonical_atlassian_sites() {
         assert!(host(s).is_err());
     }
     assert!(number("123 OR status = Done").is_err());
+}
+
+#[tokio::test]
+async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let at = "2026-12-23T12:00:00Z".parse().unwrap();
+    let mut tasks = vec![];
+    for n in 1..=5 {
+        let mut t = issue();
+        t["key"] = json!(format!("WEB-{n}"));
+        t["id"] = json!(n.to_string());
+        t["fields"]["customfield_999"] = json!([{"id":6,"state":"active","startDate":"2026-12-01T00:00:00Z"},{"id":7,"state":"active","startDate":"2026-12-17T09:00:00Z"}]);
+        t["fields"]["worklog"] = json!({"total":0,"worklogs":[]});
+        tasks.push(t);
+    }
+    tasks[0]["fields"]["worklog"] = json!({"total":6,"worklogs":[]});
+    let mut issues: Vec<_> = tasks
+        .iter()
+        .map(|t| {
+            let mut item = convert::issue(t).unwrap();
+            item.history = Some(vec![]);
+            item.created = "2026-12-10T05:00:00Z".parse().unwrap();
+            item
+        })
+        .collect();
+    let change = |id: u64, from: &str, to: &str| json!({"id":id.to_string(),"created":format!("2026-12-20T0{id}:00:00Z"),"author":{"accountId":"tester"},"items":[{"field":"status","fromString":from,"toString":to}]});
+    let mut excluded = change(5, "In QA", "Pending");
+    excluded["items"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"field":"QA return reason","toString":"Environment"}));
+    let mut old = change(0, "In QA", "Pending");
+    old["created"] = json!("2026-12-15T09:00:00Z");
+    issues[0].history = Some(
+        convert::changes(vec![
+            old,
+            change(1, "Pending", "Progress review"),
+            change(2, "Progress review", "In Development"),
+            change(3, "In Development", "In QA"),
+            excluded,
+            change(6, "Pending", "Ready for QA"),
+            change(7, "Ready for QA", "Pending"),
+            change(7, "Ready for QA", "Pending"),
+            change(8, "Pending", "Done"),
+        ])
+        .unwrap(),
+    );
+    let bug = |id: u32, author: &str, labels: Value| json!({"id":id.to_string(),"key":format!("B-{id}"),"fields":{"assignee":{"accountId":author},"issuetype":{"subtask":false,"name":"Bug"},"created":"2026-12-20T12:00:00Z","status":{"name":"Done"},"labels":labels,"worklog":{"total":0,"worklogs":[]}}});
+    tasks.push(bug(7, "me", json!(["pentest"])));
+    tasks.push(bug(8, "me", json!([])));
+    let mut team = tasks.clone();
+    let mut coworker = issue();
+    coworker["fields"]["assignee"]["accountId"] = json!("other");
+    coworker["fields"]["status"]["name"] = json!("Pending");
+    team.push(coworker);
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("jql", "sprint = 7"))
+        .and(query_param("fields", "issuetype,status"))
+        .respond_with(answer(json!({"isLast":true,"issues":team})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mut early = bug(21, "me", json!([]));
+    early["fields"]["created"] = json!("2026-12-17T01:00:00Z");
+    Mock::given(method("GET")).and(path("/search/jql")).and(query_param("fields","created,assignee,issuetype,labels"))
+        .respond_with(answer(json!({"isLast":true,"issues":[early,bug(22,"me",json!([])),bug(23,"other",json!([]))]}))).expect(1).mount(&server).await;
+    let log = |author: &str, date: &str| json!({"author":{"accountId":author},"started":date,"timeSpentSeconds":60});
+    for (start, rows) in [
+        (
+            0,
+            json!([
+                log("me", "2026-12-19T22:00:00Z"),
+                log("me", "2026-12-20T09:00:00Z"),
+                log("me", "2026-12-18T09:00:00Z")
+            ]),
+        ),
+        (
+            3,
+            json!([
+                log("other", "2026-12-22T09:00:00Z"),
+                log("me", "2026-12-21T09:00:00Z"),
+                log("me", "2026-12-23T14:00:00Z")
+            ]),
+        ),
+    ] {
+        Mock::given(method("GET"))
+            .and(path("/issue/1/worklog"))
+            .and(query_param("startAt", start.to_string()))
+            .respond_with(answer(json!({"startAt":start,"total":6,"worklogs":rows})))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let mut sprint = scope().sprint.unwrap();
+    let mut observed = client
+        .sprint_metrics(101, &mut sprint, Some("customfield_999"), &tasks, at)
+        .await
+        .unwrap();
+    assert_eq!(sprint.details.unwrap().state, SprintState::Active);
+    observed.count_returns(&issues, at);
+    let data = crate::application::kpi::SprintData {
+        observed: Some(observed),
+        ..Default::default()
+    };
+    let card = data.scorecard().unwrap();
+    let i = &card.inputs;
+    assert_eq!((i.assigned, i.done), (Some(5), Some(5)));
+    assert_eq!((i.team_done, i.team_total), (Some(5), Some(6)));
+    assert_eq!((i.review_returns, i.qa_returns), (Some(1), Some(1)));
+    assert_eq!((i.bugs, i.findings), (Some(2), Some(1)));
+    assert_eq!((i.days_logged, i.working_days), (Some(2), Some(5)));
+    assert!(card.measured.is_some() && card.overall.is_none());
+    let auto = card.observed.as_ref().unwrap().automatic.as_ref().unwrap();
+    assert_eq!(auto.returns.as_ref().unwrap().len(), 3);
+    assert_eq!(auto.outside.as_ref().unwrap().before.len(), 1);
+    assert!(auto.outside.as_ref().unwrap().after.is_empty());
+    let mut cached = Snapshot {
+        scope: scope(),
+        as_of: at,
+        minute_precision: false,
+        issues,
+        kpi: data,
+    };
+    cached
+        .kpi
+        .observed
+        .as_mut()
+        .unwrap()
+        .automatic
+        .as_mut()
+        .unwrap()
+        .outside = None;
+    let loaded = cached.scorecard().unwrap();
+    assert_eq!(loaded.measured, card.measured);
+    assert_eq!(
+        loaded
+            .observed
+            .unwrap()
+            .automatic
+            .unwrap()
+            .outside
+            .unwrap()
+            .before
+            .len(),
+        1
+    );
+    let visible = serde_json::to_string(&card).unwrap();
+    assert!(!visible.contains("other") && !visible.contains("B-23") && !visible.contains("B-21"));
+    assert!(visible.contains("Environment"));
+}
+
+#[tokio::test]
+async fn restricted_team_and_failed_worklog_page_do_not_score_as_zero() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let mut t = issue();
+    t["fields"]["sprint"] = json!([{"id":7,"state":"closed","startDate":"2026-12-20T00:00:00Z","completeDate":"2026-12-21T18:00:00Z"}]);
+    Mock::given(path("/search/jql"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    Mock::given(path("/issue/10/worklog")).and(query_param("startAt","0"))
+        .respond_with(answer(json!({"total":2,"worklogs":[{"author":{"accountId":"me"},"started":"2026-12-20T06:00:00Z","timeSpentSeconds":300}]}))).mount(&server).await;
+    Mock::given(path("/issue/10/worklog"))
+        .and(query_param("startAt", "1"))
+        .respond_with(ResponseTemplate::new(403))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let at = "2026-12-23T12:00:00Z".parse().unwrap();
+    let mut sprint = scope().sprint.unwrap();
+    let mut o = client
+        .sprint_metrics(101, &mut sprint, Some("sprint"), &[t], at)
+        .await
+        .unwrap();
+    assert_eq!(sprint.details.unwrap().state, SprintState::Closed);
+    o.count_returns(&[], at);
+    let card = crate::application::kpi::SprintData {
+        observed: Some(o),
+        ..Default::default()
+    }
+    .scorecard()
+    .unwrap();
+    let i = card.inputs;
+    assert!(
+        i.review_returns.is_none()
+            && i.team_total.is_none()
+            && i.findings.is_none()
+            && i.days_logged.is_none()
+    );
+    assert_eq!(i.working_days, Some(2));
+    assert_eq!(card.observed.unwrap().automatic.unwrap().gaps.len(), 4);
 }
 
 #[tokio::test]
@@ -104,6 +586,7 @@ async fn boards_are_not_required_to_select_a_sprint() {
     let sprints = api.sprints("101").await.unwrap();
     assert_eq!(sprints.len(), 1);
     assert_eq!(sprints[0].id, 7);
+    assert_eq!(sprints[0].details.unwrap().state, SprintState::Active);
 }
 
 #[tokio::test]
@@ -158,10 +641,25 @@ async fn complete_read_only_sync_paginates_and_limits_scope() {
             .mount(&server)
             .await;
     }
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("jql", "key in (API-1,TEST-4)"))
+        .and(query_param("fields", "status,issuetype,priority,assignee"))
+        .respond_with(answer(json!({"isLast":true, "issues":[
+            {"id":"55", "key":"API-1", "fields":{"assignee":{"accountId":"other","displayName":"Morgan Lee"}}},
+            {"id":"56", "key":"TEST-4", "fields":{"assignee":null,"priority":{"name":"Low"},"status":{"name":"To Do"}}}
+        ]})))
+        .expect(1)
+        .mount(&server)
+        .await;
     let snapshot = fixture(&server)
         .snapshot(scope(), |_, total| assert_eq!(total, 1))
         .await
         .unwrap();
+    let card = snapshot.kpi.scorecard().unwrap();
+    assert_eq!(card.inputs.assigned, Some(1));
+    assert_eq!(card.inputs.done, Some(1));
+    assert_eq!(card.inputs.bugs, None); // no sprint dates in this fixture
     let analysis = analyze(snapshot).unwrap();
     assert!(analysis.excluded.is_empty());
     let report = analysis.report;
@@ -170,6 +668,12 @@ async fn complete_read_only_sync_paginates_and_limits_scope() {
     let ticket = &report.tickets[0];
     assert_eq!(ticket.links[0].relation, "is blocked by");
     assert_eq!(ticket.links[1].relation, "blocks");
+    assert_eq!(ticket.links[0].issue_type.as_deref(), Some("Bug"));
+    assert_eq!(ticket.links[0].priority.as_deref(), Some("High"));
+    assert_eq!(ticket.links[0].assignee.as_deref(), Some("Morgan Lee"));
+    assert_eq!(ticket.links[1].assignee.as_deref(), Some("Unassigned"));
+    assert_eq!(ticket.links[1].priority.as_deref(), Some("Low"));
+    assert_eq!(ticket.links[1].status.as_deref(), Some("To Do"));
     assert_eq!(ticket.comments.len(), 2);
     assert_eq!(ticket.timeline.visits.len(), 3);
     let visits = &ticket.timeline.visits;
@@ -186,12 +690,43 @@ async fn complete_read_only_sync_paginates_and_limits_scope() {
     assert!(ticket.comments[1].text.contains("\nHow"));
     assert_eq!(visits[2].elapsed_ms, 0);
     let requests = server.received_requests().await.unwrap();
-    assert_eq!(requests.len(), 6);
+    assert_eq!(requests.len(), 9);
     for r in requests {
         assert_eq!(r.method, "GET");
         assert!(r.body.is_empty() && r.headers.contains_key("authorization"));
         assert!(!r.url.as_str().contains("synthetic-token"));
     }
+}
+
+#[tokio::test]
+async fn restricted_link_metadata_preserves_visible_fields_and_old_snapshots() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("jql", "key in (API-1,TEST-4)"))
+        .respond_with(ResponseTemplate::new(403))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mut item = convert::issue(&issue()).unwrap();
+    item.links.push(
+        serde_json::from_value(json!({
+            "key":"API-1", "title":"Old link", "relation":"relates to", "status":null
+        }))
+        .unwrap(),
+    );
+    item.links.push(
+        serde_json::from_value(json!({
+            "key":"API-1) OR id in (3", "title":"Invalid key", "relation":"blocks", "status":null
+        }))
+        .unwrap(),
+    );
+    fixture(&server)
+        .complete_links(std::slice::from_mut(&mut item))
+        .await
+        .unwrap();
+    assert_eq!(item.links[0].priority.as_deref(), Some("High"));
+    assert!(item.links.iter().all(|link| link.assignee.is_none()));
 }
 
 #[tokio::test]
@@ -214,8 +749,9 @@ async fn failed_comment_page_reports_unavailable_instead_of_a_partial_conversati
         .expect(1)
         .mount(&server)
         .await;
-    let item = fixture(&server).work_item(issue()).await.unwrap();
+    let item = fixture(&server).work_item(issue(), None).await.unwrap();
     let analysis = analyze(Snapshot {
+        kpi: Default::default(),
         scope: scope(),
         as_of: "2026-12-25T00:00:00Z".parse().unwrap(),
         minute_precision: false,
@@ -277,6 +813,7 @@ async fn a_redirect_is_never_followed_and_rate_limits_are_bounded() {
 fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
     let invalid = convert::issue(&issue()).unwrap();
     let s = Snapshot {
+        kpi: Default::default(),
         scope: scope(),
         as_of: Utc::now(),
         minute_precision: false,
@@ -294,6 +831,7 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
         let mut s = scope();
         s.sprint.as_mut().unwrap().id = id;
         cache.update(Snapshot {
+            kpi: Default::default(),
             scope: s,
             as_of: Utc::now(),
             minute_precision: false,
@@ -302,6 +840,23 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
     }
     assert_eq!(cache.snapshots.len(), 2);
     assert_eq!(cache.snapshots[0].scope.sprint.as_ref().unwrap().id, 1);
+    cache.snapshots[0].kpi.draft = Some(crate::application::kpi::Inputs {
+        assigned: Some(12),
+        ..Default::default()
+    });
+    let mut next_scope = scope();
+    next_scope.sprint.as_mut().unwrap().id = 1;
+    cache.update(Snapshot {
+        kpi: Default::default(),
+        scope: next_scope,
+        as_of: Utc::now(),
+        minute_precision: false,
+        issues: vec![],
+    });
+    let card = cache.snapshots[0].kpi.scorecard().unwrap();
+    assert!(card.needs_review);
+    assert_eq!(card.inputs.assigned, Some(12));
+    assert!(cache.snapshots[1].kpi.draft.is_none());
 }
 
 #[test]
@@ -321,6 +876,7 @@ fn quoted_reports_and_code_stay_readable_without_overriding_the_actual_request()
         ]}
     })]).unwrap());
     let a = analyze(Snapshot {
+        kpi: Default::default(),
         scope: scope(),
         as_of: "2026-12-22T00:00:00Z".parse().unwrap(),
         minute_precision: false,

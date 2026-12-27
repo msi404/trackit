@@ -37,6 +37,25 @@ async function chooseMenuItem(
 }
 
 describe("Sample workspace", () => {
+  it("shows personal sprint insights and switches the progress and burndown with the saved sprint", async () => {
+    const user = await renderDashboard();
+    await user.click(screen.getByRole("button", { name: "Sprint insights" }));
+    const panel = within(
+      await screen.findByRole("dialog", { name: "Sprint insights" }),
+    );
+    expect(panel.getByText("25% done")).toBeVisible();
+    expect(panel.getByText("4 points done, 12 to go")).toBeVisible();
+    expect(panel.getByText("Flagged")).toBeVisible();
+    await user.click(panel.getByRole("button", { name: "Sprint progress" }));
+    expect(panel.getByText(/2 of 8 tickets done/)).toBeVisible();
+    await user.click(panel.getByRole("button", { name: "Sprint burndown" }));
+    expect(panel.queryByText("Remaining work")).toBeNull();
+    await chooseMenuItem(user, "Insights sprint", "Sprint 23");
+    expect(await screen.findByText("100% done")).toBeVisible();
+    expect(screen.getByText("4 points done, 0 to go")).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
   afterEach(() => localStorage.removeItem("trackit.timeUnit"));
 
   it("explains when a comment reaches the local model and when analysis is skipped", async () => {
@@ -133,7 +152,13 @@ describe("Sample workspace", () => {
     expect(bug).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText("WEB-248")).toBeVisible();
     await user.click(bug);
+    expect(
+      screen.getByRole("status", { name: "Sprint status" }),
+    ).toHaveTextContent("Active");
     await chooseMenuItem(user, "Sprint", "Sprint 23");
+    expect(
+      screen.getByRole("status", { name: "Sprint status" }),
+    ).toHaveTextContent("Closed");
     expect(screen.queryByText("Chart filters")).toBeNull();
     expect(await screen.findByText("WEB-222")).toBeVisible();
   });
@@ -160,6 +185,7 @@ describe("Sample workspace", () => {
     );
     await user.click(table.getByText("WEB-248"));
     const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("button", { name: "Node view" })).toBeVisible();
     expect(dialog.getByText("0.81d")).toBeVisible();
     expect(
       within(dialog.getByRole("list", { name: "Status history" })).getByText(

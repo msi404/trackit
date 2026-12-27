@@ -4,8 +4,8 @@ import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
 setBooleanFeatureFlagResolver(() => false);
-// Allow cold imports of the lazy-loaded views on a fresh install.
-configure({ asyncUtilTimeout: 3000 });
+// The first route can take several seconds to import on Windows.
+configure({ asyncUtilTimeout: 10_000 });
 vi.stubGlobal("scrollTo", vi.fn());
 // Without ResizeObserver, Recharts uses its initial dimensions in jsdom.
 afterEach(cleanup);

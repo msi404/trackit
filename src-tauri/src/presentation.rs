@@ -1,4 +1,4 @@
-use crate::application::{Report, TicketReport};
+use crate::application::{Link, Report, TicketReport};
 use crate::domain::{Area, Comment, Reason, Signal, Status, Visit};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -31,22 +31,14 @@ struct Total {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Ticket {
+pub struct Ticket {
     key: String,
     title: String,
     total_ms: i64,
     totals: Vec<Total>,
     visits: Vec<Interval>,
-    links: Vec<Related>,
+    links: Vec<Link>,
     comments: Vec<Evidence>,
-}
-
-#[derive(Serialize)]
-struct Related {
-    key: String,
-    title: String,
-    relation: String,
-    status: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -82,7 +74,7 @@ struct Evidence {
     text: String,
 }
 
-fn status_label(status: Status) -> String {
+pub(crate) fn status_label(status: Status) -> String {
     match status {
         Status::Development => "In development",
         Status::CodeReview => "Code review",
@@ -194,16 +186,7 @@ impl From<TicketReport> for Ticket {
             totals: totals(ticket.timeline.totals_ms),
             visits: ticket.timeline.visits.into_iter().map(Into::into).collect(),
             comments: ticket.comments.into_iter().map(Into::into).collect(),
-            links: ticket
-                .links
-                .into_iter()
-                .map(|l| Related {
-                    key: l.key,
-                    title: l.title,
-                    relation: l.relation,
-                    status: l.status,
-                })
-                .collect(),
+            links: ticket.links,
         }
     }
 }

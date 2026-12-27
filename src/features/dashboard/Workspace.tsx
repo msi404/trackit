@@ -1,6 +1,6 @@
-import { RefreshIcon } from "@/lib/icons";
+import { InsightsIcon, RefreshIcon } from "@/lib/icons";
 import { lazy, Suspense, useCallback, useState } from "react";
-import { Outlet, useMatches } from "@tanstack/react-router";
+import { Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { AppProvider } from "@atlaskit/app-provider/app-provider";
 import Button from "@atlaskit/button/default/button";
 import Heading from "@atlaskit/heading";
@@ -12,6 +12,7 @@ import {
   type WorkspaceController,
 } from "@/features/onboarding/useWorkspace";
 import { Feedback } from "@/features/onboarding/Feedback";
+import { useJiraRead } from "@/features/onboarding/useAutoRefresh";
 import { errorMessage } from "@/services/workspace";
 import type { Snapshot, Ticket } from "@/types/workspace";
 import { usePreference } from "@/lib/usePreference";
@@ -21,32 +22,52 @@ import { DashboardContext, type TicketTab } from "./context";
 import { Header, Sidebar, modes, pages } from "./Navigation";
 
 const TicketDetail = lazy(() => import("./TicketDetail"));
+const SprintInsights = lazy(() => import("./SprintInsights"));
 const JiraSettings = lazy(() => import("@/features/onboarding/JiraSettings"));
 
 function ReportView({
   snapshot,
   sample,
+  controller,
   status,
   filter,
+  empty,
 }: {
+  empty: boolean;
   snapshot: Snapshot;
   sample: boolean;
+  controller: WorkspaceController;
   status: string;
   filter: (next: string) => void;
 }) {
   const [selected, select] = useState<{
-    ticket: Ticket;
+    key: string;
     tab: TicketTab;
   } | null>(null);
   const open = useCallback(
-    (ticket: Ticket, tab: TicketTab = "history") => select({ ticket, tab }),
+    (ticket: Ticket, tab: TicketTab = "history") =>
+      select({ key: ticket.key, tab }),
     [],
   );
   const { report, missingComments, minutePrecision } = snapshot;
+  const ticket = selected
+    ? report.tickets.find((t) => t.key === selected.key)
+    : undefined;
+  if (selected && !ticket) select(null);
+  const detail = useJiraRead(
+    controller.refresh.enabled && ticket ? snapshot : undefined,
+    { ticket: ticket?.key ?? "" },
+  );
+  const navigate = useNavigate();
   const activityDate = minutePrecision ? dateLabel : activityDateLabel;
   return (
     <DashboardContext
       value={{
+        snapshot,
+        editing: controller.editing,
+        setEditing: controller.setEditing,
+        refreshing: !!controller.activity || controller.refresh.checking,
+        automatic: controller.refresh.enabled,
         report,
         open,
         sample,
@@ -56,12 +77,36 @@ function ReportView({
         filter,
       }}
     >
-      <Outlet />
-      {selected && (
+      {empty ? (
+        <EmptyState
+          header={
+            snapshot.excluded.length
+              ? "No complete histories available."
+              : "No tickets are currently assigned to you in this scope."
+          }
+        />
+      ) : (
+        <Outlet />
+      )}
+      {controller.insightsOpen && snapshot.scope.sprint && (
+        <Suspense fallback={<span role="status">Loading insights…</span>}>
+          <SprintInsights controller={controller} />
+        </Suspense>
+      )}
+      {selected && ticket && (
         <Suspense fallback={<span role="status">Loading history…</span>}>
           <TicketDetail
-            ticket={selected.ticket}
+            ticket={ticket}
+            checking={detail.isFetching}
+            refreshError={detail.error}
             initialTab={selected.tab}
+            viewTree={() => {
+              select(null);
+              void navigate({
+                to: "/tree",
+                search: { ticket: ticket.key },
+              });
+            }}
             close={() => select(null)}
           />
         </Suspense>
@@ -134,10 +179,29 @@ function DashboardReport({
           <p className="mt-1 text-[13px] text-muted-foreground">
             {data.sample ? "Snapshot from" : "Jira snapshot ·"}{" "}
             {dateLabel(report.asOf)}
+            {data.connected && c.refresh.automatic && (
+              <span>
+                {" "}
+                ·{" "}
+                {c.refresh.offline
+                  ? "Offline"
+                  : c.refresh.checking
+                    ? "Checking Jira…"
+                    : "Auto-refresh on"}
+              </span>
+            )}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <TimeUnitPicker />
+        <div className="flex flex-wrap items-center gap-3">
+          {current.scope.sprint && (
+            <Button
+              iconBefore={InsightsIcon}
+              onClick={() => c.setInsightsOpen(true)}
+            >
+              Sprint insights
+            </Button>
+          )}
+          {path !== "/kpi" && <TimeUnitPicker />}
           {!data.sample && (
             <Button
               appearance="primary"
@@ -152,7 +216,7 @@ function DashboardReport({
           )}
         </div>
       </div>
-      {!c.step && (c.activity || c.error) && (
+      {!c.step && (c.activity || c.error || c.refresh.error) && (
         <div className="mb-4">
           <Feedback controller={c} />
         </div>
@@ -188,34 +252,26 @@ function DashboardReport({
           </SectionMessage>
         </div>
       )}
-      {report.tickets.length === 0 ? (
-        <EmptyState
-          header={
-            excluded.length
-              ? "No complete histories available."
-              : "No tickets are currently assigned to you in this scope."
-          }
-        />
-      ) : (
-        <ReportView
-          key={path}
-          snapshot={current}
-          sample={data.sample}
-          status={status}
-          filter={filter}
-        />
-      )}
+      <ReportView
+        empty={report.tickets.length === 0 && path !== "/kpi"}
+        key={path}
+        controller={c}
+        snapshot={current}
+        sample={data.sample}
+        status={status}
+        filter={filter}
+      />
     </>
   );
 }
 
 export function Workspace() {
-  const c = useWorkspace();
   // While a lazy route loads, keep the current Outlet inside its own provider.
   const path = useMatches({
     select: (matches) => matches.at(-1)?.pathname ?? "/",
   });
   const about = path === "/about";
+  const c = useWorkspace(path);
   const { query, data, current } = c;
   const [mode, choose] = usePreference("trackit.appearance", modes, "auto");
   const [layout, setLayout] = usePreference(
@@ -268,7 +324,11 @@ export function Workspace() {
               {current && (
                 <Dashboard
                   path={path}
-                  key={c.selected + ":" + current.report.asOf}
+                  key={JSON.stringify([
+                    data.site,
+                    current.scope.project.id,
+                    current.scope.sprint?.id,
+                  ])}
                   controller={c}
                   expanded={expanded}
                 />

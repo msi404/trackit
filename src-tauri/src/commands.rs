@@ -1,4 +1,5 @@
 use crate::{
+    application::kpi::{Inputs, Scorecard},
     application::workspace::{self, Cache, Project, Scope, SprintRef},
     error::{AppError, Result},
     infrastructure::{
@@ -44,7 +45,9 @@ pub struct Workspace {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SnapshotView {
+pub struct SnapshotView {
+    insights: Option<crate::application::insights::Insights>,
+    kpi: Option<Scorecard>,
     scope: Scope,
     minute_precision: bool,
     excluded: Vec<String>,
@@ -71,20 +74,34 @@ fn analyze_workspace(cache: Option<Cache>, connected_site: Option<String>) -> Re
             return Ok(workspace);
         }
         workspace.site = Some(jira::host(&cache.site)?);
-        for snapshot in cache.snapshots {
-            let scope = snapshot.scope.clone();
-            let minute_precision = snapshot.minute_precision;
-            let analysis = workspace::analyze(snapshot).map_err(|_| AppError::InvalidResponse)?;
-            workspace.snapshots.push(SnapshotView {
-                scope,
-                minute_precision,
-                excluded: analysis.excluded,
-                missing_comments: analysis.missing_comments,
-                report: analysis.report.into(),
-            });
-        }
+        workspace.snapshots = cache
+            .snapshots
+            .into_iter()
+            .map(snapshot_view)
+            .collect::<Result<_>>()?;
     }
     Ok(workspace)
+}
+
+fn snapshot_view(snapshot: workspace::Snapshot) -> Result<SnapshotView> {
+    let scope = snapshot.scope.clone();
+    let kpi = scope
+        .sprint
+        .as_ref()
+        .map(|_| snapshot.scorecard())
+        .transpose()
+        .map_err(|_| AppError::Analysis)?;
+    let minute_precision = snapshot.minute_precision;
+    let analysis = workspace::analyze(snapshot).map_err(|_| AppError::InvalidResponse)?;
+    Ok(SnapshotView {
+        insights: analysis.insights,
+        kpi,
+        scope,
+        minute_precision,
+        excluded: analysis.excluded,
+        missing_comments: analysis.missing_comments,
+        report: analysis.report.into(),
+    })
 }
 
 #[tauri::command]
@@ -162,6 +179,41 @@ pub struct Progress {
 }
 
 #[tauri::command]
+pub async fn refresh_jira(
+    app: AppHandle,
+    state: State<'_, Connection>,
+    scope: Scope,
+    as_of: chrono::DateTime<chrono::Utc>,
+    request: jira::Refresh,
+) -> Result<Option<SnapshotView>> {
+    let active = state.client().await?;
+    let client = active.as_ref().ok_or(AppError::Disconnected)?;
+    let mut db = store(&app).await?;
+    let mut cache = db.read().await?.ok_or(AppError::Scope)?;
+    if cache.site != client.auth.site || cache.account_id != client.account_id {
+        return Err(AppError::Disconnected);
+    }
+    let saved = cache
+        .snapshots
+        .iter_mut()
+        .find(|s| s.scope.same_as(&scope))
+        .ok_or(AppError::Scope)?;
+    let changed = client.refresh(saved, request).await?;
+    if !changed && saved.as_of == as_of {
+        return Ok(None);
+    }
+    // A screen or ticket refresh never reorders other saved scopes.
+    let snapshot = saved.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || snapshot_view(snapshot))
+        .await
+        .map_err(|_| AppError::Analysis)??;
+    if changed {
+        db.save(&cache).await?;
+    }
+    Ok(Some(result))
+}
+
+#[tauri::command]
 pub async fn sync_jira(
     app: AppHandle,
     state: State<'_, Connection>,
@@ -188,6 +240,72 @@ pub async fn sync_jira(
     cache.update(snapshot);
     db.save(&cache).await?;
     view(Some(cache), Some(client.auth.site.clone())).await
+}
+
+#[tauri::command]
+pub async fn save_kpi(
+    app: AppHandle,
+    state: State<'_, Connection>,
+    scope: Scope,
+    as_of: chrono::DateTime<chrono::Utc>,
+    inputs: Option<Inputs>,
+) -> Result<Scorecard> {
+    // Serialize edits with sync, reconnect and disconnect. No Jira access is needed.
+    let _guard = state.0.lock().await;
+    let mut db = store(&app).await?;
+    let mut cache = db.read().await?.ok_or(AppError::StaleKpi)?;
+    let snapshot = cache
+        .snapshots
+        .iter_mut()
+        .find(|s| s.scope.sprint.is_some() && s.scope.same_as(&scope) && s.as_of == as_of)
+        .ok_or(AppError::StaleKpi)?;
+    snapshot.kpi.draft = inputs;
+    snapshot.kpi.needs_review = false;
+    let card = snapshot.scorecard().map_err(AppError::Kpi)?;
+    db.save(&cache).await?;
+    Ok(card)
+}
+
+#[tauri::command]
+pub async fn linked_ticket(
+    app: AppHandle,
+    state: State<'_, Connection>,
+    key: String,
+) -> Result<LinkedTicket> {
+    let item = {
+        let mut active = state.client().await?;
+        let client = active.as_mut().ok_or(AppError::Disconnected)?;
+        let cache = store(&app).await?.read().await?.ok_or(AppError::Scope)?;
+        client.linked_item(&key, &cache).await?
+    };
+    let at = chrono::Utc::now();
+    tauri::async_runtime::spawn_blocking(move || {
+        let missing_comments = item.comments.is_none();
+        let links = item.links.clone();
+        match workspace::linked_history(item, at) {
+            Ok(ticket) => LinkedTicket::Complete {
+                ticket: ticket.into(),
+                missing_comments,
+                as_of: at,
+            },
+            Err(_) => LinkedTicket::Incomplete { links },
+        }
+    })
+    .await
+    .map_err(|_| AppError::Analysis)
+}
+
+#[derive(Serialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub enum LinkedTicket {
+    Complete {
+        ticket: crate::presentation::Ticket,
+        missing_comments: bool,
+        as_of: chrono::DateTime<chrono::Utc>,
+    },
+    Incomplete {
+        links: Vec<crate::application::Link>,
+    },
 }
 
 #[tauri::command]

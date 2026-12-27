@@ -3,6 +3,8 @@ import {
   SidebarExpandIcon,
   SidebarCollapseIcon,
   DashboardIcon,
+  ScorecardIcon,
+  TreeIcon,
   InfoIcon,
   ArrowLeftIcon,
   CommentIcon,
@@ -24,13 +26,16 @@ import Lozenge from "@atlaskit/lozenge";
 import { type WorkspaceController } from "@/features/onboarding/useWorkspace";
 import type { Report } from "@/types/workspace";
 import { DisplayMenu } from "./DisplayMenu";
+import { SprintStatus, sprintStatus } from "./SprintStatus";
 import { currentVisit } from "./activity";
 import { statusColor } from "./format";
 
 export const pages = [
   { to: "/", title: "Overview", icon: DashboardIcon },
+  { to: "/tree", title: "Node view", icon: TreeIcon },
   { to: "/pending", title: "Pending review", icon: CommentIcon },
   { to: "/linked", title: "Linked work", icon: LinkIcon },
+  { to: "/kpi", title: "KPI Center", icon: ScorecardIcon },
   { to: "/about", title: "About", icon: InfoIcon },
 ] as const;
 
@@ -48,7 +53,15 @@ function ScopeControls({ controller: c }: { controller: WorkspaceController }) {
   ];
   const scopes = snapshots.flatMap((s, i) =>
     s.scope.project.id === project.id
-      ? [{ value: i, label: s.report.name }]
+      ? [
+          {
+            value: i,
+            label: s.report.name,
+            description: s.scope.sprint
+              ? sprintStatus(s.scope.sprint).label
+              : undefined,
+          },
+        ]
       : [],
   );
   return (
@@ -78,6 +91,9 @@ function ScopeControls({ controller: c }: { controller: WorkspaceController }) {
         disabled={!!c.activity}
         onChange={c.select}
       />
+      {c.current.scope.sprint && (
+        <SprintStatus sprint={c.current.scope.sprint} />
+      )}
       {!sample && connected && (
         <IconButton
           appearance="subtle"

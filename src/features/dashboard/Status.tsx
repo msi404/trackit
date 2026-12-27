@@ -40,12 +40,16 @@ export function StatusBadge({ status }: { status: Status }) {
 export const StatusBar = memo(function StatusBar({
   totals,
   highlight,
+  onVisit,
 }: {
   totals: Ticket["totals"];
   highlight?: ReturnType<typeof useHighlight<string>>;
+  onVisit?: (index: number) => void;
 }) {
   const { unit } = useTimeUnit();
-  const segments = totals.filter((t) => t.elapsedMs > 0);
+  const segments = totals
+    .map(({ status, elapsedMs }, index) => ({ status, elapsedMs, index }))
+    .filter((t) => t.elapsedMs > 0);
   if (!segments.length) return <span aria-label="No elapsed time">—</span>;
   const total = segments.reduce((sum, t) => sum + t.elapsedMs, 0);
   // Series keys are independent of user-supplied Jira names.
@@ -68,10 +72,13 @@ export const StatusBar = memo(function StatusBar({
         .join(", ")}
       config={config}
       initialDimension={{
-        width: highlight ? 620 : 140,
-        height: highlight ? 18 : 8,
+        width: highlight ? 620 : onVisit ? 346 : 140,
+        height: highlight ? 18 : onVisit ? 14 : 8,
       }}
-      className={cn("aspect-auto w-full", highlight ? "h-[18px]" : "h-2")}
+      className={cn(
+        "aspect-auto w-full",
+        highlight ? "h-[18px]" : onVisit ? "h-[14px]" : "h-2",
+      )}
     >
       <BarChart
         data={data}
@@ -101,10 +108,10 @@ export const StatusBar = memo(function StatusBar({
             }
           />
         )}
-        {segments.map(({ status }, i) => (
+        {segments.map(({ status, index }, i) => (
           <Bar
-            key={status}
-            name={status}
+            key={index}
+            name={onVisit ? `${index + 1}. ${status}` : status}
             stackId="time"
             dataKey={"s" + i}
             fill={"var(--color-s" + i + ")"}
@@ -119,7 +126,13 @@ export const StatusBar = memo(function StatusBar({
             isAnimationActive={false}
             onMouseEnter={highlight && (() => highlight.setPreview(status))}
             onMouseLeave={highlight?.clear}
-            onClick={highlight && (() => highlight.toggle(status))}
+            onClick={
+              onVisit
+                ? (_, __, event) => {
+                    if (!event.ctrlKey) onVisit(index);
+                  }
+                : highlight && (() => highlight.toggle(status))
+            }
           />
         ))}
       </BarChart>
