@@ -32,7 +32,7 @@ import { statusColor } from "./format";
 
 export const pages = [
   { to: "/", title: "Overview", icon: DashboardIcon },
-  { to: "/tree", title: "Ticket tree", icon: TreeIcon },
+  { to: "/tree", title: "Node view", icon: TreeIcon },
   { to: "/pending", title: "Pending review", icon: CommentIcon },
   { to: "/linked", title: "Linked work", icon: LinkIcon },
   { to: "/kpi", title: "KPI Center", icon: ScorecardIcon },

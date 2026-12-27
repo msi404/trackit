@@ -46,6 +46,7 @@ pub struct Workspace {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotView {
+    insights: Option<crate::application::insights::Insights>,
     kpi: Option<Scorecard>,
     scope: Scope,
     minute_precision: bool,
@@ -93,6 +94,7 @@ fn snapshot_view(snapshot: workspace::Snapshot) -> Result<SnapshotView> {
     let minute_precision = snapshot.minute_precision;
     let analysis = workspace::analyze(snapshot).map_err(|_| AppError::InvalidResponse)?;
     Ok(SnapshotView {
+        insights: analysis.insights,
         kpi,
         scope,
         minute_precision,

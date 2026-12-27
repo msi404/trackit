@@ -89,6 +89,39 @@ it("moves only the requested nodes and keeps positions across a collapsed branch
   );
 });
 
+it("holds the layout through consecutive collapses and late ticket updates", () => {
+  const open = ticketTree(
+    ticket,
+    {},
+    new Set(["link-0"]),
+    new Map([[ticket.links[0].key, { ticket: child }]]),
+  );
+  const { result, rerender } = renderHook(
+    ({ nodes, edges }) => useTreeMoves(nodes, edges),
+    { initialProps: open },
+  );
+  const positions = new Map(open.nodes.map((n) => [n.id, n.position]));
+  for (const collapsed of [
+    { history: false, links: false },
+    { history: true, links: false },
+    { history: true, links: true },
+  ]) {
+    act(() => result.current.holdLayout());
+    rerender(ticketTree(ticket, collapsed));
+    rerender(ticketTree({ ...ticket, title: "Updated" }, collapsed));
+    expect(result.current.layoutHeld).toBe(true);
+    expect(result.current.hasMoves).toBe(false);
+    for (const node of result.current.nodes) {
+      expect(node.position).toEqual(positions.get(node.id));
+    }
+  }
+  act(() => result.current.releaseLayout());
+  const reopened = ticketTree(ticket, {});
+  rerender(reopened);
+  expect(result.current.layoutHeld).toBe(false);
+  expect(result.current.nodes).toEqual(reopened.nodes);
+});
+
 it("moves all expanded descendants by the same amount only during an Alt drag", () => {
   const { nodes, edges } = ticketTree(
     ticket,

@@ -34,6 +34,9 @@ function branchDrag(
 }
 
 export function useTreeMoves(layout: TreeNode[], edges: Edge[]) {
+  // Collapsing removes nodes. Keep the remaining ones in place until the
+  // next expansion needs Dagre to make space for new nodes.
+  const [held, setHeld] = useState<Map<string, XYPosition> | null>(null);
   // React Flow invalidates the measured handle positions if a controlled
   // node loses its measurements. Keep them independent of drag and reset.
   const [measurements, setMeasurements] = useState(
@@ -56,9 +59,11 @@ export function useTreeMoves(layout: TreeNode[], edges: Edge[]) {
     () =>
       measuredNodes.map((node) => {
         const move = moves.get(node.id);
+        const position = held?.get(node.id);
+        if (position) return { ...node, position, ...move };
         return move ? { ...node, ...move } : node;
       }),
-    [measuredNodes, moves],
+    [measuredNodes, moves, held],
   );
 
   const onNodeDragStart: OnNodeDrag<TreeNode> = (event, node) => {
@@ -116,6 +121,12 @@ export function useTreeMoves(layout: TreeNode[], edges: Edge[]) {
       branch.current = null;
     },
     hasMoves: Array.from(moves.values()).some((move) => move.position),
-    reset: () => setMoves(new Map()),
+    layoutHeld: held !== null,
+    holdLayout: () => setHeld(new Map(nodes.map((n) => [n.id, n.position]))),
+    releaseLayout: () => setHeld(null),
+    reset: () => {
+      setHeld(null);
+      setMoves(new Map());
+    },
   };
 }

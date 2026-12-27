@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -18,6 +19,7 @@ import {
   useReactFlow,
   useViewport,
   useViewportStore,
+  type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/base.css";
 import "./tree.css";
@@ -32,6 +34,7 @@ import { TreeCard } from "./TreeCard";
 import { VisitSelection, focusRow, visitId } from "./VisitTimeline";
 import { TreeDetails } from "./TreeDetails";
 import { useTreeMoves } from "./useTreeMoves";
+import { fit, keepNodeVisible } from "./viewport";
 import { useLinkedTickets } from "./useLinkedTickets";
 import {
   ticketTree,
@@ -43,7 +46,6 @@ import {
 } from "./layout";
 
 const nodeTypes = { card: TreeCard };
-const fit = { padding: "20px", maxZoom: 1.1 } as const;
 
 function ZoomControls({
   reset,
@@ -84,9 +86,9 @@ function ZoomControls({
           onClick={() => void zoomIn()}
         />
       </Tooltip>
-      <Tooltip content="Fit tree">
+      <Tooltip content="Fit all nodes">
         <IconButton
-          label="Fit tree"
+          label="Fit all nodes"
           appearance="subtle"
           icon={FitIcon}
           onClick={() => void fitView(fit)}
@@ -135,6 +137,18 @@ function TreeExplorer({
   const { fitView, setViewport, viewportInitialized } = useReactFlow();
   const width = useViewportStore((state) => state.width);
   const bounds = useMemo(() => getNodesBounds(moves.nodes), [moves.nodes]);
+  const minZoom = Math.min(
+    0.5,
+    getViewportForBounds(bounds, width, height, 0.02, fit.maxZoom, fit.padding)
+      .zoom,
+  );
+  const [viewport, setView] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
+  const pan = useCallback(
+    (proposed: Viewport) => {
+      setView(keepNodeVisible(proposed, moves.nodes, width, height));
+    },
+    [moves.nodes, width, height],
+  );
   const readableZoom = Math.min(
     0.9,
     (width - 40) / Math.min(880, bounds.width),
@@ -195,6 +209,8 @@ function TreeExplorer({
       pendingFocus.current = null;
       return;
     }
+    // A late linked-ticket response can arrive after its branch was closed.
+    if (moves.layoutHeld) return;
     const path = anchor.current;
     const parent =
       path && nodes.some((node) => node.id === panelId(path)) ? path : "ticket";
@@ -223,7 +239,7 @@ function TreeExplorer({
       ),
     );
   });
-  // Reframe on layout changes only. Pointer movement must leave the camera alone.
+  // Dragging nodes and collapsing branches must leave the camera alone.
   useEffect(() => {
     if (!viewportInitialized || !width || !height) return;
     const frame = requestAnimationFrame(() => frameTree());
@@ -252,9 +268,13 @@ function TreeExplorer({
         break;
       case "branch":
         if (data.count) {
-          anchor.current = id.includes("/")
-            ? id.slice(0, id.lastIndexOf("/"))
-            : null;
+          if (data.expanded) moves.holdLayout();
+          else {
+            moves.releaseLayout();
+            anchor.current = id.includes("/")
+              ? id.slice(0, id.lastIndexOf("/"))
+              : null;
+          }
           setCollapsed((state) => ({
             ...state,
             [id]: !state[id],
@@ -268,17 +288,18 @@ function TreeExplorer({
         if (target.closest("[data-details]")) setDetails(row);
         else if (row.backTo) focusTarget(row.backTo);
         else {
-          anchor.current = row.expanded
-            ? id.includes("/")
-              ? id.slice(0, id.lastIndexOf("/"))
-              : null
-            : row.id;
+          if (row.expanded) moves.holdLayout();
+          else {
+            moves.releaseLayout();
+            anchor.current = row.id;
+          }
           toggle(row.id, row.item.key);
         }
         break;
       }
       case "notice":
         if (data.retryKey) {
+          moves.releaseLayout();
           anchor.current = id.slice(0, id.lastIndexOf("/"));
           document
             .getElementById("tree-" + anchor.current)
@@ -305,6 +326,7 @@ function TreeExplorer({
             onChange={(option) => {
               if (!option) return;
               pendingFocus.current = option.value;
+              moves.releaseLayout();
               setCollapsed((state) => ({
                 ...state,
                 history: state.history && !option.value.startsWith("visit-"),
@@ -351,7 +373,7 @@ function TreeExplorer({
       >
         <VisitSelection value={setDetails}>
           <ReactFlow<TreeNode>
-            aria-label={"Ticket tree for " + ticket.key}
+            aria-label={"Node view for " + ticket.key}
             nodes={moves.nodes}
             onNodesChange={moves.onNodesChange}
             onNodeDragStart={moves.onNodeDragStart}
@@ -371,7 +393,9 @@ function TreeExplorer({
             deleteKeyCode={null}
             zoomOnDoubleClick={false}
             attributionPosition={showMinimap ? "bottom-right" : "bottom-left"}
-            minZoom={0.02}
+            viewport={viewport}
+            onViewportChange={pan}
+            minZoom={Math.min(minZoom, viewport.zoom)}
             maxZoom={2}
           >
             <Background gap={20} size={1.2} color="var(--ds-border)" />
@@ -428,7 +452,7 @@ export default function TicketTree() {
     void navigate({ to: "/tree", search: { ticket: key } });
   return (
     <ReactFlowProvider>
-      <section className="panel tree-panel" aria-label="Ticket explorer">
+      <section className="panel tree-panel" aria-label="Node view">
         <TreeExplorer
           key={JSON.stringify([
             ticket.key,

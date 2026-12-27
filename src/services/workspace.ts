@@ -2,6 +2,7 @@ import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { scorecardSchema, type Inputs } from "@/types/kpi";
 import {
   workspaceSchema,
+  insightsSchema,
   snapshotSchema,
   linkedTicketSchema,
   jiraWorkspaceSchema,
@@ -19,7 +20,11 @@ export async function refreshJira(
   asOf: string,
   request: "check" | "reconcile" | { ticket: string },
 ) {
-  const result = await invoke<unknown>("refresh_jira", { scope, asOf, request });
+  const result = await invoke<unknown>("refresh_jira", {
+    scope,
+    asOf,
+    request,
+  });
   return snapshotSchema.nullable().parse(result);
 }
 
@@ -60,6 +65,9 @@ async function workspace(
 export async function loadWorkspace(): Promise<WorkspaceData> {
   if (isTauri()) return workspace("load_workspace");
   const samples = await loadSampleWorkspace();
+  const insights = insightsSchema
+    .array()
+    .parse((await import("@/fixtures/insights.json")).default);
   const cards = scorecardSchema
     .array()
     .parse((await import("@/fixtures/kpi.json")).default);
@@ -68,6 +76,7 @@ export async function loadWorkspace(): Promise<WorkspaceData> {
     connected: false,
     sample: true,
     snapshots: samples.map((report, index) => ({
+      insights: insights[index],
       kpi: cards[index],
       report,
       minutePrecision: false,

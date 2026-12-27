@@ -25,6 +25,48 @@ pub fn sample_json() -> Result<String, Box<dyn std::error::Error>> {
     Ok(serde_json::to_string_pretty(&sample_workspace()?)?)
 }
 
+pub fn sample_insights_json() -> Result<String, Box<dyn std::error::Error>> {
+    use application::workspace::{SprintDetails, SprintState};
+    let mut samples = vec![];
+    for (index, sprint) in infrastructure::samples().into_iter().enumerate() {
+        let at = sprint.as_of;
+        let details = SprintDetails {
+            state: if index == 0 {
+                SprintState::Active
+            } else {
+                SprintState::Closed
+            },
+            start_date: Some(at - chrono::Duration::days(11)),
+            end_date: Some(if index == 0 {
+                at + chrono::Duration::days(2)
+            } else {
+                at
+            }),
+            complete_date: (index != 0).then_some(at),
+        };
+        let report = application::report(sprint, &ConversationEngine)?;
+        let indicators = report
+            .tickets
+            .iter()
+            .map(|ticket| {
+                (
+                    ticket.key.clone(),
+                    application::insights::Indicators {
+                        points: Some(2.),
+                        flagged: Some(ticket.key == "WEB-248"),
+                    },
+                )
+            })
+            .collect();
+        samples.push(application::insights::build(
+            &report,
+            Some(details),
+            &indicators,
+        ));
+    }
+    Ok(serde_json::to_string_pretty(&samples)?)
+}
+
 pub fn sample_links_json() -> Result<String, Box<dyn std::error::Error>> {
     let mut items = vec![];
     for (as_of, ticket) in infrastructure::sample_links() {

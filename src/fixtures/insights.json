@@ -1,0 +1,152 @@
+[
+  {
+    "points": true,
+    "done": 4.0,
+    "total": 16.0,
+    "doneCount": 2,
+    "count": 8,
+    "percent": 25.0,
+    "through": "2026-12-23T15:00:00Z",
+    "attention": [
+      {
+        "key": "WEB-248",
+        "reasons": [
+          "Pending",
+          "Flagged"
+        ],
+        "since": "2026-12-23T10:45:00Z"
+      },
+      {
+        "key": "WEB-236",
+        "reasons": [
+          "Pending"
+        ],
+        "since": "2026-12-23T13:30:00Z"
+      }
+    ],
+    "flagsMissing": false,
+    "burndown": [
+      {
+        "at": 1797087600000,
+        "remaining": 0.0,
+        "percent": 0.0,
+        "guideline": 100.0
+      },
+      {
+        "at": 1797955200000,
+        "remaining": 2.0,
+        "percent": 12.5,
+        "guideline": 22.756410256410252
+      },
+      {
+        "at": 1797967800000,
+        "remaining": 4.0,
+        "percent": 25.0,
+        "guideline": 21.634615384615387
+      },
+      {
+        "at": 1797969600000,
+        "remaining": 8.0,
+        "percent": 50.0,
+        "guideline": 21.474358974358974
+      },
+      {
+        "at": 1797974100000,
+        "remaining": 10.0,
+        "percent": 62.5,
+        "guideline": 21.073717948717952
+      },
+      {
+        "at": 1797984900000,
+        "remaining": 12.0,
+        "percent": 75.0,
+        "guideline": 20.112179487179482
+      },
+      {
+        "at": 1797991200000,
+        "remaining": 10.0,
+        "percent": 62.5,
+        "guideline": 19.551282051282048
+      },
+      {
+        "at": 1798000200000,
+        "remaining": 12.0,
+        "percent": 75.0,
+        "guideline": 18.75
+      },
+      {
+        "at": 1798009200000,
+        "remaining": 10.0,
+        "percent": 62.5,
+        "guideline": 17.948717948717952
+      },
+      {
+        "at": 1798011000000,
+        "remaining": 12.0,
+        "percent": 75.0,
+        "guideline": 17.78846153846154
+      },
+      {
+        "at": 1798038000000,
+        "remaining": 12.0,
+        "percent": 75.0,
+        "guideline": 15.384615384615385
+      },
+      {
+        "at": 1798210800000,
+        "remaining": null,
+        "percent": null,
+        "guideline": 0.0
+      }
+    ]
+  },
+  {
+    "points": true,
+    "done": 4.0,
+    "total": 4.0,
+    "doneCount": 2,
+    "count": 2,
+    "percent": 100.0,
+    "through": "2026-12-09T15:00:00Z",
+    "attention": [],
+    "flagsMissing": false,
+    "burndown": [
+      {
+        "at": 1795878000000,
+        "remaining": 0.0,
+        "percent": 0.0,
+        "guideline": 100.0
+      },
+      {
+        "at": 1796754600000,
+        "remaining": 2.0,
+        "percent": 50.0,
+        "guideline": 7.765151515151514
+      },
+      {
+        "at": 1796758200000,
+        "remaining": 4.0,
+        "percent": 100.0,
+        "guideline": 7.386363636363635
+      },
+      {
+        "at": 1796810400000,
+        "remaining": 2.0,
+        "percent": 50.0,
+        "guideline": 1.8939393939393923
+      },
+      {
+        "at": 1796817600000,
+        "remaining": 0.0,
+        "percent": 0.0,
+        "guideline": 1.1363636363636354
+      },
+      {
+        "at": 1796828400000,
+        "remaining": 0.0,
+        "percent": 0.0,
+        "guideline": 0.0
+      }
+    ]
+  }
+]

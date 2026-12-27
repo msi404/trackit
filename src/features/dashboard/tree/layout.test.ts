@@ -7,7 +7,7 @@ import { loadLinkedTicket } from "@/services/workspace";
 const tickets = workspaceSchema.parse(sample)[0].tickets;
 const expanded = { history: false, links: false };
 
-describe("ticket tree", () => {
+describe("Node view", () => {
   it("expands per relationship, attaches visits to their owner and stops cycles", async () => {
     const root = tickets[0];
     const ticket = { ...root, links: [root.links[0], root.links[0]] };

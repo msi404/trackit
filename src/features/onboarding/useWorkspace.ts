@@ -23,6 +23,7 @@ export function useWorkspace(path: string) {
     retry: false,
   });
   const [selected, setSelected] = useState(0);
+  const [insightsOpen, setInsightsOpen] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
@@ -103,6 +104,8 @@ export function useWorkspace(path: string) {
     data,
     current,
     selected,
+    insightsOpen,
+    setInsightsOpen,
     select: (index: number) => {
       setSelected(index);
       setError("");

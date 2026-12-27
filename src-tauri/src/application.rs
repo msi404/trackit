@@ -4,6 +4,7 @@ use crate::domain::{
 use chrono::{DateTime, Utc};
 use std::collections::{BTreeMap, HashSet};
 pub mod discussion;
+pub mod insights;
 pub mod kpi;
 pub mod workspace;
 

@@ -118,7 +118,7 @@ export function TreeDetails({
                       choose(item.key);
                     }}
                   >
-                    View tree for {item.key}
+                    Open Node view for {item.key}
                   </Button>
                 ) : (
                   <p className="text-[13px] text-muted-foreground">

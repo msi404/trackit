@@ -45,13 +45,75 @@ fn number(id: &str) -> Result<u64> {
         .ok_or(AppError::Scope)
 }
 
+#[derive(Default)]
+struct CustomFields {
+    sprint: Option<String>,
+    estimates: Vec<String>,
+    flags: Vec<String>,
+}
+
+impl CustomFields {
+    fn discover(fields: &[Value]) -> Self {
+        let mut result = Self::default();
+        for field in fields {
+            let Some(id) = field["id"].as_str().filter(|id| {
+                id.strip_prefix("customfield_")
+                    .is_some_and(|v| number(v).is_ok())
+            }) else {
+                continue;
+            };
+            if field["schema"]["custom"] == "com.pyxis.greenhopper.jira:gh-sprint" {
+                result.sprint = Some(id.into());
+            } else {
+                match field["name"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_ascii_lowercase()
+                    .as_str()
+                {
+                    "story points" | "story point estimate" => result.estimates.push(id.into()),
+                    "flagged" => result.flags.push(id.into()),
+                    _ => {}
+                }
+            }
+        }
+        result
+    }
+
+    fn append(&self, fields: &mut String) {
+        for id in self.estimates.iter().chain(&self.flags) {
+            fields.push(',');
+            fields.push_str(id);
+        }
+    }
+
+    fn indicators(&self, fields: &Value) -> crate::application::insights::Indicators {
+        let mut estimates = self
+            .estimates
+            .iter()
+            .filter_map(|id| fields[id].as_f64().filter(|n| *n >= 0.));
+        let points = estimates.next().filter(|_| estimates.next().is_none());
+        let flagged = self
+            .flags
+            .iter()
+            .filter_map(|id| match fields.get(id)? {
+                Value::Null => Some(false),
+                Value::Array(options) => Some(!options.is_empty()),
+                _ => None,
+            })
+            .reduce(|a, b| a || b);
+        crate::application::insights::Indicators { points, flagged }
+    }
+}
+
 pub struct Jira {
     http: Client,
     base: String,
     pub auth: Credentials,
     pub account_id: String,
     timezone: Option<chrono_tz::Tz>,
-    sprint_field_id: OnceLock<String>,
+    custom_fields: OnceLock<CustomFields>,
     discovered_links: HashSet<String>,
 }
 
@@ -100,7 +162,7 @@ impl Jira {
             auth,
             account_id: String::new(),
             timezone: None,
-            sprint_field_id: OnceLock::new(),
+            custom_fields: OnceLock::new(),
             discovered_links: HashSet::new(),
         };
         let me = client.get("myself", &[]).await?;
@@ -246,24 +308,16 @@ impl Jira {
 
     /// Discover sprint fields instead of assuming an installation-specific custom field ID.
     async fn sprint_field(&self) -> Result<Option<String>> {
-        if let Some(id) = self.sprint_field_id.get() {
-            return Ok(Some(id.clone()));
+        if let Some(fields) = self.custom_fields.get() {
+            return Ok(fields.sprint.clone());
         }
         let fields = self.get("field", &[]).await?;
-        let Some(id) = fields
-            .as_array()
-            .ok_or(AppError::InvalidResponse)?
-            .iter()
-            .find(|f| f["schema"]["custom"] == "com.pyxis.greenhopper.jira:gh-sprint")
-            .and_then(|f| f["id"].as_str())
-        else {
-            return Ok(None);
-        };
-        number(
-            id.strip_prefix("customfield_")
-                .ok_or(AppError::InvalidResponse)?,
-        )?;
-        Ok(Some(self.sprint_field_id.get_or_init(|| id.into()).clone()))
+        let list = fields.as_array().ok_or(AppError::InvalidResponse)?;
+        Ok(self
+            .custom_fields
+            .get_or_init(|| CustomFields::discover(list))
+            .sprint
+            .clone())
     }
 
     async fn scope_fields(&self, scope: &Scope, fields: &mut String) -> Result<Option<String>> {
@@ -313,6 +367,9 @@ impl Jira {
     async fn work_item(&self, issue: Value, prior: Option<WorkItem>) -> Result<WorkItem> {
         let id = number(convert::required(&issue["id"])?)?;
         let mut item = convert::issue(&issue)?;
+        if let Some(custom) = self.custom_fields.get() {
+            item.indicators = custom.indicators(&issue["fields"]);
+        }
         // Always use fresh summary and link fields. Only reuse the expensive
         // paginated evidence when the same revision was read completely.
         if prior.is_some_and(|old| item.reuse_evidence(old, Utc::now())) {
@@ -476,8 +533,14 @@ impl Jira {
                     .find(|item| item.key == key)
                     .ok_or(AppError::Scope)?;
                 let (_, jql) = Self::scope_query(&saved.scope)?;
+                let mut fields = ISSUE_FIELDS.to_owned();
+                if saved.scope.sprint.is_some()
+                    && let Some(custom) = self.custom_fields.get()
+                {
+                    custom.append(&mut fields);
+                }
                 let mut matches = self
-                    .my_issues(&format!("{jql} AND key = {key}"), ISSUE_FIELDS)
+                    .my_issues(&format!("{jql} AND key = {key}"), &fields)
                     .await?;
                 if let Some(raw) = matches.pop() {
                     if !matches.is_empty()
@@ -523,6 +586,11 @@ impl Jira {
             fields.push_str(",labels,worklog");
         }
         let sprint_field = self.scope_fields(&scope, &mut fields).await?;
+        if scope.sprint.is_some()
+            && let Some(custom) = self.custom_fields.get()
+        {
+            custom.append(&mut fields);
+        }
         let items = self
             .my_issues(&format!("{jql} ORDER BY updated DESC"), &fields)
             .await?;

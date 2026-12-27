@@ -126,6 +126,8 @@ impl Snapshot {
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct WorkItem {
+    #[serde(default)]
+    pub indicators: super::insights::Indicators,
     pub key: String,
     #[serde(default)]
     pub updated: Option<DateTime<Utc>>,
@@ -188,17 +190,22 @@ impl From<Note> for Comment {
 }
 
 pub struct Analysis {
+    pub insights: Option<super::insights::Insights>,
     pub report: Report,
     pub excluded: Vec<String>,
     pub missing_comments: Vec<String>,
 }
 
 pub fn analyze(snapshot: Snapshot) -> Result<Analysis, HistoryError> {
+    let mut indicators = std::collections::BTreeMap::new();
     let mut excluded = vec![];
     let mut missing_comments = vec![];
     let mut my_tickets = vec![];
     for item in snapshot.issues {
         let key = item.key.clone();
+        if snapshot.scope.sprint.is_some() {
+            indicators.insert(key.clone(), item.indicators);
+        }
         let missing = item.comments.is_none();
         match normalize(item, snapshot.as_of) {
             Ok(ticket) => {
@@ -215,8 +222,14 @@ pub fn analyze(snapshot: Snapshot) -> Result<Analysis, HistoryError> {
         as_of: snapshot.as_of,
         my_tickets,
     };
+    let report = report(sprint, &ConversationEngine)?;
+    let insights = snapshot
+        .scope
+        .sprint
+        .map(|s| super::insights::build(&report, s.details, &indicators));
     Ok(Analysis {
-        report: report(sprint, &ConversationEngine)?,
+        insights,
+        report,
         excluded,
         missing_comments,
     })
@@ -326,6 +339,7 @@ mod tests {
             text: text.into(),
         };
         let item = WorkItem {
+            indicators: Default::default(),
             updated: None,
             key: "WEB-2".into(),
             title: "Test".into(),
@@ -393,6 +407,7 @@ mod tests {
             text: "Bug found".into(),
         };
         let mut work = WorkItem {
+            indicators: Default::default(),
             updated: None,
             key: "WEB-1".into(),
             title: "Test".into(),
@@ -410,6 +425,7 @@ mod tests {
         assert!(
             normalize(
                 WorkItem {
+                    indicators: Default::default(),
                     updated: None,
                     key: work.key.clone(),
                     title: work.title.clone(),

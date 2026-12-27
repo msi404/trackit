@@ -217,6 +217,7 @@ pub(super) fn issue(raw: &Value) -> Result<WorkItem> {
         }
     }
     Ok(WorkItem {
+        indicators: Default::default(),
         key: required(&raw["key"])?.into(),
         updated: date(&fields["updated"]).ok(),
         title: required(&fields["summary"])?.into(),

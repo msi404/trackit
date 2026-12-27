@@ -24,7 +24,7 @@ fn fixture(server: &MockServer) -> Jira {
         },
         account_id: "me".into(),
         timezone: Some(chrono_tz::Asia::Baghdad),
-        sprint_field_id: OnceLock::new(),
+        custom_fields: OnceLock::new(),
         discovered_links: HashSet::new(),
     }
 }
@@ -46,6 +46,33 @@ fn scope() -> Scope {
 
 fn answer(value: Value) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(value)
+}
+
+#[test]
+fn discovers_optional_estimates_and_flags_without_treating_missing_fields_as_zero() {
+    let custom = CustomFields::discover(&[
+        json!({"id":"customfield_233", "name":"Story Points"}),
+        json!({"id":"customfield_234", "name":"Story point estimate"}),
+        json!({"id":"customfield_235", "name":"Flagged"}),
+        json!({"id":"customfield_236,description", "name":"Flagged"}),
+    ]);
+    let mut fields = String::from("status");
+    custom.append(&mut fields);
+    assert_eq!(
+        fields,
+        "status,customfield_233,customfield_234,customfield_235"
+    );
+    let data = custom
+        .indicators(&json!({"customfield_234":2.5,"customfield_235":[{"value":"Impediment"}]}));
+    assert_eq!(data.points, Some(2.5));
+    assert_eq!(data.flagged, Some(true));
+    let unknown = custom.indicators(&json!({"customfield_233":5,"customfield_234":2}));
+    assert_eq!(unknown.points, None);
+    assert_eq!(unknown.flagged, None);
+    assert_eq!(
+        custom.indicators(&json!({"customfield_235":null})).flagged,
+        Some(false)
+    );
 }
 
 fn issue() -> Value {

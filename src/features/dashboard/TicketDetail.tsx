@@ -64,7 +64,7 @@ export default function TicketDetail({
                 iconBefore={TreeIcon}
                 onClick={viewTree}
               >
-                View tree
+                Node view
               </Button>
             )}
           </div>

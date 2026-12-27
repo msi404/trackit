@@ -2,7 +2,7 @@
 
 Trackit is a Windows desktop app for reviewing elapsed time on your own Jira Cloud tickets. All Jira calls are reads. You can open saved snapshots offline and refresh a selected scope after connecting.
 
-Preview the sample workspace in the [light theme](docs/previews/overview.png) or [dark theme](docs/previews/dark.png), or explore the [ticket dialog](docs/previews/history.png) and [ticket tree](docs/previews/ticket-tree.png).
+Preview the sample workspace in the [light theme](docs/previews/overview.png) or [dark theme](docs/previews/dark.png), or explore the [ticket dialog](docs/previews/history.png) and [Node view](docs/previews/ticket-tree.png).
 
 ## Open the Windows app
 
@@ -25,23 +25,29 @@ Under **How it works**, compare **No visit to Pending** with **An indirect failu
 
 Trackit shows saved data immediately. While connected and visible, it checks the selected sprint or project when you open a dashboard screen and every minute afterward. Opening a ticket reads its current details, status history and comments. Checks pause while you edit KPI inputs or manage Jira settings. If Jira is unavailable, the last saved snapshot stays visible.
 
-Background updates read the current list of assigned tickets, reusing complete histories and comments for unchanged revisions. Trackit recalculates sprint metrics and keeps saved corrections. Opening KPI Center, Linked work or Ticket tree also checks team and linked data, as does the next check once a snapshot is 15 minutes old. Use the manual refresh to download all histories and comments again.
+Background updates read the current list of assigned tickets, reusing complete histories and comments for unchanged revisions. Trackit recalculates sprint metrics and keeps saved corrections. Opening KPI Center, Linked work or Node view also checks team and linked data, as does the next check once a snapshot is 15 minutes old. Use the manual refresh to download all histories and comments again.
 
 Choose **Jira settings → Refresh automatically from Jira** to turn automatic checks off or on. **Refresh from Jira** forces a full read immediately.
 
 The sprint menu shows the last state reported by Jira for each saved sprint. **KPI Center** shows its start, planned end, actual close when available, and the team's Done sub-task count. A planned end date alone never marks a sprint closed. Older snapshots show **Unknown** until Jira supplies the state. The project-wide view has no sprint status.
 
+### Sprint insights
+
+Choose a saved sprint and open [Sprint insights](docs/previews/sprint-insights.png) to inspect your assigned tickets. The panel's sprint picker also changes the dashboard. Select an attention item to open its history. Pending, Blocked, Stuck and Jira flags are shown alongside tickets that have stayed in development, code review or QA for at least 72 continuous hours. These reminders do not affect KPI scores. Historical flags are unavailable for closed sprints.
+
+Progress uses Jira story points when every included ticket has a single estimate and the total is positive. Otherwise it uses ticket counts. The burndown uses the current assigned sprint list and current estimates. It adds work at creation, removes completed work and adds reopened work back. It cannot reconstruct past membership or estimate edits. The dotted line marks the snapshot or actual close, and the guideline reaches zero at the planned end. Tickets with incomplete histories are excluded. Missing dates leave the chart unavailable.
+
 Rust resolves the site's cloud ID and calls the scoped Jira API over HTTPS. No token enters React. The optional **Remember** choice saves the connection in Windows Credential Manager. Otherwise the token lives in the current process only. Snapshot data is stored in a current-user DPAPI-encrypted SQLite record under `%LOCALAPPDATA%\app.trackit.desktop\jira.sqlite3`. The installer and executable contain no workspace data. **Jira settings → Disconnect and remove local data** clears saved snapshots and credentials. Use Atlassian's token page to revoke the token itself.
 
 ## How to read the dashboard
 
-- Switch the project or sprint in the top bar. Use the sidebar to move between **Overview**, **Ticket tree**, **Pending review**, **Linked work** and **KPI Center**. The sidebar button beside Trackit toggles the compact view. **Appearance** offers **Match Windows**, **Light** and **Dark**. Trackit saves these preferences on this device.
-- Open **Ticket tree** or choose **View tree** in a ticket. Search by key or title. Select **Status history** or **Linked work** to collapse or expand that branch. The stacked bar shows elapsed time in visit order. Select a segment or its numbered row to open timestamps, comments and any Pending evidence. Long histories scroll inside the timeline and open at the latest visit.
+- Switch the project or sprint in the top bar. Use the sidebar to move between **Overview**, **Node view**, **Pending review**, **Linked work** and **KPI Center**. The sidebar button beside Trackit toggles the compact view. **Appearance** offers **Match Windows**, **Light** and **Dark**. Trackit saves these preferences on this device.
+- Open **Node view** or choose **Node view** in a ticket. Search by key or title. Select **Status history** or **Linked work** to collapse or expand that branch. The stacked bar shows elapsed time in visit order. Select a segment or its numbered row to open timestamps, comments and any Pending evidence. Long histories scroll inside the timeline and open at the latest visit.
 - Scroll inside **Linked work** to browse related tickets. Select a row to expand its own timeline and links, or use the info button to inspect its details. **Jump to a node** brings an offscreen row into view.
-- Drag a node or stack header to move it. **Alt-drag** moves a whole visible branch. **Shift-drag** on the canvas to draw a selection box, or **Ctrl-click** nodes to add or remove them, then drag the group. Click empty space to clear the selection. **Fit tree** adjusts the view and **Reset layout** restores automatic placement. Positions stay local to the open ticket tree.
-- Click a linked ticket to expand its history and links in place. Click again to collapse it. Follow **Back to** to return to a ticket already on the path. The information button opens Jira details.
-- The tree uses the selected snapshot for your tickets. Expanding an outside ticket requires a Jira connection. Trackit reads that ticket on demand and keeps its history only while you explore the current tree. These reads never change your saved snapshot or totals.
-- Drag to pan, scroll to zoom, or use **Fit tree** for an overview. **Jump to a node** finds root visits and links, plus visible nodes in expanded tickets. Larger trees include a draggable minimap.
+- Drag a node or stack header to move it. **Alt-drag** moves a whole visible branch. **Shift-drag** on the canvas to draw a selection box, or **Ctrl-click** nodes to add or remove them, then drag the group. Click empty space to clear the selection. **Fit all nodes** adjusts the view and **Reset layout** restores automatic placement. Positions stay local to the current ticket in Node view.
+- Click a linked ticket to expand its history and links in place. Click again to collapse it. Collapsing a ticket, **Linked work** or **Status history** keeps the current pan, zoom and remaining nodes in place. Follow **Back to** to return to a ticket already on the path. The information button opens Jira details.
+- Node view uses the selected snapshot for your tickets. Expanding an outside ticket requires a Jira connection. Trackit reads that ticket on demand and keeps its history only while you explore the current ticket. These reads never change your saved snapshot or totals.
+- Drag the canvas to pan and scroll to zoom. Pan freely until only a small part of the last visible node remains. You can still slide along the edge or drag back. Use **Fit all nodes** for an overview without changing the layout. **Jump to a node** finds root visits and links, plus visible nodes in expanded tickets. Larger layouts include a draggable minimap.
 - The sidebar counts tickets by their **current** status. Select a status or use the dropdown above the table to apply the same filter. **All tickets** clears that status selection.
 - The Tickets table shows 10 tickets per page by default. Use the footer to move between pages or choose 5, 10, 25, or 50 tickets per page. Search, filters, and sorting apply to all matches and return you to the first page.
 - **Comments** counts all comments visible in each ticket's saved snapshot. Click the count to open the conversation, or click the column heading to sort. A dash means comments were unavailable. A zero means the read succeeded and returned no visible comments.

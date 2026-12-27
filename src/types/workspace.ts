@@ -99,7 +99,34 @@ const scope = z.object({
   project: projectSchema,
   sprint: sprintSchema.nullable(),
 });
+export const insightsSchema = z.object({
+  points: z.boolean(),
+  done: z.number().nonnegative(),
+  total: z.number().nonnegative(),
+  count: z.number().int().nonnegative(),
+  doneCount: z.number().int().nonnegative(),
+  percent: z.number().min(0).max(100).nullable(),
+  through: timestamp,
+  attention: z.array(
+    z.object({
+      key: z.string(),
+      reasons: z.array(z.string()),
+      since: timestamp,
+    }),
+  ),
+  flagsMissing: z.boolean(),
+  burndown: z.array(
+    z.object({
+      at: z.number(),
+      remaining: z.number().nullable(),
+      percent: z.number().nullable(),
+      guideline: z.number().nullable(),
+    }),
+  ),
+});
+export type Insights = z.infer<typeof insightsSchema>;
 export const snapshotSchema = z.object({
+  insights: insightsSchema.nullish(),
   kpi: scorecardSchema.nullish(),
   scope,
   report: dashboard,
