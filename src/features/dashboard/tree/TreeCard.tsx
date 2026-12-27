@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Pressable } from "@atlaskit/primitives/compiled";
 import Badge from "@atlaskit/badge";
@@ -9,7 +10,9 @@ import { Duration } from "../Duration";
 import { StatusBadge } from "../Status";
 import type { TreeNode } from "./layout";
 
-function Content({ data }: NodeProps<TreeNode>) {
+type CardProps = Pick<NodeProps<TreeNode>, "id" | "data">;
+
+function Content({ data }: Pick<CardProps, "data">) {
   switch (data.kind) {
     case "notice":
       return (
@@ -57,40 +60,44 @@ function Content({ data }: NodeProps<TreeNode>) {
   }
 }
 
-export function TreeCard(props: NodeProps<TreeNode>) {
-  const { data } = props;
-  if (data.kind === "related") return <LinkedStack id={props.id} data={data} />;
-  if (data.kind === "timeline")
+// React Flow translates the wrapper on every drag frame. Only the ID and
+// content affect the card, including its charts and scrollable lists.
+export const TreeCard = memo(
+  function TreeCard({ id, data }: CardProps) {
+    if (data.kind === "related") return <LinkedStack id={id} data={data} />;
+    if (data.kind === "timeline")
+      return (
+        <>
+          <Handle type="target" position={Position.Left} />
+          <VisitTimeline id={id} data={data} />
+        </>
+      );
+    const branch = data.kind === "branch" ? data : null;
+    const empty =
+      branch?.count === 0 || (data.kind === "notice" && !data.retryKey);
     return (
       <>
-        <Handle type="target" position={Position.Left} />
-        <VisitTimeline id={props.id} data={data} />
+        {data.kind !== "ticket" && (
+          <Handle type="target" position={Position.Left} />
+        )}
+        <Pressable
+          id={"tree-" + id}
+          data-kind={data.kind}
+          data-branch={branch?.branch}
+          aria-expanded={branch && !empty ? branch.expanded : undefined}
+          isDisabled={empty}
+        >
+          <Content data={data} />
+        </Pressable>
+        {(data.kind === "ticket" || branch) && (
+          <Handle
+            type="source"
+            position={Position.Right}
+            className={branch && !branch.expanded ? "invisible" : undefined}
+          />
+        )}
       </>
     );
-  const branch = data.kind === "branch" ? data : null;
-  const empty =
-    branch?.count === 0 || (data.kind === "notice" && !data.retryKey);
-  return (
-    <>
-      {data.kind !== "ticket" && (
-        <Handle type="target" position={Position.Left} />
-      )}
-      <Pressable
-        id={"tree-" + props.id}
-        data-kind={data.kind}
-        data-branch={branch?.branch}
-        aria-expanded={branch && !empty ? branch.expanded : undefined}
-        isDisabled={empty}
-      >
-        <Content {...props} />
-      </Pressable>
-      {(data.kind === "ticket" || branch) && (
-        <Handle
-          type="source"
-          position={Position.Right}
-          className={branch && !branch.expanded ? "invisible" : undefined}
-        />
-      )}
-    </>
-  );
-}
+  },
+  (before, after) => before.id === after.id && before.data === after.data,
+);

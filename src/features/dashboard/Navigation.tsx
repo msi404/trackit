@@ -4,7 +4,7 @@ import {
   SidebarCollapseIcon,
   DashboardIcon,
   ScorecardIcon,
-  TreeIcon,
+  DataFlowIcon,
   InfoIcon,
   ArrowLeftIcon,
   CommentIcon,
@@ -32,7 +32,7 @@ import { statusColor } from "./format";
 
 export const pages = [
   { to: "/", title: "Overview", icon: DashboardIcon },
-  { to: "/tree", title: "Node view", icon: TreeIcon },
+  { to: "/tree", title: "Node view", icon: DataFlowIcon },
   { to: "/pending", title: "Pending review", icon: CommentIcon },
   { to: "/linked", title: "Linked work", icon: LinkIcon },
   { to: "/kpi", title: "KPI Center", icon: ScorecardIcon },

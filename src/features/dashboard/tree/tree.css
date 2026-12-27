@@ -104,8 +104,10 @@
   background: var(--ds-background-discovery);
   border-color: var(--ds-border-discovery);
 }
-.tree-canvas button[data-kind]:enabled:is(:hover, :focus) {
+.tree-canvas button[data-kind]:enabled:hover {
   box-shadow: var(--ds-shadow-overlay);
+}
+.tree-canvas button[data-kind]:enabled:focus-visible {
   outline: 2px solid var(--ds-border-focused);
   outline-offset: 2px;
 }
@@ -155,13 +157,11 @@
 .tree-timeline button[aria-current="step"] {
   background: var(--ds-background-selected);
 }
-.tree-stack button[data-kind]:enabled:is(:hover, :focus) {
+.tree-stack button[data-kind]:enabled:hover {
   background: var(--ds-background-neutral-hovered);
-  outline: none;
   box-shadow: none;
 }
 .tree-stack button[data-kind]:enabled:focus-visible {
-  outline: 2px solid var(--ds-border-focused);
   outline-offset: -2px;
 }
 .tree-step {

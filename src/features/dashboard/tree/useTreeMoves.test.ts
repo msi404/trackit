@@ -89,6 +89,39 @@ it("moves only the requested nodes and keeps positions across a collapsed branch
   );
 });
 
+it("reuses unaffected nodes when dragging one card after a group move", () => {
+  const { nodes, edges } = ticketTree(ticket, {});
+  const { result } = renderHook(() => useTreeMoves(nodes, edges));
+  act(() => result.current.holdLayout());
+  const root = result.current.nodes[0];
+  const move = (x: number) =>
+    act(() =>
+      result.current.onNodesChange(
+        new NodeChangeset<TreeNode>([
+          {
+            type: "position",
+            id: root.id,
+            position: { x, y: 30 },
+            dragging: true,
+          },
+        ]),
+      ),
+    );
+  result.current.onNodeDragStart(
+    new MouseEvent("mousemove", { altKey: true }),
+    root,
+    [root],
+  );
+  move(20);
+  result.current.onNodeDragStop();
+  const group = result.current.nodes;
+  move(50);
+  const after = result.current.nodes;
+  expect(after[0].position.x).toBe(50);
+  expect(after[0].data).toBe(group[0].data);
+  for (let i = 1; i < after.length; i++) expect(after[i]).toBe(group[i]);
+});
+
 it("holds the layout through consecutive collapses and late ticket updates", () => {
   const open = ticketTree(
     ticket,
@@ -109,7 +142,6 @@ it("holds the layout through consecutive collapses and late ticket updates", () 
     act(() => result.current.holdLayout());
     rerender(ticketTree(ticket, collapsed));
     rerender(ticketTree({ ...ticket, title: "Updated" }, collapsed));
-    expect(result.current.layoutHeld).toBe(true);
     expect(result.current.hasMoves).toBe(false);
     for (const node of result.current.nodes) {
       expect(node.position).toEqual(positions.get(node.id));
@@ -118,8 +150,51 @@ it("holds the layout through consecutive collapses and late ticket updates", () 
   act(() => result.current.releaseLayout());
   const reopened = ticketTree(ticket, {});
   rerender(reopened);
-  expect(result.current.layoutHeld).toBe(false);
   expect(result.current.nodes).toEqual(reopened.nodes);
+});
+
+it("keeps the expanded card in place through loading and layout changes", () => {
+  const { result, rerender } = renderHook(
+    ({ nodes, edges }) => useTreeMoves(nodes, edges),
+    { initialProps: ticketTree(ticket, { links: true }) },
+  );
+  const position = (id: string) =>
+    result.current.nodes.find((node) => node.id === id)!.position;
+  const links = position("links");
+  act(() => result.current.expandAt("links"));
+  rerender(ticketTree(ticket, {}));
+  expect(position("links")).toEqual(links);
+  const related = position("related");
+  act(() => result.current.expandAt("related"));
+  const open = new Set(["link-0"]);
+  rerender(ticketTree(ticket, {}, open));
+  expect(position("related")).toEqual(related);
+  rerender(
+    ticketTree(
+      ticket,
+      {},
+      open,
+      new Map([[ticket.links[0].key, { ticket: child }]]),
+    ),
+  );
+  expect(position("related")).toEqual(related);
+  expect(position("link-0/history").x).toBeGreaterThan(related.x);
+});
+
+it("clears click selection without undoing manual positions", () => {
+  const { nodes, edges } = ticketTree(ticket, {});
+  const { result } = renderHook(() => useTreeMoves(nodes, edges));
+  const position = { x: 250, y: 30 };
+  act(() => {
+    result.current.onNodesChange(
+      new NodeChangeset<TreeNode>([
+        { type: "select", id: "ticket", selected: true },
+        { type: "position", id: "ticket", position, dragging: false },
+      ]),
+    );
+    result.current.clearSelection();
+  });
+  expect(result.current.nodes[0]).toMatchObject({ position, selected: false });
 });
 
 it("moves all expanded descendants by the same amount only during an Alt drag", () => {

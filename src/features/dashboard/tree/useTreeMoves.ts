@@ -9,6 +9,9 @@ import type { TreeNode } from "./layout";
 
 type Move = Partial<Pick<TreeNode, "position" | "selected" | "dragging">>;
 type BranchDrag = { id: string; offsets: Map<string, XYPosition> };
+type Placement =
+  | { fixed: Map<string, XYPosition> }
+  | { id: string; position: XYPosition };
 
 // Each branch follows the displayed edges, including expanded relationship paths.
 function branchDrag(
@@ -34,9 +37,9 @@ function branchDrag(
 }
 
 export function useTreeMoves(layout: TreeNode[], edges: Edge[]) {
-  // Collapsing removes nodes. Keep the remaining ones in place until the
-  // next expansion needs Dagre to make space for new nodes.
-  const [held, setHeld] = useState<Map<string, XYPosition> | null>(null);
+  // Collapse in place. On expansion let Dagre make room around the clicked
+  // card, keeping it steady even as a loading notice becomes a full branch.
+  const [placement, setPlacement] = useState<Placement | null>(null);
   // React Flow invalidates the measured handle positions if a controlled
   // node loses its measurements. Keep them independent of drag and reset.
   const [measurements, setMeasurements] = useState(
@@ -55,16 +58,44 @@ export function useTreeMoves(layout: TreeNode[], edges: Edge[]) {
   // and collapsing a branch keeps its positions for when it reopens.
   const [moves, setMoves] = useState(new Map<string, Move>());
   const branch = useRef<BranchDrag | null>(null);
-  const nodes = useMemo(
-    () =>
-      measuredNodes.map((node) => {
-        const move = moves.get(node.id);
-        const position = held?.get(node.id);
-        if (position) return { ...node, position, ...move };
-        return move ? { ...node, ...move } : node;
-      }),
-    [measuredNodes, moves, held],
-  );
+  const placed = useMemo(() => {
+    const fixed = placement && "fixed" in placement ? placement.fixed : null;
+    let dx = 0;
+    let dy = 0;
+    if (placement && "id" in placement) {
+      const origin = measuredNodes.find((n) => n.id === placement.id);
+      if (origin) {
+        dx = placement.position.x - origin.position.x;
+        dy = placement.position.y - origin.position.y;
+      }
+    }
+    const base = measuredNodes.map((node) => {
+      const position = fixed?.get(node.id);
+      if (!position && !dx && !dy) return node;
+      return {
+        ...node,
+        position: position ?? {
+          x: node.position.x + dx,
+          y: node.position.y + dy,
+        },
+      };
+    });
+    // React Flow uses object identity to skip unchanged nodes. Each edit
+    // replaces just its own Move, and a fresh layout invalidates the cache.
+    const cache = new WeakMap<Move, TreeNode>();
+    return (overrides: Map<string, Move>) =>
+      base.map((node) => {
+        const move = overrides.get(node.id);
+        if (!move) return node;
+        let result = cache.get(move);
+        if (!result) {
+          result = { ...node, ...move };
+          cache.set(move, result);
+        }
+        return result;
+      });
+  }, [measuredNodes, placement]);
+  const nodes = useMemo(() => placed(moves), [placed, moves]);
 
   const onNodeDragStart: OnNodeDrag<TreeNode> = (event, node) => {
     branch.current = event.altKey ? branchDrag(node, nodes, edges) : null;
@@ -121,11 +152,23 @@ export function useTreeMoves(layout: TreeNode[], edges: Edge[]) {
       branch.current = null;
     },
     hasMoves: Array.from(moves.values()).some((move) => move.position),
-    layoutHeld: held !== null,
-    holdLayout: () => setHeld(new Map(nodes.map((n) => [n.id, n.position]))),
-    releaseLayout: () => setHeld(null),
+    clearSelection: () =>
+      setMoves((previous) => {
+        const next = new Map(previous);
+        for (const [id, move] of previous) {
+          if (move.selected) next.set(id, { ...move, selected: false });
+        }
+        return next;
+      }),
+    holdLayout: () =>
+      setPlacement({ fixed: new Map(nodes.map((n) => [n.id, n.position])) }),
+    expandAt: (id: string) => {
+      const origin = nodes.find((n) => n.id === id);
+      setPlacement(origin ? { id, position: origin.position } : null);
+    },
+    releaseLayout: () => setPlacement(null),
     reset: () => {
-      setHeld(null);
+      setPlacement(null);
       setMoves(new Map());
     },
   };

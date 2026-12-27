@@ -5,7 +5,7 @@ import ModalDialog, {
 } from "@atlaskit/modal-dialog";
 import Button from "@atlaskit/button/default/button";
 import type { Ticket } from "@/types/workspace";
-import { TreeIcon } from "@/lib/icons";
+import { DataFlowIcon } from "@/lib/icons";
 import { ticketActivity } from "../activity";
 import { DashboardContext, useDashboard } from "../context";
 import { Discussion } from "../Discussion";
@@ -112,7 +112,7 @@ export function TreeDetails({
               <div className="mt-5">
                 {report.tickets.some((other) => other.key === item.key) ? (
                   <Button
-                    iconBefore={TreeIcon}
+                    iconBefore={DataFlowIcon}
                     onClick={() => {
                       close();
                       choose(item.key);
