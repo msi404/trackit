@@ -43,6 +43,17 @@ Progress uses Jira story points when every included ticket has a single estimate
 
 Rust resolves the site's cloud ID and calls the scoped Jira API over HTTPS. No token enters React. The optional **Remember** choice saves the connection in Windows Credential Manager. Otherwise the token lives in the current process only. Snapshot data is stored in a current-user DPAPI-encrypted SQLite record under `%LOCALAPPDATA%\app.trackit.desktop\jira.sqlite3`. The installer and executable contain no workspace data. **Jira settings → Disconnect and remove local data** clears saved snapshots and credentials. Use Atlassian's token page to revoke the token itself.
 
+## Connect GitHub for frontend repositories (optional)
+
+1. After loading your Jira workspace, open **Jira settings → GitHub integration → Create token on GitHub**.
+2. On GitHub.com, create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for your organization. Choose **Only select repositories** and select your private frontend repositories. Leave the default read-only **Metadata** permission. Your organization may require approval.
+3. Select **Continue with Windows**. Enter your GitHub username and paste the token in the Windows password field. Never enter your account password.
+4. Review the private organization repositories, check the ones you want, then choose **Save repositories**. This stores the token, account and selection together in a separate Windows Credential Manager entry. Canceling leaves any previous selection intact.
+
+Use **Refresh and edit repositories** to check access again. **Disconnect GitHub** removes just the local GitHub connection. Removing the Jira workspace or changing Jira accounts also removes that connection. Revoke the token separately in GitHub.
+
+This first phase reads account and repository metadata on demand. It does not fetch code, match tickets, send Jira data to GitHub or change metrics.
+
 ## How to read the dashboard
 
 - Switch the project or sprint in the top bar. Use the sidebar to move between **Overview**, **Sprint insights**, **Node view**, **Pending review**, **Linked work** and **KPI Center**. The sidebar button beside Trackit toggles the compact view. **Appearance** offers **Match Windows**, **Light** and **Dark**. Trackit saves these preferences on this device.

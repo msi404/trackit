@@ -4,7 +4,7 @@ mod metrics;
 #[cfg(test)]
 mod tests;
 
-use super::windows::Credentials;
+use super::credentials::Credentials;
 use crate::{
     application::workspace::{Project, Scope, Snapshot, SprintRef, SprintState, WorkItem},
     error::{AppError, Result},

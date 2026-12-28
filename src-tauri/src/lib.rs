@@ -156,7 +156,16 @@ pub fn run() {
     tracing_subscriber::fmt().init();
     tauri::Builder::default()
         .manage(commands::Connection::default())
+        .manage(commands::github::GitHubConnection::new(
+            infrastructure::github::GitHub::new(),
+        ))
         .invoke_handler(tauri::generate_handler![
+            commands::github::github_status,
+            commands::github::github_repositories,
+            commands::github::save_github,
+            commands::github::cancel_github,
+            commands::github::disconnect_github,
+            commands::github::open_github_token_page,
             sample_workspace,
             commands::load_workspace,
             commands::connect_jira,

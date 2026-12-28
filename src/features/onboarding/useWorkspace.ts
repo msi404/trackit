@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAutoRefresh } from "./useAutoRefresh";
 import {
   connectJira,
@@ -11,9 +11,10 @@ import {
 } from "@/services/workspace";
 import type { Scope, SyncProgress, WorkspaceData } from "@/types/workspace";
 
-export type Step = "connect" | "choose" | "manage" | "remove";
+export type Step = "connect" | "choose" | "manage" | "remove" | "github";
 
 export function useWorkspace(path: string) {
+  const settingsTrigger = useRef<HTMLButtonElement>(null!);
   const client = useQueryClient();
   const query = useQuery({
     queryKey: workspaceKey,
@@ -99,6 +100,7 @@ export function useWorkspace(path: string) {
       ? busy + " · " + progress.done + " / " + progress.total
       : busy;
   return {
+    settingsTrigger,
     query,
     data,
     current,

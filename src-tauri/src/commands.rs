@@ -1,11 +1,13 @@
+pub mod github;
 use crate::{
     application::kpi::{Inputs, Scorecard},
     application::workspace::{self, Cache, Project, Scope, SprintRef},
     error::{AppError, Result},
     infrastructure::{
+        credentials,
         jira::{self, Jira},
+        platform,
         storage::Store,
-        windows,
     },
     presentation::Dashboard,
 };
@@ -20,7 +22,7 @@ impl Connection {
     async fn client(&self) -> Result<MutexGuard<'_, Option<Jira>>> {
         let mut active = self.0.lock().await;
         if active.is_none() {
-            let credentials = windows::saved()?.ok_or(AppError::Disconnected)?;
+            let credentials = credentials::saved()?.ok_or(AppError::Disconnected)?;
             *active = Some(Jira::connect(credentials).await?);
         }
         Ok(active)
@@ -110,7 +112,7 @@ pub async fn load_workspace(app: AppHandle, state: State<'_, Connection>) -> Res
     let site = if let Some(client) = current.as_ref() {
         Some(client.auth.site.clone())
     } else {
-        windows::saved()?.map(|auth| auth.site.clone())
+        credentials::saved()?.map(|auth| auth.site.clone())
     };
     view(store(&app).await?.read().await?, site).await
 }
@@ -124,11 +126,8 @@ pub async fn connect_jira(
     remember: bool,
 ) -> Result<Workspace> {
     let site = jira::host(&site)?;
-    let parent = window.hwnd().map_err(|_| AppError::Prompt)?.0 as isize;
     let mut active = state.0.lock().await;
-    let auth = tauri::async_runtime::spawn_blocking(move || windows::prompt(site, parent))
-        .await
-        .map_err(|_| AppError::Prompt)??;
+    let auth = platform::prompt(&window, site).await?;
     let client = Jira::connect(auth).await?;
     let mut db = store(&app).await?;
     let mut cache = db.read().await?;
@@ -136,13 +135,14 @@ pub async fn connect_jira(
         .as_ref()
         .is_some_and(|c| c.site != client.auth.site || c.account_id != client.account_id)
     {
+        app.state::<github::GitHubConnection>().clear().await?;
         db.clear().await?;
         cache = None;
     }
     if remember {
-        windows::remember(&client.auth)?;
+        credentials::remember(&client.auth)?;
     } else {
-        windows::forget()?;
+        credentials::forget()?;
     }
     let site = client.auth.site.clone();
     *active = Some(client);
@@ -311,7 +311,8 @@ pub enum LinkedTicket {
 #[tauri::command]
 pub async fn disconnect_jira(app: AppHandle, state: State<'_, Connection>) -> Result<()> {
     let mut active = state.0.lock().await;
-    windows::forget()?;
+    app.state::<github::GitHubConnection>().clear().await?;
+    credentials::forget()?;
     *active = None;
     store(&app).await?.clear().await
 }

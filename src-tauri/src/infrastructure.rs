@@ -1,7 +1,10 @@
 //! Infrastructure adapters and the offline example workspace.
+pub mod credentials;
+pub mod github;
 pub mod jira;
+#[path = "infrastructure/windows.rs"]
+pub mod platform;
 pub mod storage;
-pub mod windows;
 use crate::application::{IssueType, Link, Sprint, Ticket};
 use crate::domain::{Comment, Event, Status};
 use Status::*;

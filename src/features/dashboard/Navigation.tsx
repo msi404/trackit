@@ -197,6 +197,7 @@ export function Header({
           <IconButton
             appearance="subtle"
             icon={SettingsIcon}
+            ref={c.settingsTrigger}
             label="Jira settings"
             isDisabled={!!c.activity}
             onClick={() => c.show("manage")}
