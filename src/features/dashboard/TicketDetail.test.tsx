@@ -7,7 +7,11 @@ import { DashboardContext } from "./context";
 import { TimeProvider } from "./Duration";
 import TicketDetail from "./TicketDetail";
 
-function showTicket(unavailable = false, additionalSources = false) {
+function showTicket(
+  unavailable = false,
+  additionalSources = false,
+  longHistory = false,
+) {
   const report = workspaceSchema.parse(fixtures)[0];
   const ticket = report.tickets[0];
   const at = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -80,6 +84,31 @@ function showTicket(unavailable = false, additionalSources = false) {
       if (v.reason) v.reviewedCount = ticket.comments.length;
     }
   }
+  if (longHistory) {
+    ticket.visits.splice(
+      2,
+      0,
+      ...Array.from({ length: 10 }, (_, i) => ({
+        ...ticket.visits[1],
+        at: at(6 + i),
+        status: i % 2 ? "In development" : "Code review",
+        elapsedMs: i === 9 ? 0 : 1000,
+      })),
+    );
+    ticket.visits[1].elapsedMs = 1000;
+    ticket.comments.unshift(
+      ...Array.from({ length: 10 }, (_, i) => note(20 + i, "QA", "Check " + i)),
+    );
+    ticket.visits[0].sources.unshift(
+      ...ticket.comments.slice(0, 5).map((comment) => ({
+        commentId: comment.id,
+        signals: ["Follow-up"],
+      })),
+    );
+    for (const v of ticket.visits) {
+      if (v.reason) v.reviewedCount = ticket.comments.length;
+    }
+  }
   ticket.totals = [
     { status: "Pending", elapsedMs: 5105000 },
     { status: "Progress review", elapsedMs: 85000 },
@@ -109,6 +138,31 @@ function showTicket(unavailable = false, additionalSources = false) {
   );
   return user;
 }
+
+it("keeps all visits and evidence in one continuous history while paging the Comments tab", async () => {
+  const user = showTicket(false, false, true);
+  const history = within(screen.getByRole("list", { name: "Status history" }));
+  expect(history.getAllByRole("listitem")).toHaveLength(15);
+  expect(history.getAllByRole("article")).toHaveLength(15);
+  expect(screen.queryByRole("navigation")).toBeNull();
+  expect(screen.queryByRole("button", { name: /per page/ })).toBeNull();
+  await user.click(history.getByRole("button", { name: "Show 3 more" }));
+  await user.click(history.getByRole("button", { name: /Show source #40 / }));
+  expect(screen.getByText(/by mistake/).closest("article")).toHaveFocus();
+  await user.click(screen.getByRole("tab", { name: "Comments (15)" }));
+  const comments = within(screen.getByRole("region", { name: "All comments" }));
+  expect(comments.getAllByRole("article")).toHaveLength(10);
+  await user.click(comments.getByRole("button", { name: "Next Page" }));
+  expect(comments.getAllByRole("article")).toHaveLength(5);
+  expect(comments.getByText(/by mistake/)).toBeVisible();
+  await user.click(screen.getByRole("tab", { name: "History" }));
+  await user.click(screen.getByRole("button", { name: /^Pending ·/ }));
+  expect(
+    within(screen.getByRole("list", { name: "Status history" })).getAllByRole(
+      "listitem",
+    ),
+  ).toHaveLength(2);
+});
 
 it("shows the full conversation once, including later replies and comments at completion", async () => {
   const user = showTicket();

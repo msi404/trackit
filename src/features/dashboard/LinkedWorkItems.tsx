@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import Avatar from "@atlaskit/avatar";
-import Button from "@atlaskit/button/default/button";
+import { PageControls, usePage } from "./Pagination";
 import IconButton from "@atlaskit/button/icon/button";
 import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
 import {
@@ -10,32 +10,19 @@ import {
 import { DynamicTableStateless } from "@atlaskit/dynamic-table";
 import Tooltip from "@atlaskit/tooltip";
 import {
-  BugIcon,
   ColumnsIcon,
-  EpicIcon,
   PriorityHighIcon,
   PriorityHighestIcon,
   PriorityLowIcon,
   PriorityLowestIcon,
   PriorityMediumIcon,
-  StoryIcon,
-  SubtasksIcon,
-  TaskIcon,
-  WorkItemIcon,
 } from "@/lib/icons";
+import { IssueTypeIcon } from "./IssueTypeIcon";
 import type { Ticket } from "@/types/workspace";
 import { StatusBadge } from "./Status";
 import { JiraLink } from "./TicketContext";
 
 type Item = Ticket["links"][number];
-const previewSize = 5;
-const issueTypes = new Map([
-  ["bug", BugIcon],
-  ["task", TaskIcon],
-  ["sub-task", SubtasksIcon],
-  ["story", StoryIcon],
-  ["epic", EpicIcon],
-]);
 const priorities = new Map([
   ["highest", PriorityHighestIcon],
   ["high", PriorityHighIcon],
@@ -46,15 +33,9 @@ const priorities = new Map([
 const unavailable = <span className="text-muted-foreground">Unavailable</span>;
 
 function Work({ item }: { item: Item }) {
-  const type = item.issueType?.toLowerCase() ?? "";
-  const Icon = issueTypes.get(type) ?? WorkItemIcon;
   return (
     <div className="flex items-center gap-1.5">
-      <Tooltip content={item.issueType ?? "Work item"} tag="span">
-        <span className="linked-type" data-type={type}>
-          <Icon label={item.issueType ?? "Work item"} color="currentColor" />
-        </span>
-      </Tooltip>
+      <IssueTypeIcon item={item} />
       <span className="shrink-0 text-link">
         <JiraLink issue={item.key} label={item.key} />
       </span>
@@ -141,7 +122,7 @@ const columns: {
 
 export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
   const id = useId();
-  const [expanded, setExpanded] = useState(false);
+  const { items, offset, controls, start } = usePage(ticket.links, 5);
   const [hidden, setHidden] = useState<string[]>([]);
   const { links } = ticket;
   if (!links.length) {
@@ -152,7 +133,6 @@ export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
     );
   }
   const visible = columns.filter(({ name }) => !hidden.includes(name));
-  const items = expanded ? links : links.slice(0, previewSize);
   const label = "Linked work items for " + ticket.key;
   const menu = (
     <DropdownMenu<HTMLButtonElement>
@@ -192,10 +172,11 @@ export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
     </DropdownMenu>
   );
   return (
-    <div className="linked-work">
-      <div className="overflow-x-auto" id={id + "-rows"}>
+    <div className="linked-work scroll-mt-28" ref={start}>
+      <div className="overflow-x-auto">
         <DynamicTableStateless
           label={label}
+          totalRows={links.length}
           isFixedSize
           head={{
             cells: [
@@ -208,7 +189,7 @@ export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
             ],
           }}
           rows={items.map((item, index) => ({
-            key: item.key + "-" + index,
+            key: item.key + "-" + (offset + index),
             cells: visible.map(({ name, render }, column) => ({
               key: name,
               content: render(item),
@@ -217,18 +198,9 @@ export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
           }))}
         />
       </div>
-      {links.length > previewSize && (
-        <div className="border-t px-1 py-1">
-          <Button
-            appearance="subtle"
-            spacing="compact"
-            aria-controls={id + "-rows"}
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? "Show fewer" : "Show more"} linked work items ·{" "}
-            {items.length} of {links.length}
-          </Button>
+      {links.length > 5 && (
+        <div className="border-t px-3 pb-2">
+          <PageControls {...controls} label={label} noun="link" />
         </div>
       )}
     </div>

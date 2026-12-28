@@ -1,4 +1,5 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect } from "react";
+import { useStackPages } from "./useStackPages";
 import { Handle, Position, useUpdateNodeInternals } from "@xyflow/react";
 import IconButton from "@atlaskit/button/icon/button";
 import { Pressable } from "@atlaskit/primitives/compiled";
@@ -10,6 +11,7 @@ import {
   MinusIcon,
 } from "@/lib/icons";
 import { StatusBadge } from "../Status";
+import { IssueTypeIcon } from "../IssueTypeIcon";
 import { linkSize, type LinkPanel, type LinkRow } from "./layout";
 
 function TicketRow({ row, index }: { row: LinkRow; index: number }) {
@@ -29,7 +31,10 @@ function TicketRow({ row, index }: { row: LinkRow; index: number }) {
         title={item.title}
       >
         <span className="flex items-center justify-between gap-2">
-          <strong className="shrink-0 text-link">{item.key}</strong>
+          <span className="inline-flex shrink-0 items-center gap-1.5">
+            <IssueTypeIcon item={item} />
+            <strong className="text-link">{item.key}</strong>
+          </span>
           {item.status ? (
             <StatusBadge status={item.status} />
           ) : (
@@ -63,14 +68,14 @@ function TicketRow({ row, index }: { row: LinkRow; index: number }) {
 
 export function LinkedStack({ id, data }: { id: string; data: LinkPanel }) {
   const { rows, visibleRows, parentKey } = data;
-  const [scroll, setScroll] = useState(0);
+  const { list, scroll, controls, onScroll } = useStackPages(
+    parentKey + " linked work",
+    rows.length,
+    visibleRows,
+    linkSize.row,
+  );
   const updateNodeInternals = useUpdateNodeInternals();
   const scrollable = rows.length > visibleRows;
-  const first = Math.floor(scroll / linkSize.row) + 1;
-  const last = Math.min(
-    rows.length,
-    Math.ceil(scroll / linkSize.row) + visibleRows,
-  );
   useLayoutEffect(() => {
     updateNodeInternals(id);
   }, [id, scroll, visibleRows, rows.length, updateNodeInternals]);
@@ -85,22 +90,23 @@ export function LinkedStack({ id, data }: { id: string; data: LinkPanel }) {
         >
           <strong className="flex min-w-0 items-center gap-2">
             <DragIcon label="" color="currentColor" size="small" />
-            <span className="truncate">{parentKey} · Linked work</span>
+            <span className="truncate">
+              {parentKey} · Linked work{scrollable && " (" + rows.length + ")"}
+            </span>
           </strong>
-          <span className="text-muted-foreground tabular-nums">
-            {scrollable
-              ? `${first}–${last} of ${rows.length}`
-              : rows.length === 1
-                ? "1 ticket"
-                : rows.length + " tickets"}
-          </span>
+          {controls || (
+            <span className="text-muted-foreground tabular-nums">
+              {rows.length === 1 ? "1 ticket" : rows.length + " tickets"}
+            </span>
+          )}
         </div>
         <ol
           aria-label={parentKey + " linked work"}
           className={
             scrollable ? "nowheel overflow-y-auto overscroll-contain" : ""
           }
-          onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
+          ref={list}
+          onScroll={onScroll}
         >
           {rows.map((row, index) => (
             <TicketRow key={row.id} row={row} index={index} />

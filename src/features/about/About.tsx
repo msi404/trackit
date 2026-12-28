@@ -1,6 +1,7 @@
 import Heading from "@atlaskit/heading";
 import Lozenge from "@atlaskit/lozenge";
-import Tabs, { Tab, TabList, TabPanel } from "@atlaskit/tabs";
+import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
+import { SegmentedTabList } from "@/components/SegmentedTabList";
 import { version } from "../../../src-tauri/tauri.conf.json";
 import { Walkthrough } from "./Walkthrough";
 import { PendingGuide, TimeGuide } from "./Metrics";
@@ -34,11 +35,11 @@ export default function About() {
         </div>
       </div>
       <Tabs id="about-sections">
-        <TabList>
+        <SegmentedTabList>
           {topics.map(({ title }) => (
             <Tab key={title}>{title}</Tab>
           ))}
-        </TabList>
+        </SegmentedTabList>
         {topics.map(({ title, Page }) => (
           <TabPanel key={title}>
             <Page />

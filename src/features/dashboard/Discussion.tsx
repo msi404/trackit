@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { Ticket } from "@/types/workspace";
 import type { ActivityGroup } from "./activity";
 import { useDashboard } from "./context";
+import { PagedList } from "./Pagination";
 import { Comment, JiraLink } from "./TicketContext";
 
 function SourceLinks({ notes }: { notes: Ticket["comments"] }) {
@@ -100,11 +101,13 @@ export function Discussion({
   ticket,
   sources,
   fullHistory = false,
+  paginate = false,
 }: {
   group: ActivityGroup;
   ticket: Ticket;
   sources: Map<string, string[]>;
   fullHistory?: boolean;
+  paginate?: boolean;
 }) {
   const { visit, comments, cited } = group;
   // In a filtered view a source from a different status may be off screen.
@@ -117,20 +120,32 @@ export function Discussion({
             [...comments, ...cited].map((note) => [note.id, note]),
           ).values(),
         ).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const renderComments = (notes: Ticket["comments"]) =>
+    notes.map((note) => (
+      <Comment
+        key={note.id}
+        comment={note}
+        issue={ticket.key}
+        signals={sources.get(note.id)}
+        anchor={fullHistory}
+      />
+    ));
   return (
     <>
       {visit.reason && (
         <Review issue={ticket.key} group={group} fullHistory={fullHistory} />
       )}
-      {visible.map((note) => (
-        <Comment
-          key={note.id}
-          comment={note}
-          issue={ticket.key}
-          signals={sources.get(note.id)}
-          anchor={fullHistory}
-        />
-      ))}
+      {paginate ? (
+        <PagedList
+          items={visible}
+          noun="comment"
+          label={"Discussion for " + ticket.key + " at " + visit.at}
+        >
+          {renderComments}
+        </PagedList>
+      ) : (
+        renderComments(visible)
+      )}
     </>
   );
 }

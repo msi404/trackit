@@ -6,22 +6,69 @@
     "doneCount": 2,
     "count": 8,
     "percent": 25.0,
+    "plannedTimePercent": 84.61538461538461,
     "through": "2026-12-23T15:00:00Z",
-    "attention": [
+    "items": [
+      {
+        "key": "WEB-241",
+        "visitIndex": 0,
+        "elapsedMs": 37800000,
+        "points": 2.0,
+        "reasons": []
+      },
+      {
+        "key": "WEB-239",
+        "visitIndex": 2,
+        "elapsedMs": 23400000,
+        "points": 2.0,
+        "reasons": []
+      },
+      {
+        "key": "WEB-246",
+        "visitIndex": 1,
+        "elapsedMs": 18900000,
+        "points": 2.0,
+        "reasons": []
+      },
       {
         "key": "WEB-248",
+        "visitIndex": 4,
+        "elapsedMs": 15300000,
+        "points": 2.0,
         "reasons": [
           "Pending",
           "Flagged"
-        ],
-        "since": "2026-12-23T10:45:00Z"
+        ]
+      },
+      {
+        "key": "WEB-243",
+        "visitIndex": 5,
+        "elapsedMs": 9900000,
+        "points": 2.0,
+        "reasons": []
       },
       {
         "key": "WEB-236",
+        "visitIndex": 4,
+        "elapsedMs": 5400000,
+        "points": 2.0,
         "reasons": [
           "Pending"
-        ],
-        "since": "2026-12-23T13:30:00Z"
+        ]
+      },
+      {
+        "key": "WEB-232",
+        "visitIndex": 6,
+        "elapsedMs": null,
+        "points": 2.0,
+        "reasons": []
+      },
+      {
+        "key": "WEB-229",
+        "visitIndex": 4,
+        "elapsedMs": null,
+        "points": 2.0,
+        "reasons": []
       }
     ],
     "flagsMissing": false,
@@ -107,8 +154,24 @@
     "doneCount": 2,
     "count": 2,
     "percent": 100.0,
+    "plannedTimePercent": 100.0,
     "through": "2026-12-09T15:00:00Z",
-    "attention": [],
+    "items": [
+      {
+        "key": "WEB-222",
+        "visitIndex": 6,
+        "elapsedMs": null,
+        "points": 2.0,
+        "reasons": []
+      },
+      {
+        "key": "WEB-219",
+        "visitIndex": 4,
+        "elapsedMs": null,
+        "points": 2.0,
+        "reasons": []
+      }
+    ],
     "flagsMissing": false,
     "burndown": [
       {

@@ -40,6 +40,9 @@ it("opens repeated visits separately and marks only the latest as current", asyn
   const history = screen.getByRole("list", { name: "WEB-243 status history" });
   const rows = within(history).getAllByRole("button");
   expect(rows).toHaveLength(6);
+  expect(
+    screen.queryByRole("navigation", { name: "WEB-243 timeline pages" }),
+  ).toBeNull();
   expect(rows[4]).toHaveTextContent("Clarification");
   expect(rows[3]).toHaveTextContent("In QA");
   expect(rows[5]).toHaveTextContent("In QA");

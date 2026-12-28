@@ -41,16 +41,21 @@ const visit = total.extend({
   ),
   relatedKeys: z.array(z.string()),
 });
+const issueType = {
+  issueType: z.string().nullish(),
+  subtask: z.boolean().nullish(),
+};
 const link = z.object({
+  ...issueType,
   key: z.string(),
   title: z.string(),
   relation: z.string(),
   status: z.string().nullable(),
-  issueType: z.string().nullish(),
   priority: z.string().nullish(),
   assignee: z.string().nullish(),
 });
 const ticket = z.object({
+  ...issueType,
   key: z.string(),
   title: z.string(),
   totalMs: ms,
@@ -106,12 +111,15 @@ export const insightsSchema = z.object({
   count: z.number().int().nonnegative(),
   doneCount: z.number().int().nonnegative(),
   percent: z.number().min(0).max(100).nullable(),
+  plannedTimePercent: z.number().nonnegative().nullable(),
   through: timestamp,
-  attention: z.array(
+  items: z.array(
     z.object({
       key: z.string(),
+      visitIndex: z.number().int().nonnegative(),
+      elapsedMs: ms.nullable(),
+      points: z.number().nonnegative().nullable(),
       reasons: z.array(z.string()),
-      since: timestamp,
     }),
   ),
   flagsMissing: z.boolean(),

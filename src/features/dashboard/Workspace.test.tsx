@@ -39,22 +39,73 @@ async function chooseMenuItem(
 describe("Sample workspace", () => {
   it("shows personal sprint insights and switches the progress and burndown with the saved sprint", async () => {
     const user = await renderDashboard();
-    await user.click(screen.getByRole("button", { name: "Sprint insights" }));
-    const panel = within(
-      await screen.findByRole("dialog", { name: "Sprint insights" }),
-    );
+    await user.click(screen.getByRole("link", { name: "Sprint insights" }));
+    await screen.findByRole("heading", { name: "Sprint insights", level: 1 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const panel = within(screen.getByRole("main"));
     expect(panel.getByText("25% done")).toBeVisible();
     expect(panel.getByText("4 points done, 12 to go")).toBeVisible();
     expect(panel.getByText("Flagged")).toBeVisible();
-    await user.click(panel.getByRole("button", { name: "Sprint progress" }));
+    expect(panel.getByText("84.62% of planned time elapsed")).toBeVisible();
+    expect(panel.getByText("Planned end")).toBeVisible();
     expect(panel.getByText(/2 of 8 tickets done/)).toBeVisible();
-    await user.click(panel.getByRole("button", { name: "Sprint burndown" }));
-    expect(panel.queryByText("Remaining work")).toBeNull();
-    await chooseMenuItem(user, "Insights sprint", "Sprint 23");
+    expect(panel.getByText("Remaining work")).toBeVisible();
+    expect(panel.getByText("4h 15m")).toBeVisible();
+    expect(panel.getAllByRole("row")).toHaveLength(3);
+    panel.getByRole("tab", { name: "Needs attention (2)" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(panel.getByRole("table", { name: "Remaining" })).toBeVisible();
+    expect(panel.getAllByRole("row")).toHaveLength(7);
+    await user.click(panel.getByRole("tab", { name: "All tickets (8)" }));
+    expect(panel.getAllByRole("row")).toHaveLength(9);
+    await chooseMenuItem(user, "Sprint", "Sprint 23");
     expect(await screen.findByText("100% done")).toBeVisible();
     expect(screen.getByText("4 points done, 0 to go")).toBeVisible();
+    const closed = within(screen.getByRole("main"));
+    expect(closed.getByText("Historical flags unavailable.")).toBeVisible();
+    expect(closed.queryByText("WEB-248")).toBeNull();
+    expect(closed.getByText("WEB-222")).toBeVisible();
+    await user.click(closed.getByRole("tab", { name: "Needs attention (0)" }));
+    expect(closed.getByText(/No matching tickets/)).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Overview" }));
+    expect(await screen.findByText("WEB-222")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sprint" })).toHaveTextContent(
+      "Sprint 23",
+    );
+  });
+
+  it("keeps sprint ticket pagination separate by tab and resets it for another scope", async () => {
+    const user = await renderDashboard();
+    await user.click(screen.getByRole("link", { name: "Sprint insights" }));
+    const all = await screen.findByRole("tab", { name: "All tickets (8)" });
+    await user.click(all);
+    await chooseMenuItem(user, "Tickets per page", "5 per page");
+    await user.click(screen.getByRole("button", { name: "Next Page" }));
+    expect(screen.getByText("6–8 of 8 tickets")).toBeVisible();
+    expect(screen.getAllByRole("row")).toHaveLength(4);
+    await user.click(screen.getByRole("tab", { name: "Remaining (6)" }));
+    expect(screen.getByText("1–6 of 6 tickets")).toBeVisible();
+    await user.click(all);
+    expect(screen.getByText("6–8 of 8 tickets")).toBeVisible();
+    await chooseMenuItem(user, "Sprint", "Sprint 23");
+    expect(await screen.findByText("1–2 of 2 tickets")).toBeVisible();
+  });
+
+  it("opens a ticket history from sprint insights using the keyboard", async () => {
+    const user = await renderDashboard();
+    await user.click(screen.getByRole("link", { name: "Sprint insights" }));
+    const ticket = await screen.findByRole("button", { name: /WEB-248/ });
+    expect(within(ticket).getByRole("img", { name: "Subtask" })).toBeVisible();
+    ticket.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("list", { name: "Status history" }),
+    ).toBeVisible();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(ticket).toHaveFocus());
+    expect(
+      screen.getByRole("tab", { name: "Needs attention (2)" }),
+    ).toHaveAttribute("aria-selected", "true");
   });
   afterEach(() => localStorage.removeItem("trackit.timeUnit"));
 
@@ -138,7 +189,7 @@ describe("Sample workspace", () => {
     );
     expect(table.getAllByRole("row")).toHaveLength(3);
     await user.click(qa);
-    expect(screen.queryByText("Chart filters")).toBeNull();
+    expect(screen.queryByText("Active filters")).toBeNull();
   });
 
   it("filters with the keyboard and clears chart selections on reset or sprint change", async () => {
@@ -159,7 +210,7 @@ describe("Sample workspace", () => {
     expect(
       screen.getByRole("status", { name: "Sprint status" }),
     ).toHaveTextContent("Closed");
-    expect(screen.queryByText("Chart filters")).toBeNull();
+    expect(screen.queryByText("Active filters")).toBeNull();
     expect(await screen.findByText("WEB-222")).toBeVisible();
   });
 

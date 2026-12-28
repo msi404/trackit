@@ -21,6 +21,13 @@ const routeTree = root.addChildren([
   }),
   createRoute({
     getParentRoute: () => root,
+    path: "/insights",
+    component: lazyRouteComponent(
+      () => import("@/features/dashboard/SprintInsights"),
+    ),
+  }),
+  createRoute({
+    getParentRoute: () => root,
     path: "/tree",
     validateSearch: (search): { ticket?: string } =>
       typeof search.ticket === "string" ? { ticket: search.ticket } : {},

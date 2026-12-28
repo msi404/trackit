@@ -6,6 +6,8 @@
     "pendingCount": 4,
     "tickets": [
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-248",
         "title": "Add filters to the orders table",
         "totalMs": 70200000,
@@ -104,6 +106,7 @@
             "relation": "Blocked by",
             "status": "In Progress",
             "issueType": "Bug",
+            "subtask": false,
             "priority": "High",
             "assignee": "Alex Kim"
           }
@@ -118,6 +121,8 @@
         ]
       },
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-246",
         "title": "Update checkout validation",
         "totalMs": 63900000,
@@ -159,6 +164,8 @@
         "comments": []
       },
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-243",
         "title": "Improve mobile navigation",
         "totalMs": 53100000,
@@ -271,6 +278,8 @@
         ]
       },
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-241",
         "title": "Build the payment history view",
         "totalMs": 37800000,
@@ -297,6 +306,8 @@
         "comments": []
       },
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-239",
         "title": "Add CSV export to reports",
         "totalMs": 68400000,
@@ -356,6 +367,7 @@
             "relation": "Related to",
             "status": "Done",
             "issueType": "Task",
+            "subtask": false,
             "priority": "Medium",
             "assignee": "Maya Chen"
           }
@@ -363,6 +375,8 @@
         "comments": []
       },
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-236",
         "title": "Fix session timeout redirect",
         "totalMs": 27000000,
@@ -470,6 +484,7 @@
             "relation": "Blocked by",
             "status": "In Progress",
             "issueType": "Bug",
+            "subtask": false,
             "priority": "High",
             "assignee": "Alex Kim"
           }
@@ -490,6 +505,8 @@
         ]
       },
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-232",
         "title": "Add profile photo upload",
         "totalMs": 54000000,
@@ -609,6 +626,7 @@
             "relation": "Related to",
             "status": "Done",
             "issueType": "Task",
+            "subtask": false,
             "priority": "Medium",
             "assignee": "Maya Chen"
           }
@@ -623,6 +641,8 @@
         ]
       },
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-229",
         "title": "Refresh empty search results",
         "totalMs": 21600000,
@@ -749,6 +769,8 @@
     "pendingCount": 1,
     "tickets": [
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-222",
         "title": "Add address autocomplete",
         "totalMs": 63000000,
@@ -857,6 +879,8 @@
         "comments": []
       },
       {
+        "issueType": "Sub-task",
+        "subtask": true,
         "key": "WEB-219",
         "title": "Polish account preferences",
         "totalMs": 52200000,

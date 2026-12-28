@@ -8,7 +8,8 @@ export const currentVisit = (ticket: Ticket) =>
 export function ticketActivity(ticket: Ticket) {
   const byId = new Map(ticket.comments.map((note) => [note.id, note]));
   const sources = new Map<string, string[]>();
-  const groups = ticket.visits.map((visit) => ({
+  const groups = ticket.visits.map((visit, index) => ({
+    index,
     visit,
     comments: [] as Ticket["comments"],
     cited: visit.sources.flatMap(({ commentId, signals }) => {

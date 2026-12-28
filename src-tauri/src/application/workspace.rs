@@ -127,6 +127,8 @@ impl Snapshot {
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct WorkItem {
     #[serde(default)]
+    pub kind: super::IssueType,
+    #[serde(default)]
     pub indicators: super::insights::Indicators,
     pub key: String,
     #[serde(default)]
@@ -306,6 +308,7 @@ fn normalize(item: WorkItem, as_of: DateTime<Utc>) -> Result<Ticket, HistoryErro
     notes.retain(|note| comment_ids.insert(note.id.clone()));
     notes.sort_by_key(|n| n.at);
     Ok(Ticket {
+        kind: item.kind,
         key: item.key,
         title: item.title,
         events,
@@ -339,6 +342,7 @@ mod tests {
             text: text.into(),
         };
         let item = WorkItem {
+            kind: Default::default(),
             indicators: Default::default(),
             updated: None,
             key: "WEB-2".into(),
@@ -407,6 +411,7 @@ mod tests {
             text: "Bug found".into(),
         };
         let mut work = WorkItem {
+            kind: Default::default(),
             indicators: Default::default(),
             updated: None,
             key: "WEB-1".into(),
@@ -425,6 +430,7 @@ mod tests {
         assert!(
             normalize(
                 WorkItem {
+                    kind: Default::default(),
                     indicators: Default::default(),
                     updated: None,
                     key: work.key.clone(),

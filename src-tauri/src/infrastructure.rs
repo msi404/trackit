@@ -2,7 +2,7 @@
 pub mod jira;
 pub mod storage;
 pub mod windows;
-use crate::application::{Link, Sprint, Ticket};
+use crate::application::{IssueType, Link, Sprint, Ticket};
 use crate::domain::{Comment, Event, Status};
 use Status::*;
 use chrono::{DateTime, Duration, Utc};
@@ -22,6 +22,10 @@ fn ticket(as_of: DateTime<Utc>, key: &str, title: &str, stages: &[(Status, i64)]
         })
         .collect();
     Ticket {
+        kind: IssueType {
+            issue_type: Some("Sub-task".into()),
+            subtask: Some(true),
+        },
         key: key.into(),
         title: title.into(),
         events,
@@ -52,7 +56,10 @@ fn linked(mut ticket: Ticket, key: &str, title: &str, blocks: bool) -> Ticket {
         title: title.into(),
         relation: if blocks { "Blocked by" } else { "Related to" }.into(),
         status: Some(if blocks { "In Progress" } else { "Done" }.into()),
-        issue_type: Some(if blocks { "Bug" } else { "Task" }.into()),
+        kind: IssueType {
+            issue_type: Some(if blocks { "Bug" } else { "Task" }.into()),
+            subtask: Some(false),
+        },
         priority: Some(if blocks { "High" } else { "Medium" }.into()),
         assignee: Some(if blocks { "Alex Kim" } else { "Maya Chen" }.into()),
     });
@@ -72,6 +79,7 @@ pub fn sample_links() -> Vec<(DateTime<Utc>, Ticket)> {
                 stages.push((Done, 45));
             }
             let mut item = ticket(sprint.as_of, &link.key, &link.title, &stages);
+            item.kind = link.kind;
             if link.key == "API-126" {
                 item = linked(item, "API-114", "Stream CSV exports", false);
             }

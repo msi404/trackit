@@ -23,17 +23,22 @@ pub struct Insights {
     done_count: usize,
     count: usize,
     percent: Option<f64>,
+    planned_time_percent: Option<f64>,
     through: DateTime<Utc>,
-    attention: Vec<Attention>,
+    items: Vec<SprintItem>,
     flags_missing: bool,
     burndown: Vec<Sample>,
 }
 
 #[derive(Serialize)]
-struct Attention {
+#[serde(rename_all = "camelCase")]
+struct SprintItem {
     key: String,
+    // Index into the ticket's ordered history, even for simultaneous transitions.
+    visit_index: usize,
+    elapsed_ms: Option<i64>,
+    points: Option<f64>,
     reasons: Vec<&'static str>,
-    since: DateTime<Utc>,
 }
 
 #[derive(Serialize)]
@@ -82,8 +87,9 @@ pub fn build(
         done: 0.,
         done_count: 0,
         percent: None,
+        planned_time_percent: None,
         flags_missing: false,
-        attention: vec![],
+        items: Vec::with_capacity(tickets.len()),
         burndown: vec![],
     };
     let mut changes = BTreeMap::<DateTime<Utc>, f64>::new();
@@ -95,11 +101,11 @@ pub fn build(
         };
         result.total += weight;
         let current = &visits[visits.len() - 1].event;
+        let mut reasons = vec![];
         if current.status.completed() {
             result.done += weight;
             result.done_count += 1;
         } else {
-            let mut reasons = vec![];
             match &current.status {
                 Status::Pending => reasons.push("Pending"),
                 Status::Other(name) if name.eq_ignore_ascii_case("blocked") => {
@@ -120,14 +126,15 @@ pub fn build(
                     _ => {}
                 }
             }
-            if !reasons.is_empty() {
-                result.attention.push(Attention {
-                    key: key.into(),
-                    reasons,
-                    since: current.at,
-                });
-            }
         }
+        result.items.push(SprintItem {
+            key: key.into(),
+            visit_index: visits.len() - 1,
+            elapsed_ms: (!current.status.completed())
+                .then(|| (through - current.at).num_milliseconds()),
+            points: indicators.points,
+            reasons,
+        });
         let mut previous = 0.;
         for visit in visits {
             let remaining = if visit.event.status.completed() {
@@ -141,7 +148,9 @@ pub fn build(
             previous = remaining;
         }
     }
-    result.attention.sort_by_key(|item| item.since);
+    result
+        .items
+        .sort_by_key(|item| std::cmp::Reverse(item.elapsed_ms));
     if result.total <= 0. {
         return result;
     }
@@ -155,6 +164,8 @@ pub fn build(
         if span <= 0. {
             return result;
         }
+        result.planned_time_percent =
+            Some(100. * (through - start).num_milliseconds() as f64 / span);
         // Keep one point per instant. Reopened items add their weight back.
         for at in [start, through, end] {
             changes.entry(at).or_default();
@@ -191,6 +202,7 @@ mod tests {
         let start: DateTime<Utc> = "2026-12-10T00:00:00Z".parse().unwrap();
         let at = |day| start + Duration::days(day);
         let ticket = |key: &str, transitions: Vec<(i64, Status)>| TicketReport {
+            kind: Default::default(),
             key: key.into(),
             title: key.into(),
             links: vec![],
@@ -248,7 +260,15 @@ mod tests {
         ]);
         let live = build(&report, Some(details), &values);
         assert_eq!(live.percent, Some(25.));
-        assert_eq!(live.attention[0].reasons, ["Pending", "Flagged"]);
+        assert_eq!(live.planned_time_percent, Some(75.));
+        let reopened = live.items.iter().find(|item| item.key == "A-1").unwrap();
+        assert_eq!(reopened.reasons, ["Pending", "Flagged"]);
+        assert_eq!(reopened.visit_index, 2);
+        assert_eq!(
+            reopened.elapsed_ms,
+            Some(Duration::days(2).num_milliseconds())
+        );
+        assert_eq!(reopened.points, Some(3.));
         assert_eq!(
             live.burndown
                 .iter()
@@ -275,10 +295,16 @@ mod tests {
             &values,
         );
         assert_eq!(closed.percent, Some(100.));
-        assert!(closed.attention.is_empty());
+        assert_eq!(closed.planned_time_percent, Some(37.5));
+        assert!(closed.items.iter().all(|item| item.reasons.is_empty()));
+        assert_eq!(closed.items[0].key, "A-1");
+        assert_eq!(closed.items[0].visit_index, 1);
+        assert_eq!(closed.items[0].elapsed_ms, None);
         values.remove("A-1");
         let fallback = build(&report, None, &values);
         assert!(!fallback.points);
+        assert_eq!(fallback.planned_time_percent, None);
+        assert!(fallback.items.iter().any(|item| item.points.is_none()));
         assert_eq!(fallback.percent, Some(50.));
         assert!(fallback.flags_missing);
         assert!(fallback.burndown.is_empty());

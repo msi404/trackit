@@ -6,12 +6,14 @@ import Lozenge from "@atlaskit/lozenge";
 import { Pressable } from "@atlaskit/primitives/compiled";
 import ProgressBar from "@atlaskit/progress-bar";
 import SectionMessage from "@atlaskit/section-message";
-import Tabs, { Tab, TabList, TabPanel } from "@atlaskit/tabs";
+import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
+import { SegmentedTabList } from "@/components/SegmentedTabList";
 import { PieChart, Pie } from "recharts";
 import type { Scorecard } from "@/types/kpi";
 import { ScorecardIcon } from "@/lib/icons";
 import { useDashboard } from "../context";
 import { KpiInputs } from "./KpiInputs";
+import { PagedList } from "../Pagination";
 import { SprintReturns } from "./SprintReturns";
 import { SprintSummary } from "../SprintStatus";
 import { JiraLink } from "../TicketContext";
@@ -231,7 +233,7 @@ function Evidence({
         </span>
       </div>
       <Tabs id="kpi-evidence">
-        <TabList>
+        <SegmentedTabList>
           {groups.map((g) => (
             <Tab key={g.label}>
               {g.label} ({g.keys.length})
@@ -239,37 +241,41 @@ function Evidence({
           ))}
           {auto?.returns && <Tab>Returns ({auto.returns.length})</Tab>}
           {calendar && <Tab>Worklog days</Tab>}
-        </TabList>
+        </SegmentedTabList>
         {groups.map((g) => (
           <TabPanel key={g.label}>
-            <div className="flex max-h-44 flex-wrap gap-2 overflow-auto pt-3">
-              {g.keys.length === 0 && (
-                <span className="text-[13px] text-muted-foreground">
-                  No matching Jira items in this snapshot.
-                </span>
+            <PagedList label={g.label} noun="ticket" items={g.keys}>
+              {(keys) => (
+                <div className="flex flex-wrap gap-2 pt-3">
+                  {g.keys.length === 0 && (
+                    <span className="text-[13px] text-muted-foreground">
+                      No matching Jira items in this snapshot.
+                    </span>
+                  )}
+                  {keys.map((key) => {
+                    const ticket = tickets.get(key);
+                    return auto?.untagged.includes(key) ? (
+                      <span key={key} className="text-[13px]">
+                        <JiraLink issue={key} label={key} /> · No sprint
+                      </span>
+                    ) : ticket ? (
+                      <Button
+                        key={key}
+                        spacing="compact"
+                        title={ticket.title}
+                        onClick={() => open(ticket)}
+                      >
+                        {key}
+                      </Button>
+                    ) : (
+                      <span key={key} className="text-[13px]">
+                        {key} · History unavailable
+                      </span>
+                    );
+                  })}
+                </div>
               )}
-              {g.keys.map((key) => {
-                const ticket = tickets.get(key);
-                return auto?.untagged.includes(key) ? (
-                  <span key={key} className="text-[13px]">
-                    <JiraLink issue={key} label={key} /> · No sprint
-                  </span>
-                ) : ticket ? (
-                  <Button
-                    key={key}
-                    spacing="compact"
-                    title={ticket.title}
-                    onClick={() => open(ticket)}
-                  >
-                    {key}
-                  </Button>
-                ) : (
-                  <span key={key} className="text-[13px]">
-                    {key} · History unavailable
-                  </span>
-                );
-              })}
-            </div>
+            </PagedList>
           </TabPanel>
         ))}
         {auto?.returns && (
@@ -279,35 +285,39 @@ function Evidence({
         )}
         {calendar && (
           <TabPanel>
-            <div className="pt-3">
+            <div className="w-full pt-3">
               <p className="text-[13px] text-muted-foreground">
                 Your assigned sprint issues · Sunday to Thursday ·{" "}
                 {auto?.timezone}
               </p>
-              <ul className="mt-3 flex max-h-60 flex-wrap gap-2 overflow-auto">
-                {calendar.days.map((date) => (
-                  <li
-                    className="flex min-w-24 flex-col gap-1 rounded-md border p-2 text-[13px]"
-                    key={date}
-                  >
-                    <time dateTime={date}>
-                      {new Date(date).toLocaleDateString("en-US", {
-                        timeZone: "UTC",
-                        month: "short",
-                        day: "numeric",
-                        weekday: "short",
-                      })}
-                    </time>
-                    {calendar.logged === null ? (
-                      <Lozenge>Unknown</Lozenge>
-                    ) : logged.has(date) ? (
-                      <Lozenge appearance="success">Logged</Lozenge>
-                    ) : (
-                      <Lozenge appearance="warning">No log</Lozenge>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <PagedList items={calendar.days} noun="day" label="Worklog days">
+                {(days) => (
+                  <ul className="mt-3 flex flex-wrap gap-2">
+                    {days.map((date) => (
+                      <li
+                        className="flex min-w-24 flex-col gap-1 rounded-md border p-2 text-[13px]"
+                        key={date}
+                      >
+                        <time dateTime={date}>
+                          {new Date(date).toLocaleDateString("en-US", {
+                            timeZone: "UTC",
+                            month: "short",
+                            day: "numeric",
+                            weekday: "short",
+                          })}
+                        </time>
+                        {calendar.logged === null ? (
+                          <Lozenge>Unknown</Lozenge>
+                        ) : logged.has(date) ? (
+                          <Lozenge appearance="success">Logged</Lozenge>
+                        ) : (
+                          <Lozenge appearance="warning">No log</Lozenge>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </PagedList>
             </div>
           </TabPanel>
         )}

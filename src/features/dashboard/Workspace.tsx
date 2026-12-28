@@ -1,4 +1,4 @@
-import { InsightsIcon, RefreshIcon } from "@/lib/icons";
+import { RefreshIcon } from "@/lib/icons";
 import { lazy, Suspense, useCallback, useState } from "react";
 import { Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { AppProvider } from "@atlaskit/app-provider/app-provider";
@@ -22,7 +22,6 @@ import { DashboardContext, type TicketTab } from "./context";
 import { Header, Sidebar, modes, pages } from "./Navigation";
 
 const TicketDetail = lazy(() => import("./TicketDetail"));
-const SprintInsights = lazy(() => import("./SprintInsights"));
 const JiraSettings = lazy(() => import("@/features/onboarding/JiraSettings"));
 
 function ReportView({
@@ -87,11 +86,6 @@ function ReportView({
         />
       ) : (
         <Outlet />
-      )}
-      {controller.insightsOpen && snapshot.scope.sprint && (
-        <Suspense fallback={<span role="status">Loading insights…</span>}>
-          <SprintInsights controller={controller} />
-        </Suspense>
       )}
       {selected && ticket && (
         <Suspense fallback={<span role="status">Loading history…</span>}>
@@ -193,14 +187,6 @@ function DashboardReport({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {current.scope.sprint && (
-            <Button
-              iconBefore={InsightsIcon}
-              onClick={() => c.setInsightsOpen(true)}
-            >
-              Sprint insights
-            </Button>
-          )}
           {path !== "/kpi" && <TimeUnitPicker />}
           {!data.sample && (
             <Button
@@ -253,7 +239,9 @@ function DashboardReport({
         </div>
       )}
       <ReportView
-        empty={report.tickets.length === 0 && path !== "/kpi"}
+        empty={
+          report.tickets.length === 0 && path !== "/kpi" && path !== "/insights"
+        }
         key={path}
         controller={c}
         snapshot={current}

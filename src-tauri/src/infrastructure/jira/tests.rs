@@ -87,6 +87,22 @@ fn issue() -> Value {
     }})
 }
 
+#[test]
+fn keeps_task_and_custom_subtask_metadata_and_reads_older_snapshots() {
+    let mut raw = issue();
+    for (name, subtask) in [("Task", false), ("QA check", true)] {
+        raw["fields"]["issuetype"] = json!({"name":name, "subtask":subtask});
+        let item = convert::issue(&raw).unwrap();
+        assert_eq!(item.kind.issue_type.as_deref(), Some(name));
+        assert_eq!(item.kind.subtask, Some(subtask));
+    }
+    let mut saved = serde_json::to_value(convert::issue(&raw).unwrap()).unwrap();
+    saved.as_object_mut().unwrap().remove("kind");
+    let old: crate::application::workspace::WorkItem = serde_json::from_value(saved).unwrap();
+    assert_eq!(old.kind.issue_type, None);
+    assert_eq!(old.kind.subtask, None);
+}
+
 #[tokio::test]
 async fn detects_sprint_closure_without_ticket_changes_and_preserves_the_planned_end() {
     let server = MockServer::start().await;
@@ -668,7 +684,10 @@ async fn complete_read_only_sync_paginates_and_limits_scope() {
     let ticket = &report.tickets[0];
     assert_eq!(ticket.links[0].relation, "is blocked by");
     assert_eq!(ticket.links[1].relation, "blocks");
-    assert_eq!(ticket.links[0].issue_type.as_deref(), Some("Bug"));
+    assert_eq!(ticket.kind.issue_type.as_deref(), Some("Sub-task"));
+    assert_eq!(ticket.kind.subtask, Some(true));
+    assert_eq!(ticket.links[0].kind.issue_type.as_deref(), Some("Bug"));
+    assert_eq!(ticket.links[1].kind.issue_type, None);
     assert_eq!(ticket.links[0].priority.as_deref(), Some("High"));
     assert_eq!(ticket.links[0].assignee.as_deref(), Some("Morgan Lee"));
     assert_eq!(ticket.links[1].assignee.as_deref(), Some("Unassigned"));

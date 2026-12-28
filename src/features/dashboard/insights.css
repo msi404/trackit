@@ -1,48 +1,25 @@
-/* Use Atlaskit's focus-managed dialog with a right-aligned positioner. */
-div[data-testid="sprint-insights--positioner"] {
-  inset: 0 0 0 auto;
-  inset-block-start: 0 !important;
-  margin: 0;
-  width: min(528px, 100vw);
-  height: 100dvh;
-  max-height: 100dvh;
-}
-div[data-testid="sprint-insights--positioner"] > div {
-  height: 100%;
-}
-section[data-testid="sprint-insights"] {
-  width: 100%;
-  height: 100%;
-  max-height: none;
-  border-radius: 0;
-}
-.insight-card {
-  border-radius: var(--ds-radius-large, 12px);
-  border: 1px solid var(--ds-border);
-  padding: 14px 16px;
-  background: var(--ds-background-neutral-subtle);
-}
-.insight-items {
-  max-height: 176px;
-  overflow-y: auto;
-}
-.insight-items button {
-  width: 100%;
-  text-align: left;
+.insight-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  padding: 8px;
+  grid-template-columns: minmax(290px, 1fr) minmax(0, 1.7fr);
+  gap: 16px;
+}
+@container (max-width: 710px) {
+  .insight-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.insight-ticket button {
+  display: block;
+  width: 100%;
+  padding: 4px;
+  text-align: left;
   font-size: 13px;
-  border-radius: var(--ds-radius-medium, 8px);
   color: var(--ds-text);
-  background: var(--ds-background-neutral);
+  background: var(--ds-background-neutral-subtle);
+  border-radius: var(--ds-radius-small);
 }
-.insight-items button + button {
-  margin-top: 5px;
-}
-.insight-items button:hover {
-  background: var(--ds-background-neutral-hovered);
+.insight-ticket button:hover {
+  background: var(--ds-background-neutral-subtle-hovered);
 }
 .insights-tooltip {
   background: var(--ds-surface-overlay);

@@ -427,7 +427,7 @@ impl Jira {
         for link in issues.iter_mut().flat_map(|issue| &mut issue.links) {
             if link.assignee.is_some()
                 && link.priority.is_some()
-                && link.issue_type.is_some()
+                && link.kind.issue_type.is_some()
                 && link.status.is_some()
             {
                 continue;

@@ -52,7 +52,7 @@ fn blocker(relation: &str) -> Link {
         title: "[BE] Repair empty lookups".into(),
         relation: relation.into(),
         status: Some("Done".into()),
-        issue_type: None,
+        kind: Default::default(),
         priority: None,
         assignee: None,
     }

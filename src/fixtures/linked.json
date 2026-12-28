@@ -1,6 +1,8 @@
 [
   {
     "ticket": {
+      "issueType": "Bug",
+      "subtask": false,
       "key": "API-126",
       "title": "Expose archived order status",
       "totalMs": 18000000,
@@ -45,6 +47,7 @@
           "relation": "Related to",
           "status": "Done",
           "issueType": "Task",
+          "subtask": false,
           "priority": "Medium",
           "assignee": "Maya Chen"
         }
@@ -56,6 +59,8 @@
   },
   {
     "ticket": {
+      "issueType": "Task",
+      "subtask": false,
       "key": "API-114",
       "title": "Stream CSV exports",
       "totalMs": 18000000,
@@ -111,6 +116,7 @@
           "relation": "Blocked by",
           "status": "In Progress",
           "issueType": "Bug",
+          "subtask": false,
           "priority": "High",
           "assignee": "Alex Kim"
         }
@@ -122,6 +128,8 @@
   },
   {
     "ticket": {
+      "issueType": "Bug",
+      "subtask": false,
       "key": "API-121",
       "title": "[BE] Reject expired sessions",
       "totalMs": 18000000,
@@ -167,6 +175,8 @@
   },
   {
     "ticket": {
+      "issueType": "Task",
+      "subtask": false,
       "key": "API-103",
       "title": "Accept profile image uploads",
       "totalMs": 18000000,

@@ -71,6 +71,47 @@ function renderDesktop(workspace: WorkspaceData) {
   return userEvent.setup();
 }
 
+it("distinguishes tasks, custom subtasks and older tickets without type data", async () => {
+  const data = structuredClone(saved);
+  const [task, custom, older] = data.snapshots[0].report.tickets;
+  task.issueType = "Task";
+  task.subtask = false;
+  custom.issueType = "QA check";
+  custom.subtask = true;
+  delete older.issueType;
+  delete older.subtask;
+  renderDesktop(data);
+  const table = within(await screen.findByRole("table"));
+  expect(table.getByRole("img", { name: "Task" })).toBeVisible();
+  expect(table.getByRole("img", { name: "Subtask · QA check" })).toBeVisible();
+  expect(
+    table.getByRole("img", { name: "Issue type unavailable" }),
+  ).toBeVisible();
+});
+
+it("keeps sprint insights open when changing from project scope to a saved sprint", async () => {
+  const projectView = {
+    ...saved.snapshots[0],
+    scope: { project, sprint: null },
+    report: { ...saved.snapshots[0].report, name: "Entire project" },
+  };
+  const user = renderDesktop({
+    ...saved,
+    snapshots: [projectView, ...saved.snapshots],
+  });
+  await user.click(
+    await screen.findByRole("link", { name: "Sprint insights" }),
+  );
+  expect(
+    await screen.findByText("Select a sprint to see insights"),
+  ).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Sprint" }));
+  await user.click(
+    await screen.findByRole("menuitemradio", { name: /^Sprint 24/ }),
+  );
+  expect(await screen.findByText("Sprint insights unavailable")).toBeVisible();
+});
+
 it("shows unknown for an old snapshot and separates scheduled end from actual sprint closure", async () => {
   const update = pendingCheck();
   const user = renderDesktop(saved);
@@ -122,7 +163,11 @@ it("separates earlier returns from an empty sprint and opens the right ticket", 
     screen.getByText(/No code review or QA returns during Sprint 24/),
   ).toBeVisible();
   expect(screen.queryByText("In QA → Pending")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Before sprint (1)" }));
+  screen.getByRole("tab", { name: "During sprint (0)" }).focus();
+  await user.keyboard("{End}");
+  expect(
+    screen.getByRole("tab", { name: "Before sprint (1)", selected: true }),
+  ).toHaveFocus();
   expect(screen.getByText("In QA → Pending")).toBeVisible();
   expect(
     screen.getByText(/excluded from its automatic Quality score/),
@@ -259,6 +304,36 @@ it("uses Windows sign-in, then selects a project and sprint without sending a to
   expect(screen.queryByText("Sample data")).toBeNull();
 });
 
+it("combines ticket filters across pages and distinguishes unavailable comments from zero", async () => {
+  const data = structuredClone(saved);
+  const snapshot = data.snapshots[0];
+  const example = snapshot.report.tickets[0];
+  snapshot.report.tickets = Array.from({ length: 12 }, (_, i) => ({
+    ...example,
+    key: "FILTER-" + (i + 1),
+    issueType: i < 10 ? "Task" : "Bug",
+    subtask: false,
+    comments: [],
+  }));
+  snapshot.missingComments = ["FILTER-11"];
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("button", { name: "Next Page" }));
+  const toggle = async (name: string) => {
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name }));
+    await user.keyboard("{Escape}");
+  };
+  await toggle("Bug");
+  expect(await screen.findByText("1–2 of 2 tickets")).toBeVisible();
+  await toggle("No comments");
+  expect(screen.getByText("1–1 of 1 ticket")).toBeVisible();
+  expect(screen.getByText("FILTER-12")).toBeVisible();
+  await toggle("Comments unavailable");
+  expect(screen.getByText("1–2 of 2 tickets")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByText("1–10 of 12 tickets")).toBeVisible();
+});
+
 it("sorts all visible comments, keeps unknown counts last and opens the full conversation", async () => {
   const data = structuredClone(saved);
   const snapshot = data.snapshots[0];
@@ -297,7 +372,7 @@ it("sorts all visible comments, keeps unknown counts last and opens the full con
   await waitFor(() => expect(count).toHaveFocus());
 });
 
-it("opens linked work from the keyboard, expands the list and opens only the chosen Jira key", async () => {
+it("pages linked work from the keyboard and opens only the chosen Jira key", async () => {
   const data = structuredClone(saved);
   const ticket = data.snapshots[0].report.tickets[0];
   const link = ticket.links[0];
@@ -325,13 +400,14 @@ it("opens linked work from the keyboard, expands the list and opens only the cho
     expect(row.getByText(value)).toBeVisible();
   }
   expect(table.queryByText("API-6")).toBeNull();
-  await user.click(
-    dialog.getByRole("button", { name: /Show more linked work items/ }),
-  );
+  dialog.getByRole("button", { name: "Page 2" }).focus();
+  await user.keyboard("{Enter}");
+  expect(dialog.getByText("6–6 of 6 links")).toBeVisible();
+  expect(table.queryByText("API-1")).toBeNull();
   expect(table.getByText("Unavailable")).toBeVisible();
   await user.click(table.getByRole("button", { name: /API-6/ }));
   expect(api.openIssue).toHaveBeenCalledWith("API-6", undefined);
-  await user.click(dialog.getByRole("button", { name: /Show fewer/ }));
+  await user.click(dialog.getByRole("button", { name: "Previous Page" }));
   expect(table.queryByText("API-6")).toBeNull();
   await user.click(dialog.getByRole("button", { name: /Choose columns/ }));
   await user.click(
@@ -533,6 +609,35 @@ it("switching project ignores a pending sprint lookup for the previous project",
   expect(
     await screen.findByText(/No tickets are currently assigned/),
   ).toBeVisible();
+});
+
+it("pages Pending review and Linked work independently and clamps on refresh", async () => {
+  const data = structuredClone(saved);
+  const snapshot = data.snapshots[0];
+  const ticket = snapshot.report.tickets[0];
+  snapshot.report.tickets = Array.from({ length: 11 }, (_, i) => ({
+    ...ticket,
+    key: "PAGE-" + (i + 1),
+  }));
+  const user = renderDesktop(data);
+  for (const name of ["Pending review", "Linked work"]) {
+    await user.click(await screen.findByRole("link", { name }));
+    expect(await screen.findByText("1–10 of 11 tickets")).toBeVisible();
+    const region = screen.getByRole("region", { name: name + " tickets" });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(within(region).getByText("PAGE-1")).toBeVisible();
+    expect(
+      within(region).queryByRole("button", { name: "Next Page" }),
+    ).toBeNull();
+    expect(screen.queryByText("PAGE-11")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Next Page" }));
+    expect(screen.getByText("PAGE-11")).toBeVisible();
+    expect(screen.queryByText("PAGE-1")).toBeNull();
+  }
+  vi.mocked(api.syncJira).mockResolvedValue(saved);
+  await user.click(screen.getByRole("button", { name: "Refresh from Jira" }));
+  expect(await screen.findByText("WEB-248")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Next Page" })).toBeNull();
 });
 
 it("sorts the whole result and returns to the first page when filtering from another page", async () => {

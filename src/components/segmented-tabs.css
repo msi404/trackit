@@ -1,0 +1,87 @@
+.segmented-tabs {
+  --segment-stroke: inset 0 0 0 1px var(--ds-border-selected);
+}
+
+.segmented-tabs [role="tablist"] {
+  position: relative;
+  isolation: isolate;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+  padding: var(--ds-space-050, 4px);
+  background: var(--ds-background-neutral);
+  border-radius: var(--ds-radius-large, 12px);
+}
+
+/* Atlaskit owns selection, focus and panel relationships. Replace its underline. */
+.segmented-tabs [role="tablist"]::before,
+.segmented-tabs [role="tab"]::before,
+.segmented-tabs [role="tab"]::after {
+  display: none;
+}
+
+.segmented-tabs [role="tablist"] [role="tab"] {
+  flex: 1 0 auto;
+  text-align: center;
+  padding: 6px clamp(10px, 1.2vw, 18px);
+  border-radius: var(--ds-radius-medium, 8px);
+  font-size: 13px;
+}
+
+.segmented-tabs [role="tab"]:not([aria-selected="true"]):hover {
+  background: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text);
+}
+
+.segmented-tabs [role="tablist"] [role="tab"][aria-selected="true"] {
+  color: var(--ds-text-information);
+  background: var(--ds-background-selected);
+  box-shadow: var(--segment-stroke);
+}
+
+.segmented-tabs [role="tablist"] [role="tab"]:focus-visible {
+  outline: 2px solid var(--ds-border-focused);
+  outline-offset: 1px;
+}
+
+/* Older WebView2 versions keep the static selection above. */
+@supports (anchor-scope: --selection) and (left: anchor(left)) {
+  .segmented-tabs [role="tablist"] {
+    anchor-scope: --selection;
+  }
+  .segmented-tabs [role="tablist"] [role="tab"][aria-selected="true"] {
+    anchor-name: --selection;
+    background: transparent;
+    box-shadow: none;
+  }
+  .segmented-tabs [role="tablist"]::after {
+    content: "";
+    position: absolute;
+    position-anchor: --selection;
+    top: anchor(top);
+    left: anchor(left);
+    width: anchor-size(width);
+    height: anchor-size(height);
+    z-index: -1;
+    pointer-events: none;
+    background: var(--ds-background-selected);
+    box-shadow: var(--segment-stroke);
+    border-radius: var(--ds-radius-medium, 8px);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .segmented-tabs [role="tablist"]::after {
+      transition-property: left, top, width, height;
+      transition-duration: 180ms;
+      transition-timing-function: ease-out;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .segmented-tabs [role="tab"][aria-selected="true"] {
+    box-shadow: none;
+    border: 2px solid Highlight;
+  }
+}

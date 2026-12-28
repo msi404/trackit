@@ -8,6 +8,13 @@ pub mod insights;
 pub mod kpi;
 pub mod workspace;
 
+#[derive(Clone, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueType {
+    pub issue_type: Option<String>,
+    pub subtask: Option<bool>,
+}
+
 #[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Link {
@@ -15,12 +22,14 @@ pub struct Link {
     pub title: String,
     pub relation: String,
     pub status: Option<String>,
-    pub issue_type: Option<String>,
+    #[serde(flatten)]
+    pub kind: IssueType,
     pub priority: Option<String>,
     pub assignee: Option<String>,
 }
 
 pub struct Ticket {
+    pub kind: IssueType,
     pub key: String,
     pub title: String,
     pub links: Vec<Link>,
@@ -35,6 +44,7 @@ pub struct Sprint {
 }
 
 pub struct TicketReport {
+    pub kind: IssueType,
     pub key: String,
     pub title: String,
     pub links: Vec<Link>,
@@ -75,6 +85,7 @@ pub fn ticket_report(
         }
     }
     Ok(TicketReport {
+        kind: ticket.kind,
         key: ticket.key,
         title: ticket.title,
         links: ticket.links,

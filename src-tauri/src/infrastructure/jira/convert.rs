@@ -1,6 +1,6 @@
 use crate::{
     application::{
-        Link,
+        IssueType, Link,
         workspace::{Change, Note, SprintDetails, SprintState, WorkItem},
     },
     error::{AppError, Result},
@@ -168,6 +168,14 @@ pub(super) fn notes(records: Vec<Value>) -> Result<Vec<Note>> {
         .collect()
 }
 
+fn issue_type(fields: &Value) -> IssueType {
+    let kind = &fields["issuetype"];
+    IssueType {
+        issue_type: required(&kind["name"]).ok().map(str::to_owned),
+        subtask: kind["subtask"].as_bool(),
+    }
+}
+
 pub(super) fn fill_link(link: &mut Link, fields: &Value) {
     let name = |field: &str| required(&fields[field]["name"]).ok().map(str::to_owned);
     if link.status.is_none() {
@@ -176,9 +184,9 @@ pub(super) fn fill_link(link: &mut Link, fields: &Value) {
     if link.priority.is_none() {
         link.priority = name("priority");
     }
-    if link.issue_type.is_none() {
-        link.issue_type = name("issuetype");
-    }
+    let kind = issue_type(fields);
+    link.kind.issue_type = link.kind.issue_type.take().or(kind.issue_type);
+    link.kind.subtask = link.kind.subtask.or(kind.subtask);
     if link.assignee.is_none() {
         link.assignee = match fields.get("assignee") {
             Some(Value::Null) => Some("Unassigned".into()),
@@ -205,7 +213,7 @@ pub(super) fn issue(raw: &Value) -> Result<WorkItem> {
                     .into(),
                 status: None,
                 priority: None,
-                issue_type: None,
+                kind: Default::default(),
                 assignee: None,
                 relation: link["type"][direction]
                     .as_str()
@@ -217,6 +225,7 @@ pub(super) fn issue(raw: &Value) -> Result<WorkItem> {
         }
     }
     Ok(WorkItem {
+        kind: issue_type(fields),
         indicators: Default::default(),
         key: required(&raw["key"])?.into(),
         updated: date(&fields["updated"]).ok(),

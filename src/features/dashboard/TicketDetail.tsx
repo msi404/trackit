@@ -4,7 +4,8 @@ import ModalDialog, {
   ModalTitle,
 } from "@atlaskit/modal-dialog";
 import Button from "@atlaskit/button/default/button";
-import Tabs, { Tab, TabList, TabPanel } from "@atlaskit/tabs";
+import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
+import { SegmentedTabList } from "@/components/SegmentedTabList";
 import Heading from "@atlaskit/heading";
 import SectionMessage from "@atlaskit/section-message";
 import { MetricText } from "@atlaskit/primitives/compiled";
@@ -18,6 +19,8 @@ import { Duration } from "./Duration";
 import { useDashboard, type TicketTab } from "./context";
 import { StatusBadge, TimeBreakdown } from "./Status";
 import { Discussion } from "./Discussion";
+import { PageControls, usePage } from "./Pagination";
+import { IssueTypeIcon } from "./IssueTypeIcon";
 import { Comment, JiraLink } from "./TicketContext";
 import { LinkedWorkItems } from "./LinkedWorkItems";
 
@@ -40,6 +43,14 @@ export default function TicketDetail({
   const { sample, activityDate, missingComments } = useDashboard();
   const unavailable = missingComments.includes(ticket.key);
   const { groups, sources } = useMemo(() => ticketActivity(ticket), [ticket]);
+  const history = status
+    ? groups.filter((g) => g.visit.status === status)
+    : groups;
+  const thread = usePage(
+    groups.flatMap(({ visit, comments }) =>
+      comments.map((note) => ({ visit, note })),
+    ),
+  );
 
   const [tab, changeTab] = useState(
     { history: 0, comments: 1, links: 2 }[initialTab],
@@ -54,7 +65,10 @@ export default function TicketDetail({
       <ModalHeader hasCloseButton closeButtonLabel="Close ticket">
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap items-center gap-3 font-medium text-muted-foreground">
-            <JiraLink issue={ticket.key} label={ticket.key} />
+            <span className="inline-flex items-center gap-1.5">
+              <IssueTypeIcon item={ticket} />
+              <JiraLink issue={ticket.key} label={ticket.key} />
+            </span>
             <StatusBadge status={currentVisit(ticket).status} />
             {checking && <span role="status">Checking Jira…</span>}
             {viewTree && (
@@ -101,13 +115,13 @@ export default function TicketDetail({
               onChange={changeTab}
               shouldUnmountTabPanelOnChange
             >
-              <TabList>
+              <SegmentedTabList>
                 <Tab>History</Tab>
                 <Tab>
                   Comments{!unavailable && " (" + ticket.comments.length + ")"}
                 </Tab>
                 <Tab>Linked work items ({ticket.links.length})</Tab>
-              </TabList>
+              </SegmentedTabList>
               <TabPanel>
                 <div className="w-full">
                   <div className="mt-5 mb-5 flex items-center gap-3">
@@ -126,13 +140,12 @@ export default function TicketDetail({
                     )}
                   </div>
                   <ol className="ml-1.5" aria-label="Status history">
-                    {groups.map((group, index) => {
+                    {history.map((group) => {
                       const { visit } = group;
-                      if (status && status !== visit.status) return null;
                       return (
                         <li
                           className="relative border-l-2 pb-6 pl-5 last:border-transparent"
-                          key={index}
+                          key={group.index}
                         >
                           <span
                             className="absolute top-1 -left-[7px] size-3 rounded-full ring-4 ring-background"
@@ -170,28 +183,33 @@ export default function TicketDetail({
                 </div>
               </TabPanel>
               <TabPanel>
-                <section aria-label="All comments" className="w-full">
+                <section
+                  aria-label="All comments"
+                  className="w-full scroll-mt-16"
+                  ref={thread.start}
+                >
                   {!unavailable && !ticket.comments.length && (
                     <p className="my-5 text-muted-foreground">
                       No visible comments on this ticket.
                     </p>
                   )}
-                  {groups.map(
-                    ({ visit, comments }, index) =>
-                      comments.length > 0 && (
-                        <div key={index} className="mt-5">
-                          <StatusBadge status={visit.status} />
-                          {comments.map((note) => (
-                            <Comment
-                              key={note.id}
-                              comment={note}
-                              issue={ticket.key}
-                              signals={sources.get(note.id)}
-                            />
-                          ))}
-                        </div>
-                      ),
-                  )}
+                  {thread.items.map(({ visit, note }, index) => (
+                    <div key={note.id} className="mt-5">
+                      {thread.items[index - 1]?.visit !== visit && (
+                        <StatusBadge status={visit.status} />
+                      )}
+                      <Comment
+                        comment={note}
+                        issue={ticket.key}
+                        signals={sources.get(note.id)}
+                      />
+                    </div>
+                  ))}
+                  <PageControls
+                    {...thread.controls}
+                    noun="comment"
+                    label="All comments"
+                  />
                 </section>
               </TabPanel>
               <TabPanel>

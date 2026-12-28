@@ -7,6 +7,7 @@ import { AddIcon, ClockIcon, LinkIcon, MinusIcon } from "@/lib/icons";
 import { currentVisit } from "../activity";
 import { VisitTimeline } from "./VisitTimeline";
 import { Duration } from "../Duration";
+import { IssueTypeIcon } from "../IssueTypeIcon";
 import { StatusBadge } from "../Status";
 import type { TreeNode } from "./layout";
 
@@ -28,7 +29,10 @@ function Content({ data }: Pick<CardProps, "data">) {
       return (
         <>
           <span className="flex items-center justify-between gap-2">
-            <strong className="shrink-0 text-link">{ticket.key}</strong>
+            <span className="inline-flex shrink-0 items-center gap-1.5">
+              <IssueTypeIcon item={ticket} />
+              <strong className="text-link">{ticket.key}</strong>
+            </span>
             <StatusBadge status={currentVisit(ticket).status} />
           </span>
           <bdi className="line-clamp-2 text-[15px] font-semibold leading-5">

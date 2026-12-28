@@ -32,6 +32,8 @@ struct Total {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ticket {
+    #[serde(flatten)]
+    kind: crate::application::IssueType,
     key: String,
     title: String,
     total_ms: i64,
@@ -180,6 +182,7 @@ impl From<Visit> for Interval {
 impl From<TicketReport> for Ticket {
     fn from(ticket: TicketReport) -> Self {
         Self {
+            kind: ticket.kind,
             key: ticket.key,
             title: ticket.title,
             total_ms: ticket.timeline.totals_ms.values().sum(),

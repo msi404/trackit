@@ -2,14 +2,13 @@ import {
   ChevronRightIcon,
   CommentIcon,
   SearchIcon,
-  FilterIcon,
+  ProjectStatusIcon,
   LinkIcon,
   CloseIcon,
-  WorkItemsIcon,
 } from "@/lib/icons";
 import { useEffect, useMemo, useState } from "react";
 import { DynamicTableStateless } from "@atlaskit/dynamic-table";
-import Pagination from "@atlaskit/pagination/pagination";
+import { PageControls } from "./Pagination";
 import Badge from "@atlaskit/badge";
 import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
@@ -27,17 +26,18 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { DisplayMenu } from "./DisplayMenu";
+import {
+  TicketFilters,
+  ticketFilterPredicate,
+  type TicketFilter,
+} from "./TicketFilters";
+import { IssueTypeIcon } from "./IssueTypeIcon";
 import { useDashboard } from "./context";
 import type { Ticket } from "@/types/workspace";
 import { Duration } from "./Duration";
 import { StatusBadge, StatusBar } from "./Status";
 import { matchesCharts, type ChartFilters } from "./chart";
 import { currentVisit } from "./activity";
-
-const pageSizes = [5, 10, 25, 50].map((value) => ({
-  value,
-  label: `${value} per page`,
-}));
 
 function LinkedWorkButton({ ticket }: { ticket: Ticket }) {
   const { open } = useDashboard();
@@ -65,8 +65,9 @@ const ticketColumns: ColumnDef<Ticket>[] = [
     accessorKey: "key",
     cell: ({ row }) => (
       <div className="ticket-name flex items-center gap-3">
-        <span className="shrink-0 text-[13px] font-medium text-link">
-          {row.original.key}
+        <span className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-link">
+          <IssueTypeIcon item={row.original} />
+          <span>{row.original.key}</span>
         </span>
         <span className="flex min-w-0 items-center gap-2 py-1">
           <Tooltip tag="span" content={row.original.title}>
@@ -127,8 +128,11 @@ export function TicketTable({
   onChange: (filters: ChartFilters) => void;
 }) {
   const { open, missingComments, status, filter: setStatus } = useDashboard();
+  const unavailable = useMemo(
+    () => new Set(missingComments),
+    [missingComments],
+  );
   const columns = useMemo<ColumnDef<Ticket>[]>(() => {
-    const unavailable = new Set(missingComments);
     return [
       ...ticketColumns,
       {
@@ -183,25 +187,25 @@ export function TicketTable({
         },
       },
     ];
-  }, [missingComments, open]);
+  }, [unavailable, open]);
   const [term, setTerm] = useState("");
+  const [selected, setSelected] = useState<TicketFilter[]>([]);
   const [sorting, setSorting] = useState<SortingState>([]);
   const statuses = useMemo(
     () => [...new Set(tickets.map((t) => currentVisit(t).status))].sort(),
     [tickets],
   );
-  const data = useMemo(
-    () =>
-      tickets.filter(
-        (ticket) =>
-          matchesCharts(ticket, filters) &&
-          (!status || currentVisit(ticket).status === status) &&
-          (ticket.key + " " + ticket.title)
-            .toLowerCase()
-            .includes(term.trim().toLowerCase()),
-      ),
-    [tickets, term, status, filters],
-  );
+  const data = useMemo(() => {
+    const matches = ticketFilterPredicate(selected, unavailable);
+    const search = term.trim().toLowerCase();
+    return tickets.filter(
+      (ticket) =>
+        matchesCharts(ticket, filters) &&
+        (!status || currentVisit(ticket).status === status) &&
+        matches(ticket) &&
+        (ticket.key + " " + ticket.title).toLowerCase().includes(search),
+    );
+  }, [tickets, term, status, filters, selected, unavailable]);
 
   const table = useReactTable({
     columns,
@@ -216,18 +220,16 @@ export function TicketTable({
     initialState: { pagination: { pageSize: 10, pageIndex: 0 } },
     enableMultiSort: false,
   });
-  const { pageIndex, pageSize } = table.getState().pagination;
   // A background refresh can shrink the result set. Keep the current page
   // where possible, resetting only for user changes to filters or sorting.
   useEffect(() => {
     table.setPageIndex(0);
-  }, [table, term, status, filters.status, filters.reason, sorting]);
+  }, [table, term, status, filters.status, filters.reason, selected, sorting]);
   useEffect(() => {
     const lastPage = Math.max(0, table.getPageCount() - 1);
     if (table.getState().pagination.pageIndex > lastPage)
       table.setPageIndex(lastPage);
   }, [table, tickets]);
-  const offset = pageIndex * pageSize;
   const activeSort = sorting[0];
   const head = {
     cells: [
@@ -263,6 +265,7 @@ export function TicketTable({
   function clear() {
     setTerm("");
     setStatus("");
+    setSelected([]);
     onChange({});
   }
   return (
@@ -277,7 +280,7 @@ export function TicketTable({
             <span className="sr-only"> matching tickets</span>
           </span>
         </div>
-        <div className="w-60">
+        <div className="max-w-60 min-w-36 grow basis-36">
           <Textfield
             type="search"
             aria-label="Search tickets"
@@ -294,17 +297,37 @@ export function TicketTable({
         <DisplayMenu
           label="Filter by current status"
           value={status}
-          icon={FilterIcon}
+          icon={ProjectStatusIcon}
           onChange={setStatus}
           options={[
             { value: "", label: "All statuses" },
             ...statuses.map((value) => ({ value, label: value })),
           ]}
         />
+        <TicketFilters
+          tickets={tickets}
+          missing={unavailable}
+          selected={selected}
+          onChange={setSelected}
+        />
       </div>
-      {(filters.status || filters.reason) && (
+      {(filters.status || filters.reason || selected.length > 0) && (
         <div className="flex flex-wrap items-center gap-2 px-5 pb-3 text-xs">
-          <span className="text-muted-foreground">Chart filters</span>
+          <span className="text-muted-foreground">Active filters</span>
+          {selected.map((item) => (
+            <Button
+              spacing="compact"
+              key={item.field + item.value}
+              iconAfter={CloseIcon}
+              aria-label={"Remove " + item.field + " filter " + item.value}
+              onClick={() =>
+                setSelected(selected.filter((other) => other !== item))
+              }
+            >
+              {item.field === "Issue type" && "Type · "}
+              {item.value}
+            </Button>
+          ))}
           {(["status", "reason"] as const).map(
             (field) =>
               filters[field] && (
@@ -319,6 +342,11 @@ export function TicketTable({
                   {filters[field]}
                 </Button>
               ),
+          )}
+          {data.length > 0 && (
+            <Button appearance="subtle" spacing="compact" onClick={clear}>
+              Clear filters
+            </Button>
           )}
         </div>
       )}
@@ -347,35 +375,15 @@ export function TicketTable({
           }
         />
       </div>
-      {rows.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-3">
-          <span className="text-[13px] text-muted-foreground" role="status">
-            {offset + 1}–{offset + rows.length} of {data.length}{" "}
-            {data.length === 1 ? "ticket" : "tickets"}
-          </span>
-          {table.getPageCount() > 1 && (
-            <Pagination
-              label="Pagination"
-              previousLabel="Previous Page"
-              nextLabel="Next Page"
-              pageLabel="Page"
-              pages={table.getPageOptions()}
-              getPageLabel={(index) => index + 1}
-              selectedIndex={pageIndex}
-              onChange={(_, index) => table.setPageIndex(index)}
-            />
-          )}
-          <DisplayMenu
-            label="Tickets per page"
-            icon={WorkItemsIcon}
-            value={pageSize}
-            options={pageSizes}
-            onChange={(size) =>
-              table.setPagination({ pageSize: size, pageIndex: 0 })
-            }
-          />
-        </div>
-      )}
+      <div className="px-5 pb-3">
+        <PageControls
+          noun="ticket"
+          alwaysShow
+          count={data.length}
+          page={table.getState().pagination}
+          onChange={table.setPagination}
+        />
+      </div>
     </section>
   );
 }

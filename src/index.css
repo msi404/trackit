@@ -110,6 +110,15 @@
   margin-inline: auto;
   padding: 24px clamp(20px, 2.2vw, 40px) 40px;
 }
+.report:has(> .related-list) {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--topbar));
+  padding-bottom: 24px;
+}
+.report:has(> .related-list) > :not(.related-list) {
+  flex-shrink: 0;
+}
 .panel {
   background: var(--ds-surface);
   border: 1px solid var(--ds-border);
@@ -383,7 +392,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.ticket-activity [role="tablist"] {
+.ticket-activity .segmented-tabs {
   position: sticky;
   top: 0;
   background: var(--ds-surface-overlay);
@@ -450,19 +459,22 @@
   color: var(--ds-text-inverse);
   background: var(--ds-background-discovery-bold);
 }
-.linked-type,
+.issue-type,
 .linked-priority {
   display: flex;
   color: var(--ds-icon-information);
 }
-.linked-type[data-type="bug"],
+.issue-type:is([data-type="task"], [data-type="subtask"]) {
+  color: var(--ds-icon-accent-blue);
+}
+.issue-type[data-type="bug"],
 .linked-priority:is([data-priority="high"], [data-priority="highest"]) {
   color: var(--ds-icon-danger);
 }
-.linked-type[data-type="story"] {
+.issue-type[data-type="story"] {
   color: var(--ds-icon-success);
 }
-.linked-type[data-type="epic"] {
+.issue-type[data-type="epic"] {
   color: var(--ds-icon-discovery);
 }
 .linked-priority[data-priority="medium"] {
