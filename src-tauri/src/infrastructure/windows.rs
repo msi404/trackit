@@ -1,6 +1,6 @@
 //! The token enters Rust through the Windows credential UI, never through a WebView.
+use super::credentials::{Credentials, validated};
 use crate::error::{AppError, Result};
-use serde::{Deserialize, Serialize};
 use std::{
     mem::size_of,
     ptr::{null, null_mut},
@@ -10,20 +10,6 @@ use windows_sys::Win32::{
     Security::{Credentials::*, Cryptography::*},
 };
 use zeroize::{Zeroize, Zeroizing};
-
-#[derive(Serialize, Deserialize)]
-pub struct Credentials {
-    pub site: String,
-    pub email: String,
-    pub token: String,
-}
-
-impl Drop for Credentials {
-    fn drop(&mut self) {
-        self.email.zeroize();
-        self.token.zeroize();
-    }
-}
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
@@ -37,12 +23,54 @@ fn decode(input: &[u16]) -> Result<String> {
     String::from_utf16(&input[..stop]).map_err(|_| AppError::Credentials)
 }
 
-pub fn prompt(site: String, parent: isize) -> Result<Credentials> {
-    let target = wide(&format!("Trackit · {site}"));
-    let caption = wide("Connect Trackit to Jira Cloud");
-    let message = wide(&format!(
+pub async fn prompt(window: &tauri::WebviewWindow, site: String) -> Result<Credentials> {
+    let message = format!(
         "Read-only access to {site}\nUser name: Atlassian email\nPassword: scoped API token (never your account password)"
-    ));
+    );
+    let (email, token) = prompt_pair(window, site.clone(), "Jira Cloud", message).await?;
+    validated(Credentials { site, email, token })
+}
+
+pub async fn prompt_github(window: &tauri::WebviewWindow) -> Result<(String, Zeroizing<String>)> {
+    let (user, token) = prompt_pair(
+        window, "github.com".into(), "GitHub",
+        "User name: GitHub username\nPassword: fine-grained personal access token (never your account password)".into()
+    ).await.map_err(|err| match err {
+        AppError::Cancelled => AppError::GitHubCancelled,
+        AppError::Credentials => AppError::GitHubCredentials,
+        other => other,
+    })?;
+    let token = Zeroizing::new(token);
+    if user.is_empty()
+        || !token.starts_with("github_pat_")
+        || token.chars().any(char::is_whitespace)
+    {
+        return Err(AppError::GitHubCredentials);
+    }
+    Ok((user, token))
+}
+
+async fn prompt_pair(
+    window: &tauri::WebviewWindow,
+    site: String,
+    provider: &'static str,
+    message: String,
+) -> Result<(String, String)> {
+    let parent = window.hwnd().map_err(|_| AppError::Prompt)?.0 as isize;
+    tauri::async_runtime::spawn_blocking(move || prompt_native(&site, provider, &message, parent))
+        .await
+        .map_err(|_| AppError::Prompt)?
+}
+
+fn prompt_native(
+    site: &str,
+    provider: &str,
+    message: &str,
+    parent: isize,
+) -> Result<(String, String)> {
+    let target = wide(&format!("Trackit · {site}"));
+    let caption = wide(&format!("Connect Trackit to {provider}"));
+    let message = wide(message);
     let info = CREDUI_INFOW {
         cbSize: size_of::<CREDUI_INFOW>() as u32,
         hwndParent: parent as _,
@@ -75,45 +103,7 @@ pub fn prompt(site: String, parent: isize) -> Result<Credentials> {
         ERROR_SUCCESS => (),
         _ => return Err(AppError::Prompt),
     }
-    let credentials = Credentials {
-        site,
-        email: decode(&user)?.trim().into(),
-        token: decode(&pass)?,
-    };
-    if !credentials.email.contains('@')
-        || credentials.email.contains(':')
-        || credentials.token.is_empty()
-        || credentials.token.chars().any(char::is_whitespace)
-    {
-        return Err(AppError::Credentials);
-    }
-    Ok(credentials)
-}
-
-fn entry() -> Result<keyring::Entry> {
-    keyring::Entry::new("app.trackit.desktop", "jira-cloud").map_err(|_| AppError::Vault)
-}
-
-pub fn saved() -> Result<Option<Credentials>> {
-    match entry()?.get_password() {
-        Ok(secret) => serde_json::from_str(&Zeroizing::new(secret))
-            .map(Some)
-            .map_err(|_| AppError::Vault),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err(AppError::Vault),
-    }
-}
-
-pub fn remember(credentials: &Credentials) -> Result<()> {
-    let json = Zeroizing::new(serde_json::to_string(credentials).map_err(|_| AppError::Vault)?);
-    entry()?.set_password(&json).map_err(|_| AppError::Vault)
-}
-
-pub fn forget() -> Result<()> {
-    match entry()?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => Err(AppError::Vault),
-    }
+    Ok((decode(&user)?.trim().into(), decode(&pass)?))
 }
 
 /// Use current-user DPAPI, without machine scope. Only the ciphertext goes to SQLite.

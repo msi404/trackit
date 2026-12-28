@@ -1,4 +1,4 @@
-use super::windows;
+use super::platform;
 use crate::{
     application::workspace::Cache,
     error::{AppError, Result},
@@ -29,7 +29,7 @@ impl Store {
             .await
             .map_err(|_| AppError::Storage)?;
         row.map(|encrypted| {
-            let decrypted = windows::unprotect(&encrypted)?;
+            let decrypted = platform::unprotect(&encrypted)?;
             serde_json::from_slice(&decrypted).map_err(|_| AppError::Storage)
         })
         .transpose()
@@ -37,7 +37,7 @@ impl Store {
 
     pub async fn save(&mut self, cache: &Cache) -> Result<()> {
         let json = Zeroizing::new(serde_json::to_vec(cache).map_err(|_| AppError::Storage)?);
-        let encrypted = windows::protect(&json)?;
+        let encrypted = platform::protect(&json)?;
         sqlx::query("INSERT OR REPLACE INTO workspace (id,payload) VALUES (1,?)")
             .bind(encrypted)
             .execute(&mut self.0)

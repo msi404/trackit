@@ -1,3 +1,4 @@
+import BranchIconModule from "@atlaskit/icon/core/branch";
 import ExternalLinkIconModule from "@atlaskit/icon/core/link-external";
 import ChevronDownIconModule from "@atlaskit/icon/core/chevron-down";
 import ClockIconModule from "@atlaskit/icon/core/clock";
@@ -52,6 +53,7 @@ function icon<T>(entry: T | { default: T }): T {
     ? entry.default
     : entry;
 }
+export const BranchIcon = icon(BranchIconModule);
 export const ChevronDownIcon = icon(ChevronDownIconModule);
 export const ClockIcon = icon(ClockIconModule);
 export const ThemeIcon = icon(ThemeIconModule);

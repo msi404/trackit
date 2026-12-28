@@ -146,7 +146,7 @@ export function PrivacyGuide() {
             </dd>
           </div>
           <div>
-            <dt>Credentials</dt>
+            <dt>Jira credentials</dt>
             <dd>
               Enter your email and API token in the Windows prompt. Remembering
               the connection stores it in Windows Credential Manager. Otherwise
@@ -154,12 +154,21 @@ export function PrivacyGuide() {
             </dd>
           </div>
           <div>
+            <dt>Optional GitHub connection</dt>
+            <dd>
+              Trackit reads your GitHub account and private organization
+              repository details when you connect or refresh the list. Windows
+              stores the token and selection in a separate credential entry.
+              You can disconnect GitHub in Jira settings.
+            </dd>
+          </div>
+          <div>
             <dt>Remove saved data</dt>
             <dd>
               Open Jira settings, choose{" "}
               <strong>Disconnect and remove local data</strong>, then confirm.
-              This clears saved snapshots and credentials. You can revoke the
-              API token separately in Atlassian.
+              This clears saved snapshots and both connections. Revoke tokens
+              separately in Atlassian or GitHub.
             </dd>
           </div>
         </dl>
