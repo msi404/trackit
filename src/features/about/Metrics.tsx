@@ -14,11 +14,22 @@ import type { Reason } from "@/types/workspace";
 const reasons: Record<Reason, string> = {
   Bug: "A check failed or the observed result differs from what was expected.",
   Clarification:
-    "Someone needs an explanation, test data or steps to reproduce a problem.",
+    "Someone needs an explanation, test instructions or steps to reproduce a problem.",
   "Business question":
     "The team needs a decision on scope, a business rule or an approval.",
+  "Dependency blocker": "Progress depends on another ticket, team or service.",
+  "Test environment":
+    "The environment used for testing is down, unstable or misconfigured.",
+  "Missing access":
+    "Someone needs credentials, permissions or a test account to continue.",
+  "Missing test data":
+    "Testing requires records or sample data that are missing or unusable.",
+  "Deployment delay":
+    "The team is waiting for a build, fix or release to reach the target environment.",
+  "Accidental move":
+    "A comment confirms that someone moved the ticket to Pending by mistake.",
   Uncategorized:
-    "The evidence is missing, conflicting or outside the other categories. An accidental move belongs here.",
+    "The evidence is missing, conflicting or outside the other categories.",
 };
 
 export function PendingGuide() {
@@ -106,9 +117,9 @@ export function TimeGuide() {
             flagged and excluded from totals.
           </p>
           <p>
-            In <strong>Linked work</strong>, “is blocked by” means your ticket
-            depends on the other ticket. “Relates to” alone says nothing about
-            which ticket is waiting.
+            In <strong>Linked work items</strong>, “is blocked by” means your
+            ticket depends on the other ticket. “Relates to” alone says nothing
+            about which ticket is waiting.
           </p>
           <div>
             <Heading as="h3" size="small">
@@ -135,8 +146,8 @@ export function TimeGuide() {
         <div className="guide-copy">
           <p>
             A visit runs from entry to exit. An open visit runs to the snapshot
-            time. Each refresh includes new activity. Time stops during completed
-            statuses and resumes if the ticket reopens.
+            time. Each refresh includes new activity. Time stops during
+            completed statuses and resumes if the ticket reopens.
           </p>
           <p>
             In the table, <strong>Time in status</strong> shows the current

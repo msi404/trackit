@@ -1,6 +1,9 @@
 use super::*;
 use crate::domain::{Event, timeline};
-use Reason::{Bug, BusinessQuestion, Clarification, Uncategorized};
+use Reason::{
+    AccidentalMove, Bug, BusinessQuestion, Clarification, DependencyBlocker, DeploymentDelay,
+    MissingAccess, MissingTestData, TestEnvironment, Uncategorized,
+};
 use Status::*;
 use chrono::Duration;
 
@@ -32,6 +35,8 @@ fn evaluate(
             author: author.to_string(),
             at: time(*t),
             text: text.to_string(),
+            mentions: vec![],
+            reply: None,
         })
         .collect::<Vec<_>>();
     ConversationEngine.classify(&history.visits, &comments, links, time(5000))
@@ -44,6 +49,42 @@ fn review(messages: &[&str]) -> PendingReview {
         .map(|(i, &text)| (i as i64 * 35, "Reviewer", text))
         .collect::<Vec<_>>();
     evaluate(&[(0, Pending)], &notes, &[]).remove(&0).unwrap()
+}
+
+#[test]
+fn identifies_member_progress_and_qa_reports_without_requiring_pending() {
+    for update in [
+        "Part of the Frontend work is already covered under DEMO-1 and DEMO-2, including the API models.\nHowever, the catalog status and version history still need to be updated.",
+        "Retested on DEV. Five sessions completed successfully. One check was inconclusive.\nThe reported issue is no longer reproducible following successful session renewal.\nQA Result: Passed on DEV.",
+        "QA Result: Passed on DEV.",
+        "The backend implementation is in progress.",
+        "I have completed the API changes.",
+        "The fix has shipped.",
+        "تم إنجاز التعديلات وجاري العمل على الاختبار",
+        "نتيجة الفحص: ناجحة",
+    ] {
+        assert!(is_status_update(update), "{update}");
+    }
+    for text in [
+        "What is the status of this ticket?",
+        "Are the changes ready for QA?",
+        "Please confirm the work is done.",
+        "If the work is complete, deploy it.",
+        "The status field has the wrong value.",
+        "> QA result: Passed\nThanks!",
+        "```\nRetested on DEV\n```",
+        "هل تم تحديث الحقل؟",
+        "Thanks for the update.",
+    ] {
+        assert!(!is_status_update(text), "{text}");
+    }
+    let progress =
+        "Part of the frontend work is already covered. The rest still needs to be updated.";
+    assert_eq!(review(&[progress]).reason, Uncategorized);
+    assert_eq!(
+        review(&["QA verification failed.", "Retest passed."]).reason,
+        Bug
+    );
 }
 
 fn blocker(relation: &str) -> Link {
@@ -108,7 +149,7 @@ fn accidental_move_and_later_qa_failure_with_developer_reply_are_separate() {
         &[blocker("is blocked by")],
     );
     assert_eq!(cases.len(), 2);
-    assert_eq!(cases[&2].reason, Uncategorized);
+    assert_eq!(cases[&2].reason, AccidentalMove);
     assert!(cases[&2].sources[0].signals.contains(&Correction));
     assert_eq!(ids(&cases[&2]), ["1"]);
     let second = &cases[&7];
@@ -161,6 +202,7 @@ fn correction_after_exit_and_failure_in_next_visit_never_share_a_comment() {
         &[],
     );
     assert_eq!(ids(&cases[&1]), ["0"]);
+    assert_eq!(cases[&1].reason, AccidentalMove);
     assert_eq!(ids(&cases[&3]), ["1", "2"]);
     assert_eq!(cases[&3].reason, Bug);
     assert!(cases[&6].sources.is_empty());
@@ -191,12 +233,33 @@ fn a_specific_follow_up_can_explain_a_closed_visit_without_taking_over_the_next_
 
 #[test]
 fn requires_a_referenced_incoming_blocker_and_never_guesses_from_a_link_alone() {
-    for (relation, message, area) in [
-        ("is blocked by", "Waiting for api-17.", Some(Area::Backend)),
-        ("is blocked by", "QA verification failed.", None),
-        ("blocks", "Pending until API-17 is deployed.", None),
-        ("relates to", "Pending until API-17 is deployed.", None),
-        ("is blocked by", "Pending until API-170 is deployed.", None),
+    for (relation, message, area, reason) in [
+        (
+            "is blocked by",
+            "Waiting for api-17.",
+            Some(Area::Backend),
+            DependencyBlocker,
+        ),
+        ("is blocked by", "QA verification failed.", None, Bug),
+        (
+            "blocks",
+            "Pending until API-17 is deployed.",
+            None,
+            DeploymentDelay,
+        ),
+        (
+            "relates to",
+            "Pending until API-17 is deployed.",
+            None,
+            DeploymentDelay,
+        ),
+        (
+            "is blocked by",
+            "Pending until API-170 is deployed.",
+            None,
+            DeploymentDelay,
+        ),
+        ("is blocked by", "See API-17.", None, Uncategorized),
     ] {
         let results = evaluate(
             &[(0, Pending)],
@@ -204,9 +267,7 @@ fn requires_a_referenced_incoming_blocker_and_never_guesses_from_a_link_alone() 
             &[blocker(relation)],
         );
         assert_eq!(results[&0].area, area, "{relation} {message}");
-        if !message.contains("failed") {
-            assert_eq!(results[&0].reason, Uncategorized);
-        }
+        assert_eq!(results[&0].reason, reason, "{relation} {message}");
     }
 }
 
@@ -308,11 +369,84 @@ fn recognizes_explicit_and_indirect_english_and_arabic() {
 }
 
 #[test]
+fn identifies_concrete_pending_reasons_and_cites_the_supporting_comment() {
+    for (text, reason) in [
+        (
+            "Blocked on the backend. The endpoint has not shipped.",
+            DependencyBlocker,
+        ),
+        ("Waiting for CS-112.", DependencyBlocker),
+        ("بانتظار حل التذكرة", DependencyBlocker),
+        ("The staging environment is down.", TestEnvironment),
+        (
+            "Waiting for the QA environment to be ready.",
+            TestEnvironment,
+        ),
+        ("بيئة الاختبار لا تعمل", TestEnvironment),
+        ("Could you grant me access to staging?", MissingAccess),
+        (
+            "Cannot login because credentials are missing.",
+            MissingAccess,
+        ),
+        ("نحتاج صلاحيات", MissingAccess),
+        ("لا أملك صلاحية", MissingAccess),
+        ("Please provide test data.", MissingTestData),
+        (
+            "Testing failed because test data is missing.",
+            MissingTestData,
+        ),
+        ("بيانات الاختبار غير متوفرة", MissingTestData),
+        (
+            "Waiting for the backend fix to be deployed.",
+            DeploymentDelay,
+        ),
+        ("The fix has not been deployed yet.", DeploymentDelay),
+        ("Deployment delayed until tomorrow.", DeploymentDelay),
+        ("بانتظار النشر", DeploymentDelay),
+        ("Moved to Pending by mistake.", AccidentalMove),
+        ("Sorry, I moved it by mistake.", AccidentalMove),
+        ("I mistakenly moved it to Pending.", AccidentalMove),
+        ("تم تحويلها إلى Pending بالخطأ", AccidentalMove),
+    ] {
+        let result = review(&["Thanks.", text]);
+        assert_eq!(result.reason, reason, "{text}");
+        assert_eq!(ids(&result), ["1"], "{text}");
+    }
+}
+
+#[test]
+fn preserves_competing_blockers_and_specific_follow_ups() {
+    let mixed = review(&["Test data is missing.", "We need access to staging."]);
+    assert_eq!(mixed.reason, Uncategorized);
+    assert_eq!(ids(&mixed), ["0", "1"]);
+    let wait = review(&["Blocked by CS-42.", "Waiting for deployment."]);
+    assert_eq!(wait.reason, DeploymentDelay);
+    assert_eq!(ids(&wait), ["0", "1"]);
+    assert_eq!(wait.sources[0].signals, BTreeSet::from([Blocker]));
+    let failure = review(&["QA verification failed.", "Waiting for deployment."]);
+    assert_eq!(failure.reason, Bug);
+    assert_eq!(ids(&failure), ["0", "1"]);
+    let corrected = review(&["Bug found.", "Not a defect. Test data is missing."]);
+    assert_eq!(corrected.reason, MissingTestData);
+    assert_eq!(ids(&corrected), ["0", "1"]);
+}
+
+#[test]
 fn abstains_on_negation_routine_updates_and_inconclusive_evidence() {
     for text in [
         "Fixed. No bugs remain.",
         "Not a bug. Test is passing now.",
-        "Blocked on the backend. The endpoint has not shipped.",
+        "We are no longer blocked by CS-42.",
+        "Waiting for an update.",
+        "Was this moved to Pending by mistake?",
+        "It was not moved by mistake.",
+        "Removed the field by mistake.",
+        "The response contains the wrong status.",
+        "Access granted. Test data is available.",
+        "We do not need test data.",
+        "Deployment completed.",
+        "The deployment delay was resolved.",
+        "Maybe staging is down.",
         "Debug build uploaded.",
         "Did QA verification fail?",
         "If QA verification failed, please retry.",
@@ -323,7 +457,6 @@ fn abstains_on_negation_routine_updates_and_inconclusive_evidence() {
         "The API works correctly.",
         "Thank you!",
         "لا يوجد خطأ برمجي",
-        "Moved to Pending by mistake.",
         "Unrelated: QA verification failed.",
         "> QA verification failed.\nThanks for the clarification.",
         "We need to reschedule our call.",
@@ -373,13 +506,14 @@ fn does_not_treat_a_retest_or_a_negated_report_as_a_new_failure() {
         "A product decision was made.",
         "I worked on the frontend.",
         "Not a backend bug.",
-        "Test environment is down.",
     ] {
         assert_eq!(review(&[text]).reason, Uncategorized, "{text}");
     }
     let environment = review(&["Test environment is down."]);
+    assert_eq!(environment.reason, TestEnvironment);
     assert_eq!(environment.area, Some(Area::TestEnvironment));
     let external = review(&["Blocked by the external vendor."]);
+    assert_eq!(external.reason, DependencyBlocker);
     assert_eq!(external.area, Some(Area::External));
 }
 

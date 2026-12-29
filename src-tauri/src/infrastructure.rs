@@ -2,11 +2,15 @@
 pub mod credentials;
 pub mod github;
 pub mod jira;
+#[cfg(windows)]
 #[path = "infrastructure/windows.rs"]
+pub mod platform;
+#[cfg(target_os = "macos")]
+#[path = "infrastructure/macos.rs"]
 pub mod platform;
 pub mod storage;
 use crate::application::{IssueType, Link, Sprint, Ticket};
-use crate::domain::{Comment, Event, Status};
+use crate::domain::{Comment, Event, Reply, Status};
 use Status::*;
 use chrono::{DateTime, Duration, Utc};
 
@@ -43,12 +47,20 @@ fn note(mut ticket: Ticket, offset: i64, author: &str, text: &str) -> Ticket {
         .iter()
         .find(|e| e.status == Pending)
         .expect("sample Pending visit");
-    let comment = Comment {
+    let mut comment = Comment {
         id: format!("{}-{}", ticket.key, ticket.comments.len() + 1),
         at: pending.at + Duration::minutes(offset),
         author: author.into(),
         text: text.into(),
+        mentions: vec![],
+        reply: None,
     };
+    if let Some(parent) = ticket.comments.last() {
+        let mention = format!("@{}", parent.author);
+        comment.text = format!("{mention} {text}");
+        comment.mentions.push((0, mention.len()));
+        comment.reply = Some(Reply::Parent(parent.id.clone()));
+    }
     ticket.comments.push(comment);
     ticket
 }
@@ -93,6 +105,121 @@ pub fn sample_links() -> Vec<(DateTime<Utc>, Ticket)> {
         }
     }
     result
+}
+
+pub fn sample_worklogs(index: usize) -> crate::application::worklog::Worklogs {
+    use crate::application::worklog::{Entry, Worklogs};
+    let entry = |id: u32, key: &str, start: &str, minutes: u32, logged: &str| {
+        let logged = logged.parse().unwrap();
+        Entry {
+            id: id.to_string(),
+            key: key.into(),
+            seconds: minutes * 60,
+            started: start.parse().unwrap(),
+            logged_at: Some(logged),
+            updated: Some(logged),
+        }
+    };
+    let entries = if index == 0 {
+        let mut edited = entry(
+            104,
+            "WEB-246",
+            "2026-12-23T06:15:00Z",
+            105,
+            "2026-12-23T08:21:19Z",
+        );
+        edited.updated = Some("2026-12-23T09:03:20Z".parse().unwrap());
+        vec![
+            entry(
+                101,
+                "WEB-232",
+                "2026-12-22T16:45:00Z",
+                75,
+                "2026-12-22T18:04:16Z",
+            ),
+            entry(
+                102,
+                "WEB-248",
+                "2026-12-22T19:30:00Z",
+                45,
+                "2026-12-23T05:43:11Z",
+            ),
+            entry(
+                103,
+                "WEB-243",
+                "2026-12-23T05:00:00Z",
+                60,
+                "2026-12-23T06:02:40Z",
+            ),
+            edited,
+            entry(
+                105,
+                "WEB-236",
+                "2026-12-23T08:30:00Z",
+                90,
+                "2026-12-23T10:02:41Z",
+            ),
+            entry(
+                106,
+                "WEB-248",
+                "2026-12-23T10:15:00Z",
+                30,
+                "2026-12-23T10:48:52Z",
+            ),
+            entry(
+                107,
+                "WEB-246",
+                "2026-12-23T11:30:00Z",
+                120,
+                "2026-12-23T13:35:08Z",
+            ),
+        ]
+    } else {
+        vec![
+            entry(
+                90,
+                "WEB-222",
+                "2026-12-08T19:00:00Z",
+                60,
+                "2026-12-08T20:03:42Z",
+            ),
+            entry(
+                91,
+                "WEB-219",
+                "2026-12-09T06:00:00Z",
+                90,
+                "2026-12-09T07:38:27Z",
+            ),
+        ]
+    };
+    Worklogs {
+        timezone: Some(chrono_tz::Asia::Baghdad.name().into()),
+        original_estimates_seconds: if index == 0 {
+            [
+                ("WEB-246".into(), 14400),
+                ("WEB-236".into(), 5400),
+                ("WEB-248".into(), 7200),
+                ("WEB-232".into(), 4500),
+            ]
+            .into()
+        } else {
+            [("WEB-222".into(), 7200), ("WEB-219".into(), 5400)].into()
+        },
+        jira_seconds: if index == 0 {
+            [
+                ("WEB-246".into(), 13500),
+                ("WEB-236".into(), 6000),
+                ("WEB-248".into(), 4500),
+                ("WEB-232".into(), 4500),
+                ("WEB-243".into(), 3600),
+            ]
+            .into()
+        } else {
+            [("WEB-222".into(), 3600), ("WEB-219".into(), 5400)].into()
+        },
+        entries,
+        unavailable: vec![],
+    }
 }
 
 pub fn samples() -> Vec<Sprint> {

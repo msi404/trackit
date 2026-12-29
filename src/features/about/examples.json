@@ -100,6 +100,81 @@
     "summary": "The team needs to decide who can see archived orders. The answer could change the requirement."
   },
   {
+    "label": "Waiting on another team",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "Waiting for the backend team to finish the new endpoint.",
+        "cited": true
+      }
+    ],
+    "reason": "Dependency blocker",
+    "area": "Backend",
+    "method": "Rules",
+    "summary": "The backend work must finish before testing can begin. Nobody has reported a failed check."
+  },
+  {
+    "label": "Staging outage",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "The staging environment is down.",
+        "cited": true
+      }
+    ],
+    "reason": "Test environment",
+    "area": "Test environment",
+    "method": "Rules",
+    "summary": "The outage prevents testing. The comment gives no evidence of a defect in the feature."
+  },
+  {
+    "label": "Test account access",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "Could you grant me access to staging?",
+        "cited": true
+      }
+    ],
+    "reason": "Missing access",
+    "area": null,
+    "method": "Rules",
+    "summary": "The tester needs permission to enter staging. The comment gives no indication of an outage."
+  },
+  {
+    "label": "Missing records",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "Please provide test data for an expired subscription.",
+        "cited": true
+      }
+    ],
+    "reason": "Missing test data",
+    "area": null,
+    "method": "Rules",
+    "summary": "The tester knows which scenario to verify and needs records for that scenario."
+  },
+  {
+    "label": "Waiting for a release",
+    "status": "Pending",
+    "comments": [
+      {
+        "author": "QA",
+        "text": "The fix has not been deployed yet.",
+        "cited": true
+      }
+    ],
+    "reason": "Deployment delay",
+    "area": null,
+    "method": "Rules",
+    "summary": "The change still needs to reach the test system before verification can begin."
+  },
+  {
     "label": "An accidental move",
     "status": "Pending",
     "comments": [
@@ -109,7 +184,7 @@
         "cited": true
       }
     ],
-    "reason": "Uncategorized",
+    "reason": "Accidental move",
     "area": null,
     "method": "Rules",
     "summary": "Jira recorded the move, so the visit still counts. The correction explains why it happened without implying a defect."

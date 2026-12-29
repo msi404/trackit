@@ -468,7 +468,8 @@
                 "commentId": "WEB-236-2",
                 "signals": [
                   "Dependency",
-                  "Backend"
+                  "Backend",
+                  "Waiting for deployment"
                 ]
               }
             ],
@@ -499,8 +500,19 @@
           {
             "id": "WEB-236-2",
             "author": "Alex Kim",
+            "statusUpdate": true,
             "at": "2026-12-23T14:35:00Z",
-            "text": "The API still returns 200 for an expired session. We are blocked by API-121 until the backend fix is deployed."
+            "text": "@Maya Chen The API still returns 200 for an expired session. We are blocked by API-121 until the backend fix is deployed.",
+            "mentions": [
+              [
+                0,
+                10
+              ]
+            ],
+            "reply": {
+              "id": "WEB-236-1",
+              "inferred": false
+            }
           }
         ]
       },

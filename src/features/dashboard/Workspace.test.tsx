@@ -2,13 +2,14 @@ import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeRouter } from "@/router";
 
 async function renderDashboard() {
@@ -37,6 +38,131 @@ async function chooseMenuItem(
 }
 
 describe("Sample workspace", () => {
+  it("summarizes the selected scope and opens matching statuses and Pending evidence", async () => {
+    const user = await renderDashboard();
+    const sidebar = within(
+      screen.getByRole("navigation", { name: "Workspace" }),
+    );
+    expect(sidebar.queryByRole("link", { name: "Linked work" })).toBeNull();
+    expect(sidebar.queryByRole("link", { name: "About" })).toBeNull();
+    expect(
+      within(screen.getByRole("banner")).getByRole("link", { name: "About" }),
+    ).toBeVisible();
+    const dashboard = sidebar.getByRole("link", { name: "Dashboard" });
+    await user.click(dashboard);
+    expect(await screen.findByText("8h 45m")).toBeVisible();
+    expect(screen.getByText("7h daily target")).toBeVisible();
+    expect(screen.getByText("2 currently Pending")).toBeVisible();
+    expect(screen.getByText("10h 45m elapsed in Pending")).toBeVisible();
+    const scores = within(
+      screen.getByRole("region", { name: "KPI breakdown" }),
+    );
+    expect(scores.getAllByRole("progressbar")).toHaveLength(6);
+    screen.getByRole("button", { name: "Show Pending · 2 tickets" }).focus();
+    await user.keyboard("{Enter}");
+    const table = within(await screen.findByRole("table"));
+    expect(table.getAllByRole("row")).toHaveLength(3);
+    await user.click(dashboard);
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Show Clarification · 2 visits",
+      }),
+    );
+    const pending = within(
+      await screen.findByRole("region", { name: "Pending review tickets" }),
+    );
+    expect(
+      pending.getAllByRole("article", { name: /Pending history for/ }),
+    ).toHaveLength(2);
+    expect(pending.queryByText("WEB-236")).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Show all reasons" }));
+    expect(await screen.findByText("WEB-236")).toBeVisible();
+  });
+
+  it("marks today in the Jira time zone and clears it after local midnight", async () => {
+    const now = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse("2026-12-22T21:30:00Z"));
+    try {
+      const user = await renderDashboard();
+      await user.click(screen.getByRole("link", { name: "Worklog" }));
+      expect(await screen.findByText("Today")).toBeVisible();
+      expect(screen.getByText(/Wed, Dec 23, 2026/)).toHaveAttribute(
+        "aria-current",
+        "date",
+      );
+      expect(screen.getByText(/Tue, Dec 22, 2026/)).not.toHaveAttribute(
+        "aria-current",
+      );
+      now.mockReturnValue(Date.parse("2026-12-23T21:00:00Z"));
+      fireEvent.focus(window);
+      await waitFor(() => expect(screen.queryByText("Today")).toBeNull());
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("distinguishes work start, logging and edit times and drills into ticket totals", async () => {
+    const user = await renderDashboard();
+    await user.click(screen.getByRole("link", { name: "Worklog" }));
+    const entries = () =>
+      screen.getByRole("table", { name: "Worklog entries" });
+    expect(await screen.findByText("8h 45m")).toBeVisible();
+    expect(
+      screen.getByRole("tab", { name: "By day", selected: true }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("progressbar", {
+        name: /Dec 22.*2h logged against 7h daily target/,
+      }),
+    ).toHaveAttribute("aria-valuenow", String(2 / 7));
+    expect(screen.getByText("15m left")).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Entries" }));
+    expect(within(entries()).getAllByRole("row")).toHaveLength(8);
+    await chooseMenuItem(user, "Sort worklogs", "Longest first");
+    expect(within(entries()).getAllByRole("row")[2]).toHaveTextContent("#104");
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search worklogs" }),
+      "#104",
+    );
+    const rows = within(entries()).getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent("9:15:00 AM");
+    expect(rows[1]).toHaveTextContent("11:21:19 AM");
+    expect(rows[1]).toHaveTextContent(/Updated.*12:03:20 PM/);
+    await user.click(screen.getByRole("tab", { name: "By day" }));
+    await user.click(
+      screen.getByRole("button", { name: /Dec 22, 2026 worklog entries/ }),
+    );
+    const previousDay = within(entries()).getAllByRole("row");
+    expect(previousDay).toHaveLength(3);
+    expect(previousDay[1]).toHaveTextContent(/Dec 22.*Dec 23.*#102/);
+    await user.click(screen.getByRole("tab", { name: "By ticket" }));
+    expect(screen.getByText("Jira total / original estimate")).toBeVisible();
+    expect(screen.getByText("Your time")).toBeVisible();
+    expect(
+      screen.getByRole("progressbar", {
+        name: /WEB-246.*4h original estimate/,
+      }),
+    ).toHaveAttribute("aria-valuenow", "0.9375");
+    expect(
+      screen.getByRole("progressbar", {
+        name: /WEB-236.*1h 40m logged by all contributors against 1h 30m original estimate/,
+      }),
+    ).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.getByText("1h 30m")).toBeVisible();
+    expect(screen.getByText("10m over")).toBeVisible();
+    expect(screen.getByText("8h 45m")).toBeVisible();
+    expect(screen.getByText("Original estimate unavailable")).toBeVisible();
+    expect(screen.queryByRole("progressbar", { name: /WEB-243/ })).toBeNull();
+    screen.getByRole("button", { name: "WEB-246 worklog entries" }).focus();
+    await user.keyboard("{Enter}");
+    expect(within(entries()).getAllByRole("row")).toHaveLength(3);
+    await chooseMenuItem(user, "Sprint", "Sprint 23");
+    expect(await screen.findByText("2h 30m")).toBeVisible();
+    expect(screen.queryByText("WEB-246")).toBeNull();
+  });
+
   it("shows personal sprint insights and switches the progress and burndown with the saved sprint", async () => {
     const user = await renderDashboard();
     await user.click(screen.getByRole("link", { name: "Sprint insights" }));
@@ -133,6 +259,12 @@ describe("Sample workspace", () => {
       "Bug",
       "Clarification",
       "Business question",
+      "Dependency blocker",
+      "Test environment",
+      "Missing access",
+      "Missing test data",
+      "Deployment delay",
+      "Accidental move",
       "Uncategorized",
     ]) {
       expect(panel.getByText(reason)).toBeVisible();
@@ -249,8 +381,24 @@ describe("Sample workspace", () => {
     await chooseMenuItem(user, "Time unit", "Months");
     expect(screen.getByText("0.15mo")).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Pending review" }));
-    await screen.findByText(/Sample categories are shown/);
+    await screen.findByRole("region", { name: "Pending review tickets" });
     expect(screen.getByText("WEB-248")).toBeVisible();
+    expect(screen.queryByText("@Maya Chen")).toBeNull();
+    screen.getByRole("button", { name: /^WEB-236 ·/ }).focus();
+    await user.keyboard("{Enter}");
+    const mention = screen.getByText("@Maya Chen");
+    expect(mention.closest("mark")).toBeVisible();
+    expect(mention.closest("article")).toHaveAttribute("data-reply");
+    const nextVisit = screen.getByRole("button", { name: /^WEB-248 ·/ });
+    nextVisit.focus();
+    await user.keyboard("{Enter}");
+    expect(nextVisit).toHaveFocus();
+    expect(nextVisit).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: /^WEB-236 ·/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.queryByText("@Maya Chen")).toBeNull();
     expect(screen.getByRole("button", { name: "Time unit" })).toHaveTextContent(
       "Months",
     );
@@ -351,12 +499,16 @@ describe("Sample workspace", () => {
 
   it("keeps sprint context through navigation and isolates missing evidence", async () => {
     const user = await renderDashboard();
-    await user.click(screen.getByRole("link", { name: "Linked work" }));
-    expect(await screen.findByText("API-126")).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Dashboard" }));
+    expect(await screen.findByText("8h 45m")).toBeVisible();
     await chooseMenuItem(user, "Sprint", "Sprint 23");
-    expect(screen.queryByText("API-126")).toBeNull();
+    expect(await screen.findByText("2h 30m")).toBeVisible();
+    expect(screen.queryByText("8h 45m")).toBeNull();
+    expect(screen.getByText("Insufficient data")).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Pending review" }));
     expect(await screen.findByText("Uncategorized")).toBeVisible();
+    expect(screen.getByText("No comments")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^WEB-222 ·/ }));
     expect(screen.getByText(/No comment clearly explains/)).toBeVisible();
     expect(screen.queryByText("Business question")).toBeNull();
     await user.click(screen.getByRole("link", { name: "Overview" }));

@@ -2,6 +2,9 @@ import { z } from "zod";
 
 const count = z.number().int().nonnegative().nullable();
 const percent = z.number().min(0).max(100).nullable();
+const level = z
+  .enum(["Below minimum", "Minimum", "Expected", "Excellent"])
+  .nullable();
 const keys = z.array(z.string());
 const inputs = z.object({
   assigned: count,
@@ -60,14 +63,12 @@ export const scorecardSchema = z.object({
   inputs,
   baseline: inputs,
   metrics: z
-    .array(z.object({ weight: z.number(), percent, points: percent }))
+    .array(z.object({ weight: z.number(), percent, level, points: percent }))
     .length(6),
   insufficient: z.boolean(),
   measured: percent,
   overall: percent,
-  level: z
-    .enum(["Below minimum", "Minimum", "Expected", "Excellent"])
-    .nullable(),
+  level,
 });
 export type Scorecard = z.infer<typeof scorecardSchema>;
 export type SprintEvidence = z.infer<typeof automatic>;

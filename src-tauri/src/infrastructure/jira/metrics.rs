@@ -1,6 +1,7 @@
 //! Read the additional fields needed for the selected sprint. A failed
 //! optional read leaves the affected input unknown, without losing the sync.
-use super::{Jira, convert, number};
+use super::{Jira, convert};
+use crate::application::worklog::Worklogs;
 use crate::{
     application::kpi::{
         Observed,
@@ -10,7 +11,6 @@ use crate::{
     error::{AppError, Result},
 };
 use chrono::{DateTime, Duration, Utc};
-use futures_util::{StreamExt, TryStreamExt, stream};
 use serde_json::Value;
 
 fn finding(fields: &Value) -> bool {
@@ -101,50 +101,13 @@ impl Jira {
         Ok(())
     }
 
-    fn my_log_times(&self, logs: &[Value], times: &mut Vec<DateTime<Utc>>) -> Result<()> {
-        for log in logs {
-            if convert::required(&log["author"]["accountId"])? == self.account_id
-                && log["timeSpentSeconds"]
-                    .as_u64()
-                    .ok_or(AppError::InvalidResponse)?
-                    > 0
-            {
-                times.push(convert::date(&log["started"])?);
-            }
-        }
-        Ok(())
-    }
-
-    async fn worklog_times(&self, items: &[Value]) -> Result<Vec<DateTime<Utc>>> {
-        let mut times = vec![];
-        let mut incomplete = vec![];
-        for item in items {
-            let embedded = &item["fields"]["worklog"];
-            match embedded["worklogs"].as_array() {
-                Some(logs)
-                    if embedded["total"].as_u64() == Some(logs.len() as u64)
-                        && embedded["startAt"].as_u64().unwrap_or(0) == 0 =>
-                {
-                    self.my_log_times(logs, &mut times)?
-                }
-                _ => incomplete.push(number(convert::required(&item["id"])?)?),
-            }
-        }
-        let mut calls = stream::iter(incomplete)
-            .map(|id| async move { self.pages(&format!("issue/{id}/worklog"), "worklogs").await })
-            .buffered(3);
-        while let Some(logs) = calls.try_next().await? {
-            self.my_log_times(&logs, &mut times)?;
-        }
-        Ok(times)
-    }
-
     pub(super) async fn sprint_metrics(
         &self,
         project: u64,
         sprint: &mut SprintRef,
         field: Option<&str>,
         items: &[Value],
+        worklogs: &Worklogs,
         at: DateTime<Utc>,
     ) -> Result<Observed> {
         let mut o = Observed::default();
@@ -189,14 +152,10 @@ impl Jira {
             }
             if let Some(zone) = self.timezone {
                 auto.timezone = Some(zone.name().into());
-                let times = match self.worklog_times(items).await {
-                    Ok(times) => Some(times),
-                    Err(AppError::Unauthorized) => return Err(AppError::Unauthorized),
-                    Err(_) => {
-                        auto.gaps.push("Some Jira worklogs could not be read. The logged-day count is unavailable.".into());
-                        None
-                    }
-                };
+                let times = worklogs.calendar_times();
+                if times.is_none() {
+                    auto.gaps.push("Some Jira worklogs could not be read. The logged-day count is unavailable.".into());
+                }
                 let calendar = period.calendar(zone, times);
                 if calendar.days.is_empty() {
                     auto.gaps

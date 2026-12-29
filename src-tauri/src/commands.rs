@@ -12,6 +12,7 @@ use crate::{
     presentation::Dashboard,
 };
 use serde::Serialize;
+use std::collections::BTreeMap;
 use tauri::{AppHandle, Manager, State, WebviewWindow, ipc::Channel};
 use tokio::sync::{Mutex, MutexGuard};
 
@@ -48,6 +49,8 @@ pub struct Workspace {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotView {
+    avatars: Avatars,
+    worklogs: Option<crate::application::worklog::Report>,
     insights: Option<crate::application::insights::Insights>,
     kpi: Option<Scorecard>,
     scope: Scope,
@@ -55,6 +58,42 @@ pub struct SnapshotView {
     excluded: Vec<String>,
     missing_comments: Vec<String>,
     report: Dashboard,
+}
+
+#[derive(Default, Serialize)]
+struct Avatars {
+    images: Vec<String>,
+    comments: BTreeMap<String, usize>,
+    assignees: BTreeMap<String, usize>,
+}
+
+// Keep remote addresses in Rust and send each image to the webview once.
+impl Avatars {
+    fn take(snapshot: &mut workspace::Snapshot) -> Self {
+        let mut result = Self::default();
+        let Some(images) = snapshot.avatars.take() else {
+            return result;
+        };
+        let mut indices = BTreeMap::new();
+        for (url, image) in images {
+            indices.insert(url, result.images.len());
+            result.images.push(image);
+        }
+        for issue in &mut snapshot.issues {
+            let profiles = std::mem::take(&mut issue.profiles);
+            for (refs, entries) in [
+                (profiles.comments, &mut result.comments),
+                (profiles.assignees, &mut result.assignees),
+            ] {
+                for (key, url) in refs {
+                    if let Some(&index) = indices.get(&url) {
+                        entries.insert(key, index);
+                    }
+                }
+            }
+        }
+        result
+    }
 }
 
 // Cached projects can contain thousands of comments. Keep the CPU work,
@@ -85,8 +124,16 @@ fn analyze_workspace(cache: Option<Cache>, connected_site: Option<String>) -> Re
     Ok(workspace)
 }
 
-fn snapshot_view(snapshot: workspace::Snapshot) -> Result<SnapshotView> {
+pub(crate) fn snapshot_view(mut snapshot: workspace::Snapshot) -> Result<SnapshotView> {
     let scope = snapshot.scope.clone();
+    let window = scope
+        .sprint
+        .as_ref()
+        .and_then(|s| s.details?.window(snapshot.as_of));
+    let worklogs = snapshot
+        .worklogs
+        .take()
+        .map(|logs| logs.report(window, snapshot.as_of));
     let kpi = scope
         .sprint
         .as_ref()
@@ -94,8 +141,11 @@ fn snapshot_view(snapshot: workspace::Snapshot) -> Result<SnapshotView> {
         .transpose()
         .map_err(|_| AppError::Analysis)?;
     let minute_precision = snapshot.minute_precision;
+    let avatars = Avatars::take(&mut snapshot);
     let analysis = workspace::analyze(snapshot).map_err(|_| AppError::InvalidResponse)?;
     Ok(SnapshotView {
+        avatars,
+        worklogs,
         insights: analysis.insights,
         kpi,
         scope,

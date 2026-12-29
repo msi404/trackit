@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import Avatar from "@atlaskit/avatar";
+import { ProfileAvatar } from "./ProfileAvatar";
 import { PageControls, usePage } from "./Pagination";
 import IconButton from "@atlaskit/button/icon/button";
 import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
@@ -64,25 +64,15 @@ function Priority({ value }: { value: Item["priority"] }) {
   );
 }
 
-function Assignee({ name }: { name: Item["assignee"] }) {
+function Assignee({ item }: { item: Item }) {
+  const name = item.assignee;
   if (!name) return unavailable;
   if (name === "Unassigned")
     return <span className="text-muted-foreground">{name}</span>;
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => Array.from(part)[0])
-    .join("")
-    .toUpperCase();
   return (
     <Tooltip content={name} tag="span">
       <span className="flex items-center gap-1.5">
-        <span aria-hidden className="shrink-0">
-          <Avatar size="small">
-            <span className="linked-initials">{initials}</span>
-          </Avatar>
-        </span>
+        <ProfileAvatar kind="assignees" id={item.key} name={name} size="small" />
         <bdi className="truncate">{name}</bdi>
       </span>
     </Tooltip>
@@ -104,7 +94,7 @@ const columns: {
   {
     name: "Assignee",
     width: 18,
-    render: (item) => <Assignee name={item.assignee} />,
+    render: (item) => <Assignee item={item} />,
   },
   {
     name: "Status",

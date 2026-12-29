@@ -6,8 +6,10 @@ publish = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+cc = "1"
 
 [dependencies]
+base64 = "0.22"
 tauri = { version = "2", features = [] }
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
@@ -19,7 +21,6 @@ reqwest = { version = "0.12", default-features = false, features = ["native-tls"
 tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "macros"] }
 futures-util = "0.3"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
-keyring = { version = "3", features = ["windows-native"] }
 uuid = "1"
 zeroize = "1"
 open = "5"
@@ -29,8 +30,16 @@ model2vec-rs = { version = "0.6.1", default-features = false, features = ["local
 # Select the tokenizer regex backend directly. model2vec-rs's bundled feature
 # also enables the esaxx C++ trainer, adding a MinGW DLL to the portable app.
 tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security_Credentials", "Win32_Security_Cryptography"] }
 chrono-tz = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security_Credentials", "Win32_Security_Cryptography"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+aes-gcm = { version = "0.10", features = ["zeroize"] }
+getrandom = "0.4"
 
 [dev-dependencies]
 wiremock = "0.6"

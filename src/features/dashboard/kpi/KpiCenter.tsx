@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import Button from "@atlaskit/button/default/button";
 import EmptyState from "@atlaskit/empty-state";
 import Heading from "@atlaskit/heading";
 import Lozenge from "@atlaskit/lozenge";
 import { Pressable } from "@atlaskit/primitives/compiled";
-import ProgressBar from "@atlaskit/progress-bar";
+import { token } from "@atlaskit/tokens";
 import SectionMessage from "@atlaskit/section-message";
 import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
@@ -12,6 +13,8 @@ import { PieChart, Pie } from "recharts";
 import type { Scorecard } from "@/types/kpi";
 import { ScorecardIcon } from "@/lib/icons";
 import { useDashboard } from "../context";
+import { ColoredProgressBar } from "../ColoredProgressBar";
+import { metricNames, scoreBands } from "./metrics";
 import { KpiInputs } from "./KpiInputs";
 import { PagedList } from "../Pagination";
 import { SprintReturns } from "./SprintReturns";
@@ -27,7 +30,6 @@ const tones = {
   Expected: "information",
   Excellent: "success",
 } as const;
-
 function Result({ card, review }: { card: Scorecard; review: () => void }) {
   const { sample, refreshing } = useDashboard();
   const score = card.overall ?? card.measured;
@@ -116,42 +118,24 @@ function Result({ card, review }: { card: Scorecard; review: () => void }) {
 
 function Breakdown({ card }: { card: Scorecard }) {
   const i = card.inputs;
-  const rows = [
-    [
-      "Sprint achievement",
-      display(i.done) + " of " + display(i.assigned) + " sub-tasks Done",
-    ],
-    [
-      "Quality",
-      display(i.reviewReturns) +
-        " review · " +
-        display(i.qaReturns) +
-        " QA returns this sprint",
-    ],
-    [
-      "Team sprint success",
-      display(i.teamDone) +
-        " of " +
-        display(i.teamTotal) +
-        " team sub-tasks Done",
-    ],
-    [
-      "Bug score",
-      "Bugs " +
-        display(i.bugs) +
-        " · Findings " +
-        display(i.findings) +
-        " (½ each)",
-    ],
-    [
-      "Daily worklog",
-      display(i.daysLogged) + " of " + display(i.workingDays) + " working days",
-    ],
-    [
-      "Manual assessment",
-      [i.lead, i.pm, i.reviewer].filter((v) => v !== null).length +
-        " of 3 assessor scores",
-    ],
+  const details = [
+    display(i.done) + " of " + display(i.assigned) + " sub-tasks Done",
+    display(i.reviewReturns) +
+      " review · " +
+      display(i.qaReturns) +
+      " QA returns this sprint",
+    display(i.teamDone) +
+      " of " +
+      display(i.teamTotal) +
+      " team sub-tasks Done",
+    "Bugs " +
+      display(i.bugs) +
+      " · Findings " +
+      display(i.findings) +
+      " (½ each)",
+    display(i.daysLogged) + " of " + display(i.workingDays) + " working days",
+    [i.lead, i.pm, i.reviewer].filter((v) => v !== null).length +
+      " of 3 assessor scores",
   ];
   return (
     <section className="panel min-w-0 px-5 py-4">
@@ -162,8 +146,9 @@ function Breakdown({ card }: { card: Scorecard }) {
         <span className="text-xs text-muted-foreground">Points / weight</span>
       </div>
       <ul className="divide-y">
-        {card.metrics.map(({ percent, weight, points }, index) => {
-          const [name, detail] = rows[index];
+        {card.metrics.map(({ percent, weight, points, level }, index) => {
+          const name = metricNames[index];
+          const detail = details[index];
           return (
             <li
               className="grid grid-cols-[minmax(0,1fr)_minmax(60px,24%)_80px] items-center gap-3 py-2.5"
@@ -180,9 +165,14 @@ function Breakdown({ card }: { card: Scorecard }) {
               ) : (
                 <div className="flex flex-col gap-1">
                   <span className="text-xs">{display(percent)}%</span>
-                  <ProgressBar
+                  <ColoredProgressBar
+                    color={
+                      level
+                        ? scoreBands[level].color
+                        : token("color.chart.neutral", "#98a4ba")
+                    }
                     value={percent / 100}
-                    ariaLabel={name + " score"}
+                    ariaLabel={name + " score" + (level ? ", " + level : "")}
                   />
                 </div>
               )}
@@ -194,9 +184,18 @@ function Breakdown({ card }: { card: Scorecard }) {
           );
         })}
       </ul>
-      <p className="border-t pt-3 text-xs text-muted-foreground">
-        Minimum 70 · Expected 85 · Excellent 95
-      </p>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
+        {Object.values(scoreBands).map(({ label, color }) => (
+          <span key={label} className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="size-2 rounded-full"
+              style={{ backgroundColor: color }}
+            />
+            {label}
+          </span>
+        ))}
+      </div>
     </section>
   );
 }
@@ -288,7 +287,10 @@ function Evidence({
             <div className="w-full pt-3">
               <p className="text-[13px] text-muted-foreground">
                 Your assigned sprint issues · Sunday to Thursday ·{" "}
-                {auto?.timezone}
+                {auto?.timezone} ·{" "}
+                <Link to="/worklog" className="report-link">
+                  View Worklog
+                </Link>
               </p>
               <PagedList items={calendar.days} noun="day" label="Worklog days">
                 {(days) => (

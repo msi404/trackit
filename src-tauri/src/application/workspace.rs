@@ -1,9 +1,9 @@
 //! Provider-independent records shared by the live reader and the encrypted cache.
 use super::{Link, Report, Sprint, Ticket, discussion::ConversationEngine, report};
-use crate::domain::{Comment, Event, HistoryError, Status};
+use crate::domain::{Comment, Event, HistoryError, Reply, Status};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Project {
@@ -99,6 +99,11 @@ impl Cache {
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Snapshot {
+    // Missing in snapshots saved before profile images were supported.
+    #[serde(default)]
+    pub avatars: Option<BTreeMap<String, String>>,
+    #[serde(default)]
+    pub worklogs: Option<super::worklog::Worklogs>,
     #[serde(default)]
     pub kpi: super::kpi::SprintData,
     pub scope: Scope,
@@ -124,8 +129,16 @@ impl Snapshot {
     }
 }
 
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct ProfileRefs {
+    pub comments: BTreeMap<String, String>,
+    pub assignees: BTreeMap<String, String>,
+}
+
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct WorkItem {
+    #[serde(default)]
+    pub profiles: ProfileRefs,
     #[serde(default)]
     pub kind: super::IssueType,
     #[serde(default)]
@@ -143,6 +156,13 @@ pub struct WorkItem {
 }
 
 impl WorkItem {
+    pub fn has_legacy_comments(&self) -> bool {
+        self.comments
+            .iter()
+            .flatten()
+            .any(|note| note.mentions.is_none())
+    }
+
     pub fn reuse_evidence(&mut self, prior: Self, now: DateTime<Utc>) -> bool {
         if prior.key != self.key
             || prior.updated.is_none()
@@ -150,12 +170,14 @@ impl WorkItem {
             || prior.created != self.created
             || prior.current != self.current
             || prior.comments.is_none()
+            || prior.has_legacy_comments()
             || ordered_history(&prior, now).is_err()
         {
             return false;
         }
         self.history = prior.history;
         self.comments = prior.comments;
+        self.profiles.comments = prior.profiles.comments;
         true
     }
 }
@@ -178,17 +200,52 @@ pub struct Note {
     pub actor: Option<String>,
     pub author: String,
     pub text: String,
+    pub mentions: Option<Vec<(usize, usize)>>,
+    pub parent_id: Option<String>,
+    pub addressed_to: Option<String>,
 }
 
-impl From<Note> for Comment {
-    fn from(note: Note) -> Self {
-        Self {
+// Old snapshots kept plain text. Only an isolated @name matching the
+// preceding author is a useful hint until Jira supplies structured data.
+fn legacy_mention(note: &Note, parent: &Comment) -> Option<(usize, usize)> {
+    let first = note.text.lines().next()?.trim_end();
+    (first.strip_prefix('@')? == parent.author
+        && parent.author != "Jira user"
+        && parent.author != note.author)
+        .then_some((0, first.len()))
+}
+
+fn comments(mut notes: Vec<Note>) -> Vec<Comment> {
+    let mut comment_ids = HashSet::new();
+    notes.retain(|note| comment_ids.insert(note.id.clone()));
+    notes.sort_by_key(|n| n.at);
+    let mut previous_actor = None;
+    let mut comments: Vec<Comment> = Vec::with_capacity(notes.len());
+    for note in notes {
+        let legacy = match (note.mentions.as_ref(), comments.last()) {
+            (None, Some(parent)) => legacy_mention(&note, parent),
+            _ => None,
+        };
+        let reply = note.parent_id.map(Reply::Parent).or_else(|| {
+            let parent = comments.last()?;
+            let addressed = legacy.is_some()
+                || (note.addressed_to.is_some() && note.addressed_to == previous_actor);
+            (addressed && (previous_actor.is_none() || note.actor != previous_actor))
+                .then(|| Reply::AddressedToPrevious(parent.id.clone()))
+        });
+        previous_actor = note.actor;
+        comments.push(Comment {
             id: note.id,
             at: note.at,
             author: note.author,
             text: note.text,
-        }
+            mentions: note
+                .mentions
+                .unwrap_or_else(|| legacy.into_iter().collect()),
+            reply,
+        });
     }
+    comments
 }
 
 pub struct Analysis {
@@ -303,17 +360,13 @@ fn normalize(item: WorkItem, as_of: DateTime<Utc>) -> Result<Ticket, HistoryErro
             at: h.at,
         });
     }
-    let mut notes = item.comments.unwrap_or_default();
-    let mut comment_ids = HashSet::new();
-    notes.retain(|note| comment_ids.insert(note.id.clone()));
-    notes.sort_by_key(|n| n.at);
     Ok(Ticket {
         kind: item.kind,
         key: item.key,
         title: item.title,
         events,
         links: item.links,
-        comments: notes.into_iter().map(Into::into).collect(),
+        comments: comments(item.comments.unwrap_or_default()),
     })
 }
 
@@ -322,6 +375,25 @@ mod tests {
     use super::*;
     use crate::domain::Reason;
     use chrono::Duration;
+
+    #[test]
+    fn legacy_snapshots_show_an_isolated_mention_before_sync() {
+        let notes: Vec<Note> = serde_json::from_value(serde_json::json!([
+            {"id":"1","at":"2026-12-20T12:00:00Z","author":"Maya Chen","text":"Question"},
+            {"id":"2","at":"2026-12-20T12:01:00Z","author":"Alex","text":"@Maya Chen\n\nOn it."},
+            {"id":"3","at":"2026-12-20T12:02:00Z","author":"Maya Chen","text":"@Alex thanks"},
+            {"id":"4","at":"2026-12-20T12:03:00Z","author":"Alex","text":"@Maya Chen\nText","mentions":[]}
+        ])).unwrap();
+        let result = comments(notes);
+        assert!(matches!(&result[1].reply, Some(Reply::AddressedToPrevious(id)) if id == "1"));
+        assert_eq!(result[1].mentions, [(0, 10)]);
+        assert_eq!(result[1].text, "@Maya Chen\n\nOn it.");
+        assert!(
+            result[2..]
+                .iter()
+                .all(|n| n.mentions.is_empty() && n.reply.is_none())
+        );
+    }
 
     #[test]
     fn preserves_all_authors_and_matches_an_explicit_correction_after_a_quick_exit() {
@@ -340,8 +412,12 @@ mod tests {
             actor: Some(actor.into()),
             author: actor.into(),
             text: text.into(),
+            mentions: Some(vec![]),
+            parent_id: None,
+            addressed_to: None,
         };
         let item = WorkItem {
+            profiles: Default::default(),
             kind: Default::default(),
             indicators: Default::default(),
             updated: None,
@@ -385,7 +461,7 @@ mod tests {
         let visits = &result.tickets[0].timeline.visits;
         let first = visits[1].review.as_ref().unwrap();
         assert_eq!(first.sources[0].comment_id, "note-140");
-        assert_eq!(first.reason, Reason::Uncategorized);
+        assert_eq!(first.reason, Reason::AccidentalMove);
         assert_eq!(
             visits[4].review.as_ref().unwrap().sources[0].comment_id,
             "note-700"
@@ -409,8 +485,12 @@ mod tests {
             actor: Some(actor.into()),
             author: "Tester".into(),
             text: "Bug found".into(),
+            mentions: Some(vec![]),
+            parent_id: None,
+            addressed_to: None,
         };
         let mut work = WorkItem {
+            profiles: Default::default(),
             kind: Default::default(),
             indicators: Default::default(),
             updated: None,
@@ -430,6 +510,7 @@ mod tests {
         assert!(
             normalize(
                 WorkItem {
+                    profiles: Default::default(),
                     kind: Default::default(),
                     indicators: Default::default(),
                     updated: None,

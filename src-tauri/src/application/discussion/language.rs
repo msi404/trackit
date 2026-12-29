@@ -48,7 +48,7 @@ patterns! {
         r"بانتظار",
     ],
     Accidental => [
-        r"by mistake|in error|accidental(?:ly)?",
+        r"by mistake|in error|accidental(?:ly)?|mistakenly|unintentionally",
         r"wrong status|misclick(?:ed)?|بالخطا|عن طريق الخطا",
         r"بالغلط|سهوا",
     ],
@@ -113,6 +113,11 @@ patterns! {
         r"(?:no|without) (?:further )?(?:changes? required|fixes? required|clarification)",
         r"(?:is|are) (?:already )?(?:answered|clear)",
         r"not (?:a )?business (?:question|decision)",
+        r"not (?:an? )?(?:accident|mistake|accidental|misclick|dependency|blocker|environment issue|deployment delay)|not by mistake",
+        r"no (?:dependency|blocker|deployment delay|access issue)|no longer (?:need|missing)|not missing",
+        r"not (?:moved|an? (?:test )?environment (?:issue|outage))|did not move|didn t move|(?:do not|don t|does not|doesn t) need",
+        r"no (?:test )?environment (?:issue|outage)|no (?:missing|need for) (?:permissions?|access|test data)|not a deployment issue",
+        r"ليس بالخطا|لا ننتظر|لا يوجد عائق",
         r"لم يتم تكرار|لا توجد مشكلة|لا نحتاج",
     ],
     Decision => [
@@ -222,9 +227,37 @@ patterns! {
         r"ليست? (?:من|في) (?:الباك اند|الباكند|الخادم)",
     ],
     Environment => [
-        r"(?:test|qa|staging|dev) environment (?:is )?(?:down|broken|unavailable|offline|misconfigured)",
-        r"(?:test data|credentials) (?:are |is )?(?:missing|invalid|unavailable)",
-        r"environment (?:issue|outage)|بيئة الاختبار (?:متوقفة|لا تعمل)",
+        r"(?:test|qa|staging|uat|dev) (?:environment|env|server) (?:is |was )?(?:still )?(?:down|broken|unavailable|offline|misconfigured|unstable|not working|not ready|not available|unreachable)",
+        r"(?:waiting for|awaiting) (?:the )?(?:test|qa|staging|uat|dev) (?:environment|env|server) (?:to be ready|to come back|to recover)",
+        r"(?:staging|uat) is (?:down|offline|unavailable)|environment (?:issue|outage|is down)",
+        r"بيئة (?:الاختبار|الفحص|التست) (?:متوقفة|لا تعمل|غير متاحة|معطلة)",
+    ],
+    Access => [
+        r"(?:no|missing|need|needs|without|lack|waiting for|awaiting|requesting) (?:the |a |an )?(?:vpn |qa |test |required )?(?:access|permissions?|credentials|test account)",
+        r"(?:do not|don t|doesn t|does not) have (?:the )?(?:access|permissions?|credentials)",
+        r"(?:access|permission) (?:was |is )?denied (?:to|for) (?:the )?(?:test environment|qa environment|staging|vpn|uat|dev environment)",
+        r"(?:credentials|permissions?|test account|access) (?:are |is |was )?(?:missing|invalid|unavailable|not granted|not provided|not configured|pending)",
+        r"(?:cannot|can t|unable to) access (?:the )?(?:test environment|qa environment|staging|vpn|uat|dev environment)",
+        r"(?:grant|provide|share|send|give) (?:us |me |the )?(?:test |qa )?(?:access|credentials|permissions?)",
+        r"لا (?:املك|توجد|تتوفر) (?:لدي )?(?:صلاحية|صلاحيات|الصلاحيات)|(?:احتاج|نحتاج|بانتظار) (?:منح |تفعيل )?(?:صلاحيات|صلاحية|الصلاحيات|بيانات الدخول)",
+    ],
+    TestData => [
+        r"(?:test|testing|seed|sample) data (?:is |are |was )?(?:missing|invalid|unavailable|incomplete|not available|not ready|not provided)",
+        r"(?:missing|need|needs|no|without|waiting for|awaiting|provide|share|send|prepare) (?:the |more |some |valid )?(?:test|testing|seed|sample) data",
+        r"بيانات (?:الاختبار|الفحص|التست) (?:غير متوفرة|غير متاحة|ناقصة|مفقودة)|(?:نحتاج|احتاج|بانتظار) (?:توفير )?بيانات (?:الاختبار|الفحص|التست)",
+    ],
+    Deployment => [
+        r"(?:awaiting|waiting for|waiting on|pending|blocked by|blocked on|until) (?:the |a |an )?(?:next |qa |dev |uat |staging |backend |frontend )?(?:deploy|deployment|release|rollout)",
+        r"(?:waiting for|awaiting|blocked until|until)(?: [a-z0-9]+){0,9} (?:deployed|deploy|released|published)",
+        r"(?:fix|build|changes?|patch|feature|ticket|version|code) (?:is |has |have |was |are )?not (?:yet )?(?:been )?(?:deployed|released|published)",
+        r"(?:hasn t|haven t) been deployed|not deployed yet",
+        r"(?:deployment|rollout|release) (?:is |was )?(?:pending|delayed|blocked|delay)|not yet deployed",
+        r"(?:بانتظار|ننتظر|لحين) (?:رفع|نشر|النشر|التحديث|الديبلوي)|لم يتم (?:نشر|رفع) (?:التحديث|التعديلات|النسخة)",
+    ],
+    Blocker => [
+        r"(?:blocked by|blocked on|depends on|waiting for|waiting on|awaiting|pending until) (?:the |a |another )?(?:ticket|task|service|dependency|integration|vendor|external service|third party|api|backend|frontend|other team|another team)",
+        r"(?:external|upstream|unresolved) dependency|dependency (?:is )?blocking|blocking ticket|ticket (?:is )?blocking (?:us|this|testing)",
+        r"(?:بانتظار|ننتظر|متوقف علي|متوقف على) (?:حل )?(?:التذكرة|الفريق|خدمة|المزود|الباك اند|الباكند|الواجهة|ticket)",
     ],
     External => [
         r"third party|external (?:service|vendor|provider)",
@@ -268,7 +301,14 @@ fn statement(raw: &str, out: &mut Evidence) {
     out.follow_up |= has(Hint::FollowUp);
     out.mentions_pending |= has(Hint::Pending);
     out.retrospective |= has(Hint::Retrospective);
-    if has(Hint::Accidental) && (has(Hint::Pending) || text.contains("moved")) {
+    if has(Hint::Accidental)
+        && (has(Hint::Pending)
+            || text.split_whitespace().any(|word| word == "moved")
+            || text.contains("accidental move"))
+        && !question
+        && !has(Hint::Negated)
+        && !has(Hint::Uncertain)
+    {
         out.signals.insert(Correction);
         return;
     }
@@ -281,9 +321,9 @@ fn statement(raw: &str, out: &mut Evidence) {
     if has(Hint::Dispute) && !question {
         out.signals.insert(Disputed);
     }
-    let dependency = has(Hint::Delay) && !has(Hint::Negated) && !question;
+    let dependency = has(Hint::Delay) && !has(Hint::Negated) && !question && !has(Hint::Uncertain);
     let decision = has(Hint::Decision)
-        || (request && has(Hint::Requirement))
+        || (request && has(Hint::Requirement) && !has(Hint::Access))
         || ((has(Hint::Choice)
             || (question && text.starts_with("should ") && text.contains(" be ")))
             && !has(Hint::Testing));
@@ -297,15 +337,47 @@ fn statement(raw: &str, out: &mut Evidence) {
         return;
     }
     if !has(Hint::Negated) {
+        // Requests for actual access or data differ from questions about how to test.
+        let direct_request = text.starts_with("can you ")
+            || text.starts_with("could you ")
+            || text.starts_with("please ")
+            || text.starts_with("هل يمكنك ");
+        let asserted = !has(Hint::Uncertain) && (!question || direct_request);
+        let access = asserted && has(Hint::Access);
+        let data = asserted && has(Hint::TestData);
+        let environment = asserted && has(Hint::Environment);
+        let deployment = asserted && !question && has(Hint::Deployment);
+        let obstacle = access || data || environment || deployment;
+        for (present, signal) in [
+            (access, AccessRequired),
+            (data, TestDataRequired),
+            (environment, EnvironmentUnavailable),
+            (deployment, AwaitingDeployment),
+        ] {
+            if present {
+                out.signals.insert(signal);
+            }
+        }
+        if asserted
+            && !question
+            && !decision
+            && !clarification
+            && !obstacle
+            && (has(Hint::Blocker)
+                || (dependency
+                    && (has(Hint::Backend) || has(Hint::Frontend) || has(Hint::External))))
+        {
+            out.signals.insert(Blocker);
+        }
         if decision {
             out.signals.insert(Decision);
-        } else if clarification {
+        } else if clarification && !obstacle {
             out.signals.insert(Clarification);
         }
-        if dependency && !decision && !clarification || has(Hint::Environment) {
+        if dependency && !decision && !clarification && !out.has(Blocker) {
             out.signals.insert(Dependency);
         }
-        if has(Hint::Environment) {
+        if environment {
             out.signals.insert(Context(Area::TestEnvironment));
         } else if dependency && has(Hint::External) {
             out.signals.insert(Context(Area::External));
@@ -325,6 +397,10 @@ fn statement(raw: &str, out: &mut Evidence) {
                     out.signals.insert(Context(area));
                 }
             }
+        }
+        // A failed attempt caused by missing prerequisites is not a product defect.
+        if access || data || environment || (deployment && !has(Hint::Failure)) {
+            return;
         }
     }
     if has(Hint::Negated) || has(Hint::Dispute) || has(Hint::Environment) || has(Hint::Uncertain) {
@@ -350,6 +426,7 @@ fn statement(raw: &str, out: &mut Evidence) {
     } else if !decision
         && !clarification
         && !dependency
+        && !out.has(Blocker)
         && !expected
         && !actual
         && (request || has(Hint::Outcome))
@@ -383,6 +460,56 @@ fn blocker_area(link: &Link) -> Option<Area> {
     }
 }
 
+fn authored_lines(text: &str) -> impl Iterator<Item = &str> {
+    let mut code = false;
+    text.lines().map(str::trim).filter(move |line| {
+        if line.starts_with("```") {
+            code = !code;
+            return false;
+        }
+        !code && !line.starts_with('>') && !line.is_empty()
+    })
+}
+
+/// A progress report can occur under any workflow status, independently of
+/// whether it also explains a Pending visit. Never infer an actual transition.
+pub(crate) fn is_status_update(text: &str) -> bool {
+    static UPDATES: LazyLock<RegexSet> = LazyLock::new(|| {
+        RegexSet::new([
+            r"\b(?:work|implementation|changes|fix|integration|development|testing|verification|review|deployment|task|ticket|frontend|backend|feature|patch|build) (?:is |are |has been |have been |was |were )?(?:already |now |partially |still )?(?:covered|done|complete|completed|implemented|in place|in progress|underway|ready|deployed|merged|finished|blocked|on hold)\b",
+            r"\b(?:i|we) (?:have |ve |am |are |m |re )?(?:already |now |currently )?(?:completed|implemented|finished|fixed|deployed|merged|verified|retested|working on|testing|investigating|addressed|blocked by|waiting for)\b",
+            r"\b(?:fix|patch|build|change) (?:has |is |was )?(?:shipped|released|live)\b",
+            r"^(?:implemented|completed|finished|merged|fixed|resolved|in progress|status update|progress update|work completed)\b",
+            r"\b(?:still needs? to be (?:updated|implemented|completed|fixed|tested|deployed)|remaining work|work in progress|ready for (?:qa|testing|retest|review|deployment)|tested locally|no longer reproducible)\b",
+            r"\b(?:qa|test|testing|retest|verification|validation|regression)(?: results?| outcome)? (?:has |is |now )?(?:passed|failed|successful|completed|inconclusive|blocked)\b",
+            r"\b(?:retested|tested|verified|deployed) (?:on|in|to|against) (?:the )?(?:dev|development|qa|test|testing|uat|staging|production|prod)\b",
+            r"\b(?:تم (?:انجاز|تنفيذ|اكمال|تحديث|نشر|اختبار|فحص|اصلاح|حل|اعادة اختبار|اعادة فحص)|جاري (?:العمل|التنفيذ|الاختبار|الفحص)|قيد (?:التنفيذ|الاختبار|المراجعة)|جاهز[ة]? (?:للفحص|للاختبار|للمراجعة)|نتيجة (?:الاختبار|الفحص) (?:ناجح[ة]?|فشل)|لم تعد المشكلة تظهر)\b",
+        ]).expect("validated progress report patterns")
+    });
+    authored_lines(text).any(|line| {
+        line.split_inclusive(['.', '!', '?', '؟', ';', '؛'])
+            .any(|part| {
+                if part.ends_with(['?', '؟']) {
+                    return false;
+                }
+                let statement = normalize(part);
+                ![
+                    "if ",
+                    "when ",
+                    "please ",
+                    "can you ",
+                    "could you ",
+                    "is the ",
+                    "هل ",
+                    "يرجى ",
+                ]
+                .iter()
+                .any(|prefix| statement.starts_with(prefix))
+                    && UPDATES.is_match(&statement)
+            })
+    })
+}
+
 pub(super) fn read(text: &str, links: &[Link]) -> Evidence {
     static KEY: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?i)\b[a-z][a-z0-9_]*-[0-9]+\b").unwrap());
@@ -390,15 +517,7 @@ pub(super) fn read(text: &str, links: &[Link]) -> Evidence {
     let mut out = Evidence::default();
     // Keep each statement's topic separate. A blocker elsewhere in the same
     // post must not turn an unrelated key or an API project prefix into a cause.
-    let mut code = false;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with("```") {
-            code = !code;
-            continue;
-        }
-        if code || line.starts_with('>') {
-            continue;
-        }
+    for line in authored_lines(text) {
         // A Jira smart link can contain several dots and a query string.
         // Keep its issue key in the same sentence without inspecting the URL.
         let line = URL.replace_all(line, |url: &regex::Captures| {
@@ -423,7 +542,7 @@ pub(super) fn read(text: &str, links: &[Link]) -> Evidence {
                         continue;
                     };
                     out.keys.insert(link.key.clone());
-                    if claim.has(Dependency)
+                    if (claim.has(Dependency) || claim.has(Blocker))
                         && link.relation.to_ascii_lowercase().contains("blocked by")
                         && let Some(area) = blocker_area(link)
                     {

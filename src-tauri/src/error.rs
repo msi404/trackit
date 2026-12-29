@@ -30,17 +30,17 @@ pub enum AppError {
     Kpi(crate::domain::kpi::Invalid),
     #[error("Enter a Jira Cloud site such as team.atlassian.net.")]
     Site,
-    #[error("Windows sign-in was cancelled.")]
+    #[error("Jira sign-in was cancelled.")]
     Cancelled,
-    #[error("Could not open the Windows credentials prompt.")]
+    #[error("Could not open the system credentials prompt.")]
     Prompt,
-    #[error("Enter your Atlassian email and a scoped Jira API token in the Windows prompt.")]
+    #[error("Enter your Atlassian email and a scoped Jira API token in the system prompt.")]
     Credentials,
     #[error("Connect Jira to load or refresh tickets.")]
     Disconnected,
-    #[error("Windows Credential Manager could not read or save the connection.")]
+    #[error("The system credential store could not read or save the connection.")]
     Vault,
-    #[error("The saved workspace could not be opened or saved for this Windows user.")]
+    #[error("The saved workspace could not be opened or saved for this user.")]
     Storage,
     #[error(
         "Jira rejected the credentials. Check the site, email, token and expiration, then reconnect."
@@ -52,7 +52,7 @@ pub enum AppError {
     NotFound,
     #[error("Jira is limiting requests. Wait a moment and try again.")]
     RateLimit,
-    #[error("Cannot reach Jira. Check your connection and try again.")]
+    #[error("Cannot reach Jira right now.")]
     Network,
     #[error("Jira returned incomplete or unexpected data. Refresh to try again.")]
     InvalidResponse,
@@ -66,7 +66,17 @@ pub enum AppError {
 
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_string())
+        use serde::ser::SerializeStruct;
+        let kind = match self {
+            Self::Unauthorized | Self::Disconnected => "authentication",
+            Self::Network => "network",
+            Self::RateLimit => "rateLimit",
+            _ => "other",
+        };
+        let mut error = serializer.serialize_struct("AppError", 2)?;
+        error.serialize_field("kind", kind)?;
+        error.serialize_field("message", &self.to_string())?;
+        error.end()
     }
 }
 

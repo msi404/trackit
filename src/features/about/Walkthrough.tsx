@@ -14,7 +14,7 @@ const steps = [
   {
     icon: ClockIcon,
     title: "Rebuild the timeline",
-    text: "Trackit reads Jira’s status changes and adds up every visit. Tickets that never entered Pending skip comment analysis.",
+    text: "Trackit reads Jira’s status changes and adds up every visit. A Status badge marks a progress report or QA result at any stage. Only Pending visits get a suggested reason.",
   },
   {
     icon: CommentIcon,

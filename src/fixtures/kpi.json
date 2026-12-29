@@ -9,7 +9,7 @@
       "teamTotal": 30,
       "bugs": 0,
       "findings": 0,
-      "daysLogged": 8,
+      "daysLogged": 2,
       "workingDays": 9,
       "lead": null,
       "pm": null,
@@ -68,12 +68,6 @@
             "2026-12-23"
           ],
           "logged": [
-            "2026-12-13",
-            "2026-12-14",
-            "2026-12-15",
-            "2026-12-16",
-            "2026-12-17",
-            "2026-12-20",
             "2026-12-22",
             "2026-12-23"
           ]
@@ -110,7 +104,7 @@
       "teamTotal": 30,
       "bugs": 0,
       "findings": 0,
-      "daysLogged": 8,
+      "daysLogged": 2,
       "workingDays": 9,
       "lead": 90.0,
       "pm": 85.0,
@@ -120,37 +114,43 @@
       {
         "weight": 40,
         "percent": 25.0,
+        "level": "Below minimum",
         "points": 10.0
       },
       {
         "weight": 20,
         "percent": 66.66666666666667,
+        "level": "Below minimum",
         "points": 13.333333333333336
       },
       {
         "weight": 10,
         "percent": 76.66666666666667,
+        "level": "Minimum",
         "points": 7.666666666666668
       },
       {
         "weight": 10,
         "percent": 100.0,
+        "level": "Excellent",
         "points": 10.0
       },
       {
         "weight": 10,
-        "percent": 88.88888888888889,
-        "points": 8.88888888888889
+        "percent": 22.22222222222222,
+        "level": "Below minimum",
+        "points": 2.2222222222222223
       },
       {
         "weight": 10,
         "percent": 89.0,
+        "level": "Expected",
         "points": 8.9
       }
     ],
     "insufficient": false,
-    "measured": 55.432098765432094,
-    "overall": 58.788888888888884,
+    "measured": 48.02469135802469,
+    "overall": 52.12222222222222,
     "level": "Below minimum"
   },
   {
@@ -163,7 +163,7 @@
       "teamTotal": 30,
       "bugs": 0,
       "findings": 0,
-      "daysLogged": 8,
+      "daysLogged": 2,
       "workingDays": 9,
       "lead": null,
       "pm": null,
@@ -201,12 +201,6 @@
             "2026-12-09"
           ],
           "logged": [
-            "2026-11-29",
-            "2026-11-30",
-            "2026-12-01",
-            "2026-12-02",
-            "2026-12-03",
-            "2026-12-06",
             "2026-12-08",
             "2026-12-09"
           ]
@@ -237,7 +231,7 @@
       "teamTotal": 30,
       "bugs": 0,
       "findings": 0,
-      "daysLogged": 8,
+      "daysLogged": 2,
       "workingDays": 9,
       "lead": 90.0,
       "pm": 85.0,
@@ -247,31 +241,37 @@
       {
         "weight": 40,
         "percent": 100.0,
+        "level": "Excellent",
         "points": 40.0
       },
       {
         "weight": 20,
         "percent": 66.66666666666667,
+        "level": "Below minimum",
         "points": 13.333333333333336
       },
       {
         "weight": 10,
         "percent": 76.66666666666667,
+        "level": "Minimum",
         "points": 7.666666666666668
       },
       {
         "weight": 10,
         "percent": 100.0,
+        "level": "Excellent",
         "points": 10.0
       },
       {
         "weight": 10,
-        "percent": 88.88888888888889,
-        "points": 8.88888888888889
+        "percent": 22.22222222222222,
+        "level": "Below minimum",
+        "points": 2.2222222222222223
       },
       {
         "weight": 10,
         "percent": 89.0,
+        "level": "Expected",
         "points": 8.9
       }
     ],

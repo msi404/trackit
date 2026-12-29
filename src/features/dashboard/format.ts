@@ -23,6 +23,12 @@ export const reasonColors: Record<Reason, string> = {
   Bug: token("color.chart.danger", "#ed7772"),
   Clarification: token("color.chart.brand", "#5375ec"),
   "Business question": token("color.chart.teal.bold", "#20baa4"),
+  "Dependency blocker": token("color.chart.purple.bolder", "#9166dc"),
+  "Test environment": token("color.chart.green.bold", "#57b16b"),
+  "Missing access": token("color.chart.magenta.bold", "#da68ad"),
+  "Missing test data": token("color.chart.yellow.bold", "#ddbc37"),
+  "Deployment delay": token("color.chart.orange.bolder", "#e47c38"),
+  "Accidental move": token("color.chart.blue.boldest", "#184ca0"),
   Uncategorized: token("color.chart.neutral", "#98a4ba"),
 };
 

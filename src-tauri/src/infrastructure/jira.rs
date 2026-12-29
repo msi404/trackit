@@ -1,8 +1,10 @@
 //! Read-only Jira Cloud REST v3. Never follow redirects or use a site-supplied URL for credentials.
+mod avatars;
 mod convert;
 mod metrics;
 #[cfg(test)]
 mod tests;
+mod worklogs;
 
 use super::credentials::Credentials;
 use crate::{
@@ -138,19 +140,17 @@ impl Jira {
             .user_agent(concat!(
                 "Trackit/",
                 env!("CARGO_PKG_VERSION"),
-                " (Windows, read-only)"
+                " (desktop, read-only)"
             ))
             .build()
             .map_err(|_| AppError::Network)?;
-        let response = http
-            .get(format!("https://{site}/_edge/tenant_info"))
-            .send()
+        // Tenant discovery is unauthenticated, so it cannot reject a token.
+        let tenant = Self::read_json(|| http.get(format!("https://{site}/_edge/tenant_info")))
             .await
-            .map_err(|_| AppError::Network)?;
-        if !response.status().is_success() {
-            return Err(AppError::Site);
-        }
-        let tenant = response.json::<Value>().await.map_err(|_| AppError::Site)?;
+            .map_err(|error| match error {
+                AppError::Network | AppError::RateLimit => error,
+                _ => AppError::Site,
+            })?;
         let cloud = tenant["cloudId"]
             .as_str()
             .and_then(|s| Uuid::parse_str(s).ok())
@@ -173,46 +173,55 @@ impl Jira {
 
     async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
         let url = format!("{}/{path}", self.base);
-        for attempt in 0..=1 {
-            let response = self
-                .http
+        Self::read_json(|| {
+            self.http
                 .get(&url)
                 .query(query)
                 .basic_auth(&self.auth.email, Some(&self.auth.token))
                 .header("Accept", "application/json")
-                .send()
-                .await
-                .map_err(|_| AppError::Network)?;
-            let status = response.status();
-            if status.is_success() {
-                return response
-                    .json::<Value>()
-                    .await
-                    .map_err(|_| AppError::InvalidResponse);
-            }
-            if attempt == 0 && (status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error())
-            {
-                let delay = response
-                    .headers()
-                    .get("retry-after")
-                    .and_then(|v| v.to_str().ok())
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(2);
-                if delay <= 5 {
-                    tokio::time::sleep(Duration::from_secs(delay)).await;
-                    continue;
+        })
+        .await
+    }
+
+    // Retry just the failed GET, never the entire snapshot or a sign-in prompt.
+    async fn read_json(request: impl Fn() -> reqwest::RequestBuilder) -> Result<Value> {
+        let mut retried = false;
+        loop {
+            let mut delay = 1;
+            let error = match request().send().await {
+                Err(_) => AppError::Network,
+                Ok(response) if response.status().is_success() => match response.bytes().await {
+                    Ok(bytes) => {
+                        return serde_json::from_slice(&bytes)
+                            .map_err(|_| AppError::InvalidResponse);
+                    }
+                    Err(_) => AppError::Network,
+                },
+                Ok(response) => {
+                    let error = match response.status() {
+                        StatusCode::UNAUTHORIZED => return Err(AppError::Unauthorized),
+                        StatusCode::FORBIDDEN => return Err(AppError::Forbidden),
+                        StatusCode::NOT_FOUND => return Err(AppError::NotFound),
+                        StatusCode::TOO_MANY_REQUESTS => AppError::RateLimit,
+                        StatusCode::REQUEST_TIMEOUT => AppError::Network,
+                        s if s.is_server_error() => AppError::Network,
+                        _ => return Err(AppError::InvalidResponse),
+                    };
+                    delay = response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or(2);
+                    error
                 }
+            };
+            if retried || delay > 5 {
+                return Err(error);
             }
-            return Err(match status {
-                StatusCode::UNAUTHORIZED => AppError::Unauthorized,
-                StatusCode::FORBIDDEN => AppError::Forbidden,
-                StatusCode::NOT_FOUND => AppError::NotFound,
-                StatusCode::TOO_MANY_REQUESTS => AppError::RateLimit,
-                s if s.is_server_error() => AppError::Network,
-                _ => AppError::InvalidResponse,
-            });
+            retried = true;
+            tokio::time::sleep(Duration::from_secs(delay)).await;
         }
-        Err(AppError::Network)
     }
 
     /// Offset pagination for projects, changelogs and issue comments.
@@ -384,7 +393,16 @@ impl Jira {
         if item.history.is_some() {
             let comments = self.pages(&format!("issue/{id}/comment"), "comments").await;
             item.comments = match comments {
-                Ok(records) => convert::notes(records).ok(),
+                Ok(records) => {
+                    item.profiles.comments = records
+                        .iter()
+                        .filter_map(|record| {
+                            let id = convert::required(&record["id"]).ok()?;
+                            Some((id.to_owned(), avatars::photo(&record["author"])?))
+                        })
+                        .collect();
+                    convert::notes(records).ok()
+                }
                 Err(AppError::Forbidden | AppError::NotFound | AppError::InvalidResponse) => None,
                 Err(e) => return Err(e),
             };
@@ -424,6 +442,7 @@ impl Jira {
     // context in batches, without loading linked histories or adding tickets.
     async fn complete_links(&self, issues: &mut [WorkItem]) -> Result<()> {
         let mut by_key = BTreeMap::<String, Vec<_>>::new();
+        let mut photos = BTreeMap::new();
         for link in issues.iter_mut().flat_map(|issue| &mut issue.links) {
             if link.assignee.is_some()
                 && link.priority.is_some()
@@ -453,8 +472,24 @@ impl Jira {
                     && let Some(links) = by_key.get_mut(key)
                 {
                     for link in links {
+                        if link.assignee.is_none()
+                            && let Some(photo) = avatars::photo(&item["fields"]["assignee"])
+                        {
+                            photos.insert(key.to_owned(), photo);
+                        }
                         convert::fill_link(link, &item["fields"]);
                     }
+                }
+            }
+        }
+        for issue in issues {
+            for link in &issue.links {
+                if let Some(photo) = photos.get(&link.key) {
+                    issue
+                        .profiles
+                        .assignees
+                        .entry(link.key.clone())
+                        .or_insert_with(|| photo.clone());
                 }
             }
         }
@@ -476,7 +511,11 @@ impl Jira {
     pub async fn needs_sync(&self, saved: &Snapshot, now: chrono::DateTime<Utc>) -> Result<bool> {
         // Changes to team totals, linked tickets and the working day need
         // not touch any personal ticket. Reconcile those periodically too.
-        if saved.minute_precision || now - saved.as_of >= chrono::Duration::minutes(15) {
+        if saved.avatars.is_none()
+            || saved.minute_precision
+            || saved.issues.iter().any(WorkItem::has_legacy_comments)
+            || now - saved.as_of >= chrono::Duration::minutes(15)
+        {
             return Ok(true);
         }
         let (_, jql) = Self::scope_query(&saved.scope)?;
@@ -515,7 +554,8 @@ impl Jira {
         scope: Scope,
         progress: impl Fn(usize, usize),
     ) -> Result<Snapshot> {
-        self.read_scope(scope, BTreeMap::new(), progress).await
+        self.read_scope(scope, BTreeMap::new(), BTreeMap::new(), progress)
+            .await
     }
 
     // The caller owns a private copy of the encrypted cache. Commit only
@@ -552,7 +592,7 @@ impl Jira {
                     let mut fresh = self.work_item(raw, None).await?;
                     self.complete_links(std::slice::from_mut(&mut fresh))
                         .await?;
-                    if fresh == *previous {
+                    if fresh == *previous && saved.avatars.is_some() {
                         return Ok(false);
                     }
                     *previous = fresh;
@@ -562,12 +602,22 @@ impl Jira {
             }
             _ => {}
         }
-        let prior = std::mem::take(&mut saved.issues)
-            .into_iter()
-            .map(|item| (item.key.clone(), item))
-            .collect();
+        // Re-read old comments once so cached revisions gain author photos.
+        let prior = if saved.avatars.is_some() {
+            std::mem::take(&mut saved.issues)
+                .into_iter()
+                .map(|item| (item.key.clone(), item))
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
         let mut next = self
-            .read_scope(saved.scope.clone(), prior, |_, _| {})
+            .read_scope(
+                saved.scope.clone(),
+                prior,
+                saved.avatars.take().unwrap_or_default(),
+                |_, _| {},
+            )
             .await?;
         next.kpi.refresh_draft(std::mem::take(&mut saved.kpi));
         *saved = next;
@@ -578,13 +628,15 @@ impl Jira {
         &self,
         mut scope: Scope,
         mut prior: BTreeMap<String, WorkItem>,
+        cached_photos: BTreeMap<String, String>,
         progress: impl Fn(usize, usize),
     ) -> Result<Snapshot> {
         let (project, jql) = Self::scope_query(&scope)?;
         let mut fields = ISSUE_FIELDS.to_owned();
         if scope.sprint.is_some() {
-            fields.push_str(",labels,worklog");
+            fields.push_str(",labels");
         }
+        fields.push_str(",worklog,timeoriginalestimate,timetracking,timespent");
         let sprint_field = self.scope_fields(&scope, &mut fields).await?;
         if scope.sprint.is_some()
             && let Some(custom) = self.custom_fields.get()
@@ -603,10 +655,18 @@ impl Jira {
         let mut kpi = crate::application::kpi::SprintData::default();
         let total = items.len();
         progress(0, total);
+        let worklogs = self.worklogs(&items).await?;
         if let Some(sprint) = &mut scope.sprint {
             kpi.observed = Some(
-                self.sprint_metrics(project, sprint, sprint_field.as_deref(), &items, Utc::now())
-                    .await?,
+                self.sprint_metrics(
+                    project,
+                    sprint,
+                    sprint_field.as_deref(),
+                    &items,
+                    &worklogs,
+                    Utc::now(),
+                )
+                .await?,
             );
         }
         let mut work = stream::iter(items)
@@ -628,7 +688,10 @@ impl Jira {
         if let Some(observed) = &mut kpi.observed {
             observed.count_returns(&issues, as_of);
         }
+        let avatars = avatars::load(&self.http, &issues, cached_photos).await;
         Ok(Snapshot {
+            avatars: Some(avatars),
+            worklogs: Some(worklogs),
             kpi,
             scope,
             as_of,

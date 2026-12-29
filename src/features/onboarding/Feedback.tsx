@@ -17,11 +17,28 @@ export function Feedback({
     );
   const error = c.error || c.refresh.error;
   if (!error) return null;
+  const network = error.kind === "network";
+  const scope = c.current?.scope;
+  const canRetry = network && scope && !c.step && c.data?.connected;
   return (
-    <div role="alert">
-      <SectionMessage appearance="error">
-        {error} {c.current && "Your saved snapshot is still available."}
-        {c.step !== "connect" && (
+    <div role={network ? "status" : "alert"}>
+      <SectionMessage appearance={network ? "warning" : "error"}>
+        {error.message} {c.current && "Your saved snapshot is still available."}{" "}
+        {canRetry && (
+          <>
+            {c.refresh.enabled
+              ? "Trackit will retry automatically with your existing connection."
+              : "You can retry with your existing connection."}{" "}
+            <Button
+              spacing="compact"
+              isDisabled={c.refresh.offline || c.refresh.checking}
+              onClick={() => (c.error ? c.sync(scope) : c.refresh.retry())}
+            >
+              Retry now
+            </Button>
+          </>
+        )}
+        {error.kind === "authentication" && c.step !== "connect" && (
           <Button
             appearance="subtle"
             spacing="compact"

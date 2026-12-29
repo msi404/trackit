@@ -97,18 +97,34 @@ pub(super) fn changes(records: Vec<Value>) -> Result<Vec<Change>> {
     Ok(changes)
 }
 
+#[derive(Default)]
+struct Body {
+    text: String,
+    mentions: Vec<(usize, usize)>,
+    addressed_to: Option<String>,
+}
+
 /// Render Atlassian Document Format as plain text. Never fetch attachments or embed remote HTML.
-fn plain(node: &Value, out: &mut String) {
+fn plain(node: &Value, body: &mut Body) {
+    let out = &mut body.text;
     let kind = node["type"].as_str().unwrap_or_default();
     match kind {
         "text" => out.push_str(node["text"].as_str().unwrap_or_default()),
-        "mention" => out.push_str(node["attrs"]["text"].as_str().unwrap_or("@user")),
+        "mention" => {
+            let attrs = &node["attrs"];
+            let start = out.len();
+            if out.trim().is_empty() {
+                body.addressed_to = required(&attrs["id"]).ok().map(str::to_owned);
+            }
+            out.push_str(attrs["text"].as_str().unwrap_or("@user"));
+            body.mentions.push((start, out.len()));
+        }
         "emoji" => out.push_str(node["attrs"]["shortName"].as_str().unwrap_or_default()),
         "hardBreak" => out.push('\n'),
         "blockquote" | "codeBlock" => {
             // Preserve quoted/code content for the reader, but mark the block
             // so the classifier doesn't interpret it as the author's claim.
-            let mut block = String::new();
+            let mut block = Body::default();
             for child in node["content"].as_array().into_iter().flatten() {
                 plain(child, &mut block);
             }
@@ -117,12 +133,23 @@ fn plain(node: &Value, out: &mut String) {
             }
             if kind == "codeBlock" {
                 out.push_str("```\n");
-                out.push_str(block.trim_end());
+                out.push_str(block.text.trim_end());
                 out.push_str("\n```\n");
             } else {
-                for line in block.lines() {
+                let mut mentions = block.mentions.into_iter().peekable();
+                let mut pos = 0;
+                for line in block.text.split_inclusive('\n') {
                     out.push_str("> ");
-                    out.push_str(line);
+                    let shift = out.len() - pos;
+                    pos += line.len();
+                    while let Some((start, end)) = mentions.next_if(|&(_, end)| end <= pos) {
+                        body.mentions.push((start + shift, end + shift));
+                    }
+                    out.push_str(
+                        line.strip_suffix("\r\n")
+                            .or_else(|| line.strip_suffix('\n'))
+                            .unwrap_or(line),
+                    );
                     out.push('\n');
                 }
             }
@@ -133,12 +160,12 @@ fn plain(node: &Value, out: &mut String) {
         }
         _ => {
             for child in node["content"].as_array().into_iter().flatten() {
-                plain(child, out);
+                plain(child, body);
             }
             if matches!(kind, "paragraph" | "heading" | "listItem" | "tableRow")
-                && !out.ends_with('\n')
+                && !body.text.ends_with('\n')
             {
-                out.push('\n');
+                body.text.push('\n');
             }
         }
     }
@@ -148,12 +175,24 @@ pub(super) fn notes(records: Vec<Value>) -> Result<Vec<Note>> {
     records
         .iter()
         .map(|record| {
-            let mut text = String::new();
+            let mut body = Body::default();
             if let Some(s) = record["body"].as_str() {
-                text.push_str(s);
+                body.text.push_str(s);
             } else {
-                plain(&record["body"], &mut text);
+                plain(&record["body"], &mut body);
             }
+            let trim = body.text.len() - body.text.trim_start().len();
+            let text = body.text.trim();
+            let mentions = body
+                .mentions
+                .into_iter()
+                .filter_map(|(start, end)| {
+                    let start = start.saturating_sub(trim);
+                    let end = end.saturating_sub(trim).min(text.len());
+                    (start < end).then_some((start, end))
+                })
+                .collect();
+            let parent = &record["parentId"];
             Ok(Note {
                 id: required(&record["id"])?.into(),
                 at: date(&record["created"])?,
@@ -162,7 +201,13 @@ pub(super) fn notes(records: Vec<Value>) -> Result<Vec<Note>> {
                     .as_str()
                     .unwrap_or("Jira user")
                     .into(),
-                text: text.trim().into(),
+                text: text.into(),
+                mentions: Some(mentions),
+                addressed_to: body.addressed_to,
+                parent_id: required(parent)
+                    .ok()
+                    .map(str::to_owned)
+                    .or_else(|| parent.as_u64().map(|id| id.to_string())),
             })
         })
         .collect()
@@ -199,6 +244,7 @@ pub(super) fn fill_link(link: &mut Link, fields: &Value) {
 pub(super) fn issue(raw: &Value) -> Result<WorkItem> {
     let fields = &raw["fields"];
     let mut links = vec![];
+    let mut profiles = crate::application::workspace::ProfileRefs::default();
     for link in fields["issuelinks"].as_array().into_iter().flatten() {
         for (direction, field) in [("inward", "inwardIssue"), ("outward", "outwardIssue")] {
             let related = &link[field];
@@ -221,10 +267,14 @@ pub(super) fn issue(raw: &Value) -> Result<WorkItem> {
                     .into(),
             };
             fill_link(&mut item, &related["fields"]);
+            if let Some(url) = super::avatars::photo(&related["fields"]["assignee"]) {
+                profiles.assignees.insert(key.to_owned(), url);
+            }
             links.push(item);
         }
     }
     Ok(WorkItem {
+        profiles,
         kind: issue_type(fields),
         indicators: Default::default(),
         key: required(&raw["key"])?.into(),

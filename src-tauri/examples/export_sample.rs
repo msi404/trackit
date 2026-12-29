@@ -5,6 +5,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(file.parent().unwrap())?;
     let snapshot = trackit::sample_json()?;
     std::fs::write(
+        file.with_file_name("worklogs.json"),
+        trackit::sample_worklogs_json()? + "\n",
+    )?;
+    std::fs::write(
         file.with_file_name("insights.json"),
         trackit::sample_insights_json()? + "\n",
     )?;

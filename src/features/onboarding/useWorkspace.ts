@@ -4,7 +4,7 @@ import { useAutoRefresh } from "./useAutoRefresh";
 import {
   connectJira,
   disconnectJira,
-  errorMessage,
+  workspaceFailure,
   loadWorkspace,
   syncJira,
   workspaceKey,
@@ -26,7 +26,10 @@ export function useWorkspace(path: string) {
   const [selected, setSelected] = useState(0);
   const [step, setStep] = useState<Step | null>(null);
   const [editing, setEditing] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{
+    failure: ReturnType<typeof workspaceFailure>;
+    at: number;
+  }>();
   const [busy, setBusy] = useState("");
   const [progress, setProgress] = useState<SyncProgress>();
   const data = query.data;
@@ -34,18 +37,18 @@ export function useWorkspace(path: string) {
 
   function show(next: Step | null) {
     setStep(next);
-    setError("");
+    setError(undefined);
   }
 
   async function run(message: string, action: () => Promise<void>) {
     if (busy) return;
     setBusy(message);
     setProgress(undefined);
-    setError("");
+    setError(undefined);
     try {
       await action();
     } catch (err) {
-      setError(errorMessage(err));
+      setError({ failure: workspaceFailure(err), at: Date.now() });
     } finally {
       setBusy("");
       setProgress(undefined);
@@ -60,6 +63,11 @@ export function useWorkspace(path: string) {
   async function importScope(scope: Scope) {
     setBusy("Reading your Jira tickets");
     const result = await syncJira(scope, setProgress);
+    // A full import also resolves any failed automatic check for this scope.
+    client.setQueriesData(
+      { queryKey: ["jira", "refresh", scope.project.id, scope.sprint?.id] },
+      () => true,
+    );
     replace(result);
     show(null);
   }
@@ -71,6 +79,13 @@ export function useWorkspace(path: string) {
     !!step || !!busy || editing,
     path,
   );
+  if (
+    !step &&
+    error?.failure.kind === "network" &&
+    refresh.lastSuccess > error.at
+  ) {
+    setError(undefined);
+  }
   const connect = (site: string, remember: boolean) =>
     run("Waiting for Windows sign-in", async () => {
       const result = await connectJira(site, remember);
@@ -107,7 +122,7 @@ export function useWorkspace(path: string) {
     selected,
     select: (index: number) => {
       setSelected(index);
-      setError("");
+      setError(undefined);
     },
     step,
     editing,
@@ -117,7 +132,7 @@ export function useWorkspace(path: string) {
     connect,
     sync,
     disconnect,
-    error,
+    error: error?.failure,
     activity,
   };
 }

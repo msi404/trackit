@@ -2,6 +2,7 @@
 //! Pending visit. A post is cited at most once and always keeps its Jira ID.
 mod language;
 mod semantic;
+pub(crate) use language::is_status_update;
 #[cfg(test)]
 mod tests;
 
@@ -81,6 +82,8 @@ fn associate(
                 .iter()
                 .any(|(_, prior)| !prior.keys.is_disjoint(&evidence.keys));
         let diagnosis = evidence.has(Disputed)
+            || evidence.has(Blocker)
+            || OBSTACLES.iter().any(|(signal, _, _)| evidence.has(*signal))
             || evidence
                 .signals
                 .iter()
@@ -136,7 +139,7 @@ impl Case<'_> {
                 expected = None;
                 actual = None;
                 areas.clear();
-                for old in [Failure, Expected, Actual, Dependency] {
+                for old in [Failure, Expected, Actual, Dependency, Blocker] {
                     signals.remove(&old);
                 }
             }
@@ -191,13 +194,37 @@ impl Case<'_> {
     }
 }
 
+const OBSTACLES: [(Signal, Reason, &str); 4] = [
+    (
+        EnvironmentUnavailable,
+        Reason::TestEnvironment,
+        "The discussion reports an unavailable or unstable test environment.",
+    ),
+    (
+        AccessRequired,
+        Reason::MissingAccess,
+        "Testing requires access, permissions or credentials that are missing.",
+    ),
+    (
+        TestDataRequired,
+        Reason::MissingTestData,
+        "The comments request test data or report that the available data is unusable.",
+    ),
+    (
+        AwaitingDeployment,
+        Reason::DeploymentDelay,
+        "The discussion indicates that a deployment or release is still needed.",
+    ),
+];
+
 fn suggestion(signals: &BTreeSet<Signal>, retracted: bool) -> (Reason, &'static str) {
     let has = |signal| signals.contains(&signal);
     let compared = has(Expected) && has(Actual);
     let failure = has(Failure) || compared;
+    let mut obstacles = OBSTACLES.into_iter().filter(|(signal, _, _)| has(*signal));
     if has(Correction) {
         (
-            Reason::Uncategorized,
+            Reason::AccidentalMove,
             "A comment describes an accidental move into Pending.",
         )
     } else if failure && has(Disputed) {
@@ -228,10 +255,24 @@ fn suggestion(signals: &BTreeSet<Signal>, retracted: bool) -> (Reason, &'static 
                 "A comment asks for a business rule, scope decision or approval."
             },
         )
+    } else if let Some((_, reason, explanation)) = obstacles.next() {
+        if obstacles.next().is_some() {
+            (
+                Reason::Uncategorized,
+                "The comments describe several blockers without identifying which caused this return.",
+            )
+        } else {
+            (reason, explanation)
+        }
     } else if has(Clarification) {
         (
             Reason::Clarification,
             "A comment requests an explanation, reproduction steps or test instructions.",
+        )
+    } else if has(Blocker) {
+        (
+            Reason::DependencyBlocker,
+            "The discussion identifies other work, a service or a team blocking progress.",
         )
     } else if has(Disputed) {
         (
@@ -264,13 +305,13 @@ fn explain_context(
     let has = |signal| signals.contains(&signal);
     if mixed {
         summary.push_str(" The comments point to several possible areas.");
-    } else if has(Dependency) {
+    } else if has(Dependency) || has(Blocker) {
         summary.push_str(match area {
             Some(Area::Backend) => " The discussion points to a backend dependency.",
             Some(Area::Frontend) => " The discussion points to a frontend dependency.",
             Some(Area::TestEnvironment) => " The comments identify a test environment problem.",
             Some(Area::External) => " The comments identify an external dependency.",
-            _ => " The specific dependency is unclear.",
+            _ => "",
         });
     }
     if has(RuledOut(Area::Frontend)) && !has(RuledOut(Area::Backend)) {

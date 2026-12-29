@@ -21,7 +21,7 @@ import { StatusBadge, TimeBreakdown } from "./Status";
 import { Discussion } from "./Discussion";
 import { PageControls, usePage } from "./Pagination";
 import { IssueTypeIcon } from "./IssueTypeIcon";
-import { Comment, JiraLink } from "./TicketContext";
+import { CommentList, JiraLink } from "./TicketContext";
 import { LinkedWorkItems } from "./LinkedWorkItems";
 
 export default function TicketDetail({
@@ -46,11 +46,8 @@ export default function TicketDetail({
   const history = status
     ? groups.filter((g) => g.visit.status === status)
     : groups;
-  const thread = usePage(
-    groups.flatMap(({ visit, comments }) =>
-      comments.map((note) => ({ visit, note })),
-    ),
-  );
+  const thread = usePage(ticket.comments);
+  const pageNotes = new Set(thread.items);
 
   const [tab, changeTab] = useState(
     { history: 0, comments: 1, links: 2 }[initialTab],
@@ -193,18 +190,20 @@ export default function TicketDetail({
                       No visible comments on this ticket.
                     </p>
                   )}
-                  {thread.items.map(({ visit, note }, index) => (
-                    <div key={note.id} className="mt-5">
-                      {thread.items[index - 1]?.visit !== visit && (
+                  {groups.map(({ visit, comments, index }) => {
+                    const notes = comments.filter((note) => pageNotes.has(note));
+                    if (!notes.length) return null;
+                    return (
+                      <div key={index} className="mt-5">
                         <StatusBadge status={visit.status} />
-                      )}
-                      <Comment
-                        comment={note}
-                        issue={ticket.key}
-                        signals={sources.get(note.id)}
-                      />
-                    </div>
-                  ))}
+                        <CommentList
+                          notes={notes}
+                          issue={ticket.key}
+                          sources={sources}
+                        />
+                      </div>
+                    );
+                  })}
                   <PageControls
                     {...thread.controls}
                     noun="comment"

@@ -6,10 +6,8 @@ import {
   lazyRouteComponent,
 } from "@tanstack/react-router";
 import { Workspace } from "@/features/dashboard/Workspace";
+import { reason, type Reason } from "@/types/workspace";
 
-const RelatedList = lazyRouteComponent(
-  () => import("@/features/dashboard/RelatedList"),
-);
 const root = createRootRoute({ component: Workspace });
 const routeTree = root.addChildren([
   createRoute({
@@ -21,9 +19,23 @@ const routeTree = root.addChildren([
   }),
   createRoute({
     getParentRoute: () => root,
+    path: "/dashboard",
+    component: lazyRouteComponent(
+      () => import("@/features/dashboard/Dashboard"),
+    ),
+  }),
+  createRoute({
+    getParentRoute: () => root,
     path: "/insights",
     component: lazyRouteComponent(
       () => import("@/features/dashboard/SprintInsights"),
+    ),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/worklog",
+    component: lazyRouteComponent(
+      () => import("@/features/dashboard/worklog/Worklog"),
     ),
   }),
   createRoute({
@@ -38,12 +50,13 @@ const routeTree = root.addChildren([
   createRoute({
     getParentRoute: () => root,
     path: "/pending",
-    component: RelatedList,
-  }),
-  createRoute({
-    getParentRoute: () => root,
-    path: "/linked",
-    component: RelatedList,
+    validateSearch: (search): { reason?: Reason } => {
+      const parsed = reason.safeParse(search.reason);
+      return parsed.success ? { reason: parsed.data } : {};
+    },
+    component: lazyRouteComponent(
+      () => import("@/features/dashboard/PendingReview"),
+    ),
   }),
   createRoute({
     getParentRoute: () => root,

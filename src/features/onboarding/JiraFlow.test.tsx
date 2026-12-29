@@ -1,14 +1,17 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { makeRouter } from "@/router";
 import * as api from "@/services/workspace";
 import synthetic from "@/fixtures/workspace.json";
 import cards from "@/fixtures/kpi.json";
+import worklogs from "@/fixtures/worklogs.json";
 import { scorecardSchema } from "@/types/kpi";
 import {
+  reason,
+  worklogSchema,
   workspaceSchema,
   type Project,
   type Snapshot,
@@ -70,6 +73,72 @@ function renderDesktop(workspace: WorkspaceData) {
   );
   return userEvent.setup();
 }
+
+it("filters visits by all ten Pending reasons from charts and the review menu", async () => {
+  const data = structuredClone(saved);
+  const { report } = data.snapshots[0];
+  const template = report.tickets.find((ticket) => ticket.key === "WEB-236")!;
+  report.tickets = reason.options.map((value, index) => {
+    const ticket = structuredClone(template);
+    ticket.key = "TEST-" + (index + 1);
+    ticket.visits.find((visit) => visit.reason)!.reason = value;
+    return ticket;
+  });
+  report.pendingCount = reason.options.length;
+  report.reasons = reason.options.map((value) => ({ reason: value, count: 1 }));
+  const user = renderDesktop(data);
+  await screen.findByRole("link", { name: "Dashboard" });
+  for (const value of reason.options) {
+    expect(screen.getByRole("button", { name: value + " · 1 transition" })).toBeVisible();
+  }
+  await user.click(screen.getByRole("link", { name: "Dashboard" }));
+  await user.click(await screen.findByRole("button", { name: /^Show Deployment delay · 1 visit/ }));
+  expect(await screen.findByText("TEST-8")).toBeVisible();
+  expect(screen.getAllByRole("article", { name: /Pending history for/ })).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Filter by Pending reason" }));
+  const menu = within(await screen.findByRole("menu", { name: "Filter by Pending reason" }));
+  for (const value of reason.options) {
+    expect(menu.getByText(value)).toBeVisible();
+  }
+  await user.click(menu.getByText("Missing access"));
+  expect(await screen.findByText("TEST-6")).toBeVisible();
+  expect(screen.queryByText("TEST-8")).toBeNull();
+});
+
+it("keeps missing worklogs and sprint scores unknown on the project dashboard", async () => {
+  const data = structuredClone(saved);
+  const snapshot = data.snapshots[0];
+  snapshot.scope.sprint = null;
+  snapshot.report.name = "Entire project";
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("link", {name: "Dashboard"}));
+  expect(await screen.findByText("Worklogs unavailable")).toBeVisible();
+  expect(screen.getByText("Select a sprint to see KPI scores.")).toBeVisible();
+  expect(screen.getByText("2 currently Pending")).toBeVisible();
+  expect(screen.queryByText("0m")).toBeNull();
+});
+
+it("offers to refresh legacy snapshots without reporting zero time", async () => {
+  const user = renderDesktop(saved);
+  await user.click(await screen.findByRole("link", { name: "Worklog" }));
+  expect(
+    await screen.findByText("No worklog details in this snapshot"),
+  ).toBeVisible();
+  expect(screen.queryByText("0m")).toBeNull();
+});
+
+it("identifies tickets excluded from partial worklog totals", async () => {
+  const data = structuredClone(saved);
+  data.snapshots[0].worklogs = worklogSchema.parse({
+    ...worklogs[0],
+    unavailable: ["WEB-999"],
+  });
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("link", { name: "Worklog" }));
+  expect(await screen.findByText("Incomplete worklog")).toBeVisible();
+  expect(screen.getByText("WEB-999")).toBeVisible();
+  expect(screen.getByText("Known time")).toBeVisible();
+});
 
 it("distinguishes tasks, custom subtasks and older tickets without type data", async () => {
   const data = structuredClone(saved);
@@ -154,11 +223,19 @@ it("separates earlier returns from an empty sprint and opens the right ticket", 
   auto.returns = [];
   card.inputs.qaReturns = 0;
   card.baseline.qaReturns = 0;
-  card.metrics[1] = { weight: 20, points: 20, percent: 100 };
+  card.metrics[1] = {
+    weight: 20,
+    points: 20,
+    percent: 100,
+    level: "Excellent",
+  };
   data.snapshots[0].kpi = card;
   const user = renderDesktop(data);
   await user.click(await screen.findByRole("link", { name: "KPI Center" }));
   await user.click(await screen.findByRole("tab", { name: "Returns (0)" }));
+  expect(
+    screen.getByRole("progressbar", { name: "Quality score, Excellent" }),
+  ).toHaveAttribute("aria-valuenow", "1");
   expect(
     screen.getByText(/No code review or QA returns during Sprint 24/),
   ).toBeVisible();
@@ -187,7 +264,9 @@ it("saves a sprint draft without coercing a missing assessment to zero", async (
     overall: null,
     inputs: { ...card.inputs, lead: null },
     metrics: card.metrics.map((metric, i) =>
-      i === 5 ? { ...metric, percent: null, points: null } : metric,
+      i === 5
+        ? { ...metric, percent: null, points: null, level: null }
+        : metric,
     ),
   };
   vi.mocked(api.saveKpi)
@@ -198,8 +277,8 @@ it("saves a sprint draft without coercing a missing assessment to zero", async (
   await user.click(await screen.findByRole("tab", { name: "Returns (4)" }));
   expect(screen.getAllByText("In QA → Pending")).toHaveLength(4);
   await user.click(screen.getByRole("tab", { name: "Worklog days" }));
-  expect(screen.getAllByText("Logged")).toHaveLength(8);
-  expect(screen.getByText("No log")).toBeVisible();
+  expect(screen.getAllByText("Logged")).toHaveLength(2);
+  expect(screen.getAllByText("No log")).toHaveLength(7);
   await user.click(
     await screen.findByRole("button", { name: "Review inputs" }),
   );
@@ -334,6 +413,33 @@ it("combines ticket filters across pages and distinguishes unavailable comments 
   expect(screen.getByText("1–10 of 12 tickets")).toBeVisible();
 });
 
+it("shows a status report and cached photo on a ticket that never entered Pending", async () => {
+  const data = structuredClone(saved);
+  const snapshot = data.snapshots[0];
+  const ticket = snapshot.report.tickets.find((t) => t.visits.every((v) => !v.reason))!;
+  ticket.comments = [{
+    id: "71",
+    at: ticket.visits[0].at,
+    author: "Sam Lee",
+    text: "QA Result: Passed on DEV.",
+    statusUpdate: true,
+  }];
+  const photo = "data:image/png;base64,iVBORw0KGgo=";
+  snapshot.avatars = { images: [photo], comments: { "71": 0 }, assignees: {} };
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("button", { name: "View " + ticket.key }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const article = dialog.getByRole("article");
+  expect(within(article).getByText("Status")).toBeVisible();
+  expect(within(article).queryByText("Pending reason source")).toBeNull();
+  const image = article.querySelector("img")!;
+  expect(image).toHaveAttribute("src", photo);
+  fireEvent.error(image);
+  expect(within(article).getByText("SL")).toBeVisible();
+  await user.click(dialog.getByRole("tab", { name: "Comments (1)" }));
+  expect(within(dialog.getByRole("article")).getByText("Status")).toBeVisible();
+});
+
 it("sorts all visible comments, keeps unknown counts last and opens the full conversation", async () => {
   const data = structuredClone(saved);
   const snapshot = data.snapshots[0];
@@ -374,6 +480,8 @@ it("sorts all visible comments, keeps unknown counts last and opens the full con
 
 it("pages linked work from the keyboard and opens only the chosen Jira key", async () => {
   const data = structuredClone(saved);
+  const photo = "data:image/png;base64,iVBORw0KGgo=";
+  data.snapshots[0].avatars = { images: [photo], comments: {}, assignees: { "API-1": 0 } };
   const ticket = data.snapshots[0].report.tickets[0];
   const link = ticket.links[0];
   ticket.links = Array.from({ length: 6 }, (_, index) => ({
@@ -396,6 +504,8 @@ it("pages linked work from the keyboard and opens only the chosen Jira key", asy
   );
   expect(table.getAllByRole("row")).toHaveLength(6);
   const row = within(table.getAllByRole("row")[1]);
+  expect(table.getAllByRole("row")[1].querySelector("img")).toHaveAttribute("src", photo);
+  expect(within(table.getAllByRole("row")[2]).getByText("AK")).toBeVisible();
   for (const value of ["Blocked by", "High", "Alex Kim", "In Progress"]) {
     expect(row.getByText(value)).toBeVisible();
   }
@@ -528,6 +638,74 @@ it("honors manual mode and checks the saved sprint when automatic refresh is ena
   expect(api.syncJira).not.toHaveBeenCalled();
 });
 
+const networkFailure = { kind: "network", message: "Cannot reach Jira right now." };
+
+it("retries a background check without opening sign-in or resetting the ticket search", async () => {
+  vi.mocked(api.refreshJira).mockRejectedValueOnce(networkFailure);
+  const user = renderDesktop(saved);
+  const retry = await screen.findByRole("button", { name: "Retry now" });
+  expect(screen.getByText(/retry automatically with your existing connection/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
+  await user.type(screen.getByRole("searchbox"), "248");
+  await user.click(retry);
+  await waitFor(() => expect(screen.queryByText(/Cannot reach Jira/)).toBeNull());
+  expect(api.refreshJira).toHaveBeenCalledTimes(2);
+  expect(api.syncJira).not.toHaveBeenCalled();
+  expect(api.connectJira).not.toHaveBeenCalled();
+  expect(screen.getByRole("searchbox")).toHaveValue("248");
+  expect(screen.getByText("WEB-248")).toBeVisible();
+});
+
+it("automatically recovers a failed check when connectivity returns", async () => {
+  vi.mocked(api.refreshJira).mockRejectedValueOnce(networkFailure);
+  renderDesktop(saved);
+  await screen.findByRole("button", { name: "Retry now" });
+  onlineManager.setOnline(false);
+  onlineManager.setOnline(true);
+  await waitFor(() => expect(api.refreshJira).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByText(/Cannot reach Jira/)).toBeNull());
+  expect(api.connectJira).not.toHaveBeenCalled();
+});
+
+it("retries a manual import with its original scope and keeps automatic checks off", async () => {
+  localStorage.setItem("trackit.autoRefresh", "off");
+  vi.mocked(api.syncJira).mockRejectedValueOnce(networkFailure).mockResolvedValueOnce(saved);
+  const user = renderDesktop(saved);
+  await user.click(await screen.findByRole("button", { name: "Refresh from Jira" }));
+  expect(screen.queryByText(/retry automatically/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "Retry now" }));
+  expect(api.syncJira).toHaveBeenCalledTimes(2);
+  expect(api.syncJira).toHaveBeenLastCalledWith(scope, expect.any(Function));
+  expect(api.connectJira).not.toHaveBeenCalled();
+  expect(api.refreshJira).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Cannot reach Jira/)).toBeNull();
+});
+
+it("clears a failed automatic check after a successful full refresh", async () => {
+  vi.mocked(api.refreshJira).mockRejectedValue(networkFailure);
+  vi.mocked(api.syncJira).mockResolvedValue(saved);
+  const user = renderDesktop(saved);
+  await screen.findByRole("button", { name: "Retry now" });
+  await user.click(screen.getByRole("button", { name: "Refresh from Jira" }));
+  await screen.findByText(/Auto-refresh on/);
+  expect(screen.queryByText(/Cannot reach Jira/)).toBeNull();
+  expect(api.refreshJira).toHaveBeenCalledOnce();
+});
+
+it("offers sign-in for a rejected credential without discarding the saved workspace", async () => {
+  vi.mocked(api.refreshJira).mockRejectedValueOnce({
+    kind: "authentication", message: "Jira rejected the credentials.",
+  });
+  const user = renderDesktop(saved);
+  await user.click(await screen.findByRole("button", { name: "Reconnect" }));
+  expect(await screen.findByRole("textbox", { name: "Jira site" })).toHaveValue(saved.site);
+  expect(api.disconnectJira).not.toHaveBeenCalled();
+  expect(api.connectJira).not.toHaveBeenCalled();
+  await user.keyboard("{Escape}");
+  expect(screen.getByText("WEB-248")).toBeVisible();
+});
+
 it("shows errors without erasing the available snapshot on failed refresh", async () => {
   vi.mocked(api.syncJira).mockRejectedValue("Jira denied read access.");
   const user = renderDesktop(saved);
@@ -537,6 +715,7 @@ it("shows errors without erasing the available snapshot on failed refresh", asyn
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Jira denied read access.",
   );
+  expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
   expect(screen.getByText("WEB-248")).toBeVisible();
   expect(screen.queryByText("Sample data")).toBeNull();
 });
@@ -611,7 +790,125 @@ it("switching project ignores a pending sprint lookup for the previous project",
   ).toBeVisible();
 });
 
-it("pages Pending review and Linked work independently and clamps on refresh", async () => {
+it("reviews repeat visits independently and opens the full discussion without losing filters", async () => {
+  const data = structuredClone(saved);
+  const report = data.snapshots[0].report;
+  const ticket = report.tickets.find((item) => item.key === "WEB-243")!;
+  const first = ticket.visits.find((visit) => visit.reason)!;
+  ticket.visits[ticket.visits.length - 1].ongoing = false;
+  first.reviewedCount = 3;
+  ticket.visits.push({
+    ...first,
+    at: "2026-12-23T14:00:00Z",
+    elapsedMs: 3600000,
+    ongoing: true,
+    reason: "Missing access",
+    explanation: "Testing requires permissions.",
+    sources: [{ commentId: "123", signals: ["Access needed"] }],
+    reviewedCount: 3,
+  });
+  ticket.comments.push(
+    { id: "123", author: "QA", at: "2026-12-23T12:14:00Z", text: "Please grant access." },
+    { id: "124", author: "Developer", at: "2026-12-23T14:01:00Z", text: "Checking now." },
+  );
+  report.pendingCount++;
+  report.reasons.push({ reason: "Missing access", count: 1 });
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("link", { name: "Pending review" }));
+  const search = await screen.findByRole("searchbox", { name: "Search Pending tickets" });
+  await user.type(search, "mobile");
+  const visits = () => screen.getAllByRole("button", { name: /^WEB-243 ·/ });
+  expect(visits()).toHaveLength(2);
+  expect(visits()[0]).toHaveTextContent("Missing access");
+  expect(screen.queryByText("WEB-248")).toBeNull();
+  await user.click(visits()[0]);
+  expect(screen.getByText("Please grant access.")).toBeVisible();
+  expect(screen.queryByText("Checking now.")).toBeNull();
+  expect(screen.queryByText(/Can you share the device size/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Visit context (2)" }));
+  expect(screen.getByText("Checking now.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "All comments (3)" }));
+  expect(screen.getByText(/Can you share the device size/)).toBeVisible();
+  expect(screen.getAllByText("Pending reason source")).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Open discussion" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText(/Can you share the device size/)).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(search).toHaveValue("mobile");
+  expect(visits()[0]).toHaveAttribute("aria-expanded", "true");
+  await user.click(screen.getByRole("button", { name: "Ongoing only" }));
+  expect(visits()).toHaveLength(1);
+  expect(visits()[0]).toHaveTextContent("Missing access");
+  await user.click(screen.getByRole("button", { name: "Ongoing only" }));
+  await user.click(screen.getByRole("button", { name: "Sort Pending visits" }));
+  await user.click(await screen.findByRole("menuitemradio", { name: "Longest first" }));
+  expect(visits()[0]).toHaveTextContent("Clarification");
+  await user.click(visits()[0]);
+  expect(screen.getByText(/Can you share the device size/)).toBeVisible();
+  // The access request was posted during the first visit but explains only the second.
+  await user.click(screen.getByRole("button", { name: "Visit context (2)" }));
+  expect(screen.getByText("Please grant access.")).toBeVisible();
+  expect(screen.getAllByText("Pending reason source")).toHaveLength(1);
+  await user.click(visits()[1]);
+  expect(visits()[0]).toHaveAttribute("aria-expanded", "false");
+  expect(visits()[1]).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByText(/Can you share the device size/)).toBeNull();
+  expect(screen.getByText("Access needed")).toBeVisible();
+  await user.click(visits()[1]);
+  expect(visits()[1]).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Please grant access.")).toBeNull();
+  await user.type(search, "zzz");
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(search).toHaveValue("");
+  expect(screen.getByText("WEB-248")).toBeVisible();
+});
+
+it("keeps a cited reply with its parent and later replies across visits and comment pages", async () => {
+  const data = structuredClone(saved);
+  const ticket = data.snapshots[0].report.tickets.find((item) => item.key === "WEB-243")!;
+  const cited = ticket.comments[0];
+  cited.reply = { id: "parent", inferred: false };
+  ticket.comments.unshift({
+    id: "parent", author: "Developer", at: "2026-12-23T09:30:00Z", text: "Which screen?",
+  });
+  ticket.comments.push(
+    ...Array.from({ length: 9 }, (_, index) => ({
+      id: "extra-" + index, author: "QA", at: "2026-12-23T11:00:00Z", text: "Other topic " + index,
+    })),
+    {
+      id: "answer", author: "Developer", at: "2026-12-23T12:30:00Z", text: "Try the mobile menu.",
+      reply: { id: cited.id, inferred: false },
+    },
+    {
+      id: "thanks", author: "QA", at: "2026-12-23T12:40:00Z", text: "Verified on mobile.",
+      reply: { id: "answer", inferred: true },
+    },
+  );
+  ticket.visits.find((visit) => visit.reason)!.reviewedCount = ticket.comments.length;
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("link", { name: "Pending review" }));
+  await user.click(await screen.findByRole("button", { name: /^WEB-243 ·/ }));
+  expect(screen.queryByText("Which screen?")).toBeNull();
+  const replies = screen.getByRole("button", { name: "With replies (4)" });
+  replies.focus();
+  await user.keyboard("{Enter}");
+  expect(replies).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("Which screen?")).toBeVisible();
+  expect(screen.getByText("Try the mobile menu.").closest("article")).toHaveAttribute("data-reply");
+  expect(screen.getByText("Verified on mobile.")).toBeVisible();
+  expect(screen.getByText("Likely reply to #answer")).toBeVisible();
+  expect(screen.queryByText("Other topic 0")).toBeNull();
+  expect(screen.getAllByText("Pending reason source")).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "All comments (13)" }));
+  expect(screen.getByText("Other topic 0")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Next Page" }));
+  expect(screen.getByText("Verified on mobile.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Cited (1)" }));
+  expect(screen.getByText(/Can you share the device size/)).toBeVisible();
+  expect(screen.queryByText("Verified on mobile.")).toBeNull();
+});
+
+it("pages Pending review and clamps on refresh", async () => {
   const data = structuredClone(saved);
   const snapshot = data.snapshots[0];
   const ticket = snapshot.report.tickets[0];
@@ -620,20 +917,18 @@ it("pages Pending review and Linked work independently and clamps on refresh", a
     key: "PAGE-" + (i + 1),
   }));
   const user = renderDesktop(data);
-  for (const name of ["Pending review", "Linked work"]) {
-    await user.click(await screen.findByRole("link", { name }));
-    expect(await screen.findByText("1–10 of 11 tickets")).toBeVisible();
-    const region = screen.getByRole("region", { name: name + " tickets" });
-    expect(region).toHaveAttribute("tabindex", "0");
-    expect(within(region).getByText("PAGE-1")).toBeVisible();
-    expect(
-      within(region).queryByRole("button", { name: "Next Page" }),
-    ).toBeNull();
-    expect(screen.queryByText("PAGE-11")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Next Page" }));
-    expect(screen.getByText("PAGE-11")).toBeVisible();
-    expect(screen.queryByText("PAGE-1")).toBeNull();
-  }
+  await user.click(await screen.findByRole("link", { name: "Pending review" }));
+  expect(await screen.findByText("1–10 of 11 tickets")).toBeVisible();
+  const region = screen.getByRole("region", { name: "Pending review tickets" });
+  expect(region).toHaveAttribute("tabindex", "0");
+  expect(within(region).getByText("PAGE-1")).toBeVisible();
+  expect(
+    within(region).queryByRole("button", { name: "Next Page" }),
+  ).toBeNull();
+  expect(screen.queryByText("PAGE-11")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Next Page" }));
+  expect(screen.getByText("PAGE-11")).toBeVisible();
+  expect(screen.queryByText("PAGE-1")).toBeNull();
   vi.mocked(api.syncJira).mockResolvedValue(saved);
   await user.click(screen.getByRole("button", { name: "Refresh from Jira" }));
   expect(await screen.findByText("WEB-248")).toBeVisible();

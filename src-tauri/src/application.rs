@@ -7,6 +7,7 @@ pub mod discussion;
 pub mod github;
 pub mod insights;
 pub mod kpi;
+pub mod worklog;
 pub mod workspace;
 
 #[derive(Clone, Default, PartialEq, serde::Deserialize, serde::Serialize)]

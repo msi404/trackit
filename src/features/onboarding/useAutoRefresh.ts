@@ -1,7 +1,11 @@
 import { focusManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { usePreference } from "@/lib/usePreference";
-import { refreshJira, errorMessage, workspaceKey } from "@/services/workspace";
+import {
+  refreshJira,
+  workspaceFailure,
+  workspaceKey,
+} from "@/services/workspace";
 import type { Snapshot, WorkspaceData } from "@/types/workspace";
 
 const minute = 60_000;
@@ -33,7 +37,8 @@ export function useJiraRead(
       const initial = !client.getQueryState(queryKey)?.dataUpdatedAt;
       const request = !screen
         ? target
-        : initial && ["/kpi", "/linked", "/tree"].includes(target.path)
+        : initial &&
+            ["/kpi", "/dashboard", "/tree", "/worklog"].includes(target.path)
           ? "reconcile"
           : "check";
       const next = await refreshJira(
@@ -60,9 +65,19 @@ export function useJiraRead(
       return true;
     },
     staleTime: minute,
-    refetchInterval: screen
-      ? (query) => (query.state.status === "error" ? 5 * minute : minute)
-      : false,
+    refetchOnReconnect: ({ state }) => {
+      if (state.status !== "error") return true;
+      return workspaceFailure(state.error).kind === "network"
+        ? "always"
+        : false;
+    },
+    refetchInterval: (query) => {
+      if (!screen) return false;
+      if (query.state.status !== "error") return minute;
+      const { kind } = workspaceFailure(query.state.error);
+      if (kind === "authentication") return false;
+      return kind === "network" ? minute / 2 : 5 * minute;
+    },
     retry: false,
     gcTime: 0,
   });
@@ -90,6 +105,11 @@ export function useAutoRefresh(
     setAutomatic: (value: boolean) => setMode(value ? "on" : "off"),
     checking: enabled && check.isFetching,
     offline: enabled && check.isPaused,
-    error: enabled && check.isError ? errorMessage(check.error) : "",
+    lastSuccess: check.dataUpdatedAt,
+    retry: () => check.refetch({ cancelRefetch: false }),
+    error:
+      enabled && check.isError && !check.isFetching
+        ? workspaceFailure(check.error)
+        : undefined,
   };
 }
