@@ -36,9 +36,20 @@ function showTicket(
     : [
         correction,
         qa,
-        note(900, "Developer", "Waiting for the backend."),
-        note(4100, "Reviewer", "The fix has shipped."),
-        note(5200, "Reviewer", "Confirmed after completion."),
+        {
+          ...note(900, "Developer", "@QA Team Waiting for the backend.\nqa@example.test"),
+          mentions: [[0, 8]],
+          reply: { id: qa.id, inferred: true },
+        },
+        {
+          ...note(4100, "Reviewer", "The fix has shipped."),
+          statusUpdate: true,
+          reply: { id: qa.id, inferred: false },
+        },
+        {
+          ...note(5200, "Reviewer", "Confirmed after completion."),
+          reply: { id: "4100", inferred: false },
+        },
       ];
   ticket.visits = [
     "Pending",
@@ -52,7 +63,7 @@ function showTicket(
     elapsedMs: [5, 10, 85, 5100, 0][index] * 1000,
     completed: status === "Done",
     ongoing: false,
-    reason: index === 0 ? "Uncategorized" : index === 3 ? "Bug" : null,
+    reason: index === 0 ? "Accidental move" : index === 3 ? "Bug" : null,
     area: !unavailable && index === 3 ? "Backend" : undefined,
     relatedKeys: !unavailable && index === 3 ? ["API-126"] : [],
     reviewedCount: status === "Pending" ? ticket.comments.length : 0,
@@ -63,7 +74,7 @@ function showTicket(
         : index === 3
           ? [
               { commentId: qa.id, signals: ["Failure reported"] },
-              { commentId: "900", signals: ["Dependency", "Backend"] },
+              { commentId: "900", signals: ["Backend", "Blocking dependency"] },
               { commentId: "4100", signals: ["Follow-up"] },
             ]
           : [],
@@ -99,6 +110,7 @@ function showTicket(
     ticket.comments.unshift(
       ...Array.from({ length: 10 }, (_, i) => note(20 + i, "QA", "Check " + i)),
     );
+    ticket.comments[10].reply = { id: "29", inferred: false };
     ticket.visits[0].sources.unshift(
       ...ticket.comments.slice(0, 5).map((comment) => ({
         commentId: comment.id,
@@ -155,6 +167,8 @@ it("keeps all visits and evidence in one continuous history while paging the Com
   await user.click(comments.getByRole("button", { name: "Next Page" }));
   expect(comments.getAllByRole("article")).toHaveLength(5);
   expect(comments.getByText(/by mistake/)).toBeVisible();
+  expect(comments.getByText("Reply to #29")).toBeVisible();
+  expect(comments.getAllByRole("article")[0]).not.toHaveAttribute("data-reply");
   await user.click(screen.getByRole("tab", { name: "History" }));
   await user.click(screen.getByRole("button", { name: /^Pending ·/ }));
   expect(
@@ -162,6 +176,28 @@ it("keeps all visits and evidence in one continuous history while paging the Com
       "listitem",
     ),
   ).toHaveLength(2);
+});
+
+it("connects adjacent replies within a visit and highlights only Jira mentions", async () => {
+  const user = showTicket();
+  const check = (region: HTMLElement) => {
+    const view = within(region);
+    const [, parent, first, sibling, nextVisit] = view.getAllByRole("article");
+    expect(parent).not.toHaveAttribute("data-reply");
+    expect(first).toHaveAttribute("data-reply");
+    expect(sibling).toHaveAttribute("data-reply");
+    expect(nextVisit).not.toHaveAttribute("data-reply");
+    expect(view.getByText("Likely reply to #500")).toBeVisible();
+    expect(view.getByText("Reply to #4100")).toBeVisible();
+    expect(first.querySelectorAll("mark")).toHaveLength(1);
+    expect(first.querySelector("mark")).toHaveTextContent("@QA Team");
+    expect(first.querySelector("p")?.textContent).toBe(
+      "@QA Team Waiting for the backend.\nqa@example.test",
+    );
+  };
+  check(screen.getByRole("list", { name: "Status history" }));
+  await user.click(screen.getByRole("tab", { name: "Comments (5)" }));
+  check(screen.getByRole("region", { name: "All comments" }));
 });
 
 it("shows the full conversation once, including later replies and comments at completion", async () => {
@@ -177,9 +213,14 @@ it("shows the full conversation once, including later replies and comments at co
   const second = within(visits[3]);
   expect(second.getByText(/Verification failed/)).toBeVisible();
   expect(second.getByText("3 cited · 5 comments reviewed")).toBeVisible();
-  expect(second.getByText("Backend")).toBeVisible();
+  const analysis = within(second.getByRole("region", { name: "Pending analysis" }));
+  expect(analysis.getByText("Backend")).toBeVisible();
   expect(second.getByText("API-126")).toBeVisible();
-  expect(second.getByText("Dependency · Backend")).toBeVisible();
+  const evidence = within(second.getAllByRole("article")[1]).getByRole("group", {
+    name: "Pending evidence",
+  });
+  expect(within(evidence).getByText("Backend")).toBeVisible();
+  expect(within(evidence).getByText("Blocking dependency")).toBeVisible();
   const reply = second.getByRole("button", { name: /Show source #900/ });
   reply.focus();
   await user.keyboard("{Enter}");
@@ -195,6 +236,9 @@ it("shows the full conversation once, including later replies and comments at co
   const thread = within(screen.getByRole("region", { name: "All comments" }));
   expect(thread.getAllByRole("article")).toHaveLength(5);
   expect(thread.getAllByText("Pending reason source")).toHaveLength(4);
+  const update = within(thread.getByText("The fix has shipped.").closest("article")!);
+  expect(update.getByText("Status")).toBeVisible();
+  expect(update.getByText("Pending reason source")).toBeVisible();
   expect(thread.getByText(/after completion/)).toBeVisible();
 });
 

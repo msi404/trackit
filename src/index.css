@@ -119,6 +119,70 @@
 .report:has(> .related-list) > :not(.related-list) {
   flex-shrink: 0;
 }
+.pending-grid {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) clamp(170px, 20%, 260px) clamp(96px, 12%, 160px) clamp(96px, 11%, 145px) 16px;
+  align-items: center;
+  column-gap: 12px;
+  padding-inline: 16px;
+}
+.pending-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ds-surface);
+  padding-block: 8px;
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold, 600);
+  color: var(--ds-text-subtle);
+  border-bottom: 1px solid var(--ds-border);
+}
+.pending-head > :first-child {
+  grid-column: span 2;
+}
+.pending-visit {
+  border-bottom: 1px solid var(--ds-border);
+}
+.pending-row:hover {
+  background: var(--ds-background-neutral-subtle-hovered);
+}
+.pending-row[data-expanded="true"] {
+  background: var(--ds-background-neutral);
+}
+.pending-row[data-expanded="true"] .truncate {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pending-row button[data-pending-summary] {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding-block: 10px;
+  color: var(--ds-text);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+}
+.pending-row button {
+  scroll-margin-top: 44px;
+  outline-offset: -2px;
+}
+.pending-row button[data-link] {
+  gap: 6px;
+  font-weight: var(--ds-font-weight-medium, 500);
+  overflow-wrap: anywhere;
+}
+@container (max-width: 850px) {
+  .pending-grid {
+    grid-template-columns: 91px minmax(0, 1fr) 142px 80px 82px 16px;
+    padding-inline: 10px;
+    column-gap: 8px;
+  }
+  .pending-row {
+    font-size: 13px;
+  }
+}
 .panel {
   background: var(--ds-surface);
   border: 1px solid var(--ds-border);
@@ -448,7 +512,7 @@
 .linked-work :is(td, th) + :is(td, th) {
   border-inline-start: 1px solid var(--ds-border);
 }
-.linked-initials {
+.profile-initials {
   display: grid;
   place-items: center;
   width: 24px;
@@ -458,6 +522,11 @@
   font-weight: var(--ds-font-weight-semibold, 600);
   color: var(--ds-text-inverse);
   background: var(--ds-background-discovery-bold);
+}
+.profile-initials[data-size="medium"] {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
 }
 .issue-type,
 .linked-priority {
@@ -481,10 +550,49 @@
   color: var(--ds-icon-warning);
 }
 .ticket-comment {
+  position: relative;
+  --comment-gap: var(--ds-space-250, 20px);
   scroll-margin-block: 54px;
   border-radius: var(--ds-radius-small, 4px);
-  margin-top: 12px;
+  margin-top: var(--ds-space-150, 12px);
   overflow-wrap: anywhere;
+}
+.ticket-comment + .ticket-comment {
+  margin-top: var(--comment-gap);
+}
+.ticket-comment mark {
+  color: var(--ds-text-subtle);
+  border-radius: var(--ds-radius-full, 999px);
+  padding: 1px var(--ds-space-050, 4px);
+  box-decoration-break: clone;
+}
+/* Atlaskit lays out the avatar and body. Join adjacent posts at avatar centers
+   without nesting the articles or moving evidence out of chronological order. */
+.ticket-comment[data-reply] {
+  margin-inline-start: 40px;
+}
+.ticket-comment:has(+ .ticket-comment[data-reply])::after,
+.ticket-comment[data-reply]::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-inline-start: 1px solid var(--ds-border);
+}
+.ticket-comment:has(+ .ticket-comment[data-reply])::after {
+  inset-inline-start: 16px;
+  inset-block: 36px 0;
+}
+.ticket-comment[data-reply]:has(+ .ticket-comment[data-reply])::after {
+  inset-inline-start: -24px;
+  inset-block-start: 0;
+}
+.ticket-comment[data-reply]::before {
+  inset-inline-start: -24px;
+  inset-block-start: calc(-1 * var(--comment-gap));
+  height: calc(var(--comment-gap) + 14px);
+  width: 18px;
+  border-block-end: 1px solid var(--ds-border);
+  border-end-start-radius: var(--ds-radius-medium, 8px);
 }
 .ticket-comment:focus {
   outline: 2px solid var(--ds-border-focused);

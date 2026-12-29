@@ -1,0 +1,171 @@
+[
+  {
+    "timezone": "Asia/Baghdad",
+    "start": "2026-12-12T15:00:00Z",
+    "through": "2026-12-23T15:00:00Z",
+    "unavailable": [],
+    "entries": [
+      {
+        "id": "101",
+        "key": "WEB-232",
+        "started": "2026-12-22T16:45:00Z",
+        "loggedAt": "2026-12-22T18:04:16Z",
+        "updated": "2026-12-22T18:04:16Z",
+        "seconds": 4500,
+        "day": "2026-12-22"
+      },
+      {
+        "id": "102",
+        "key": "WEB-248",
+        "started": "2026-12-22T19:30:00Z",
+        "loggedAt": "2026-12-23T05:43:11Z",
+        "updated": "2026-12-23T05:43:11Z",
+        "seconds": 2700,
+        "day": "2026-12-22"
+      },
+      {
+        "id": "103",
+        "key": "WEB-243",
+        "started": "2026-12-23T05:00:00Z",
+        "loggedAt": "2026-12-23T06:02:40Z",
+        "updated": "2026-12-23T06:02:40Z",
+        "seconds": 3600,
+        "day": "2026-12-23"
+      },
+      {
+        "id": "104",
+        "key": "WEB-246",
+        "started": "2026-12-23T06:15:00Z",
+        "loggedAt": "2026-12-23T08:21:19Z",
+        "updated": "2026-12-23T09:03:20Z",
+        "seconds": 6300,
+        "day": "2026-12-23"
+      },
+      {
+        "id": "105",
+        "key": "WEB-236",
+        "started": "2026-12-23T08:30:00Z",
+        "loggedAt": "2026-12-23T10:02:41Z",
+        "updated": "2026-12-23T10:02:41Z",
+        "seconds": 5400,
+        "day": "2026-12-23"
+      },
+      {
+        "id": "106",
+        "key": "WEB-248",
+        "started": "2026-12-23T10:15:00Z",
+        "loggedAt": "2026-12-23T10:48:52Z",
+        "updated": "2026-12-23T10:48:52Z",
+        "seconds": 1800,
+        "day": "2026-12-23"
+      },
+      {
+        "id": "107",
+        "key": "WEB-246",
+        "started": "2026-12-23T11:30:00Z",
+        "loggedAt": "2026-12-23T13:35:08Z",
+        "updated": "2026-12-23T13:35:08Z",
+        "seconds": 7200,
+        "day": "2026-12-23"
+      }
+    ],
+    "seconds": 31500,
+    "days": {
+      "2026-12-22": {
+        "count": 2,
+        "seconds": 7200,
+        "targetSeconds": 25200
+      },
+      "2026-12-23": {
+        "count": 5,
+        "seconds": 24300,
+        "targetSeconds": 25200
+      }
+    },
+    "tickets": {
+      "WEB-232": {
+        "count": 1,
+        "seconds": 4500,
+        "targetSeconds": 4500,
+        "jiraSeconds": 4500
+      },
+      "WEB-236": {
+        "count": 1,
+        "seconds": 5400,
+        "targetSeconds": 5400,
+        "jiraSeconds": 6000
+      },
+      "WEB-243": {
+        "count": 1,
+        "seconds": 3600,
+        "targetSeconds": null,
+        "jiraSeconds": 3600
+      },
+      "WEB-246": {
+        "count": 2,
+        "seconds": 13500,
+        "targetSeconds": 14400,
+        "jiraSeconds": 13500
+      },
+      "WEB-248": {
+        "count": 2,
+        "seconds": 4500,
+        "targetSeconds": 7200,
+        "jiraSeconds": 4500
+      }
+    }
+  },
+  {
+    "timezone": "Asia/Baghdad",
+    "start": "2026-11-28T15:00:00Z",
+    "through": "2026-12-09T15:00:00Z",
+    "unavailable": [],
+    "entries": [
+      {
+        "id": "90",
+        "key": "WEB-222",
+        "started": "2026-12-08T19:00:00Z",
+        "loggedAt": "2026-12-08T20:03:42Z",
+        "updated": "2026-12-08T20:03:42Z",
+        "seconds": 3600,
+        "day": "2026-12-08"
+      },
+      {
+        "id": "91",
+        "key": "WEB-219",
+        "started": "2026-12-09T06:00:00Z",
+        "loggedAt": "2026-12-09T07:38:27Z",
+        "updated": "2026-12-09T07:38:27Z",
+        "seconds": 5400,
+        "day": "2026-12-09"
+      }
+    ],
+    "seconds": 9000,
+    "days": {
+      "2026-12-08": {
+        "count": 1,
+        "seconds": 3600,
+        "targetSeconds": 25200
+      },
+      "2026-12-09": {
+        "count": 1,
+        "seconds": 5400,
+        "targetSeconds": 25200
+      }
+    },
+    "tickets": {
+      "WEB-219": {
+        "count": 1,
+        "seconds": 5400,
+        "targetSeconds": 5400,
+        "jiraSeconds": 5400
+      },
+      "WEB-222": {
+        "count": 1,
+        "seconds": 3600,
+        "targetSeconds": 7200,
+        "jiraSeconds": 3600
+      }
+    }
+  }
+]

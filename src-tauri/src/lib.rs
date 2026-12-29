@@ -79,17 +79,31 @@ pub fn sample_links_json() -> Result<String, Box<dyn std::error::Error>> {
     Ok(serde_json::to_string_pretty(&items)?)
 }
 
+fn sample_window(at: chrono::DateTime<chrono::Utc>) -> application::kpi::automatic::Window {
+    application::kpi::automatic::Window {
+        start: at - chrono::Duration::days(11),
+        through: at,
+    }
+}
+
+pub fn sample_worklogs_json() -> Result<String, Box<dyn std::error::Error>> {
+    let reports: Vec<_> = infrastructure::samples()
+        .into_iter()
+        .enumerate()
+        .map(|(i, s)| {
+            infrastructure::sample_worklogs(i).report(Some(sample_window(s.as_of)), s.as_of)
+        })
+        .collect();
+    Ok(serde_json::to_string_pretty(&reports)?)
+}
+
 pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
-    use application::kpi::automatic::{Automatic, Return, Team, Window};
+    use application::kpi::automatic::{Automatic, Return, Team};
     use application::kpi::{Inputs, Observed, SprintData};
-    use chrono::Duration;
     let mut cards = vec![];
-    for sprint in infrastructure::samples() {
+    for (index, sprint) in infrastructure::samples().into_iter().enumerate() {
         let mut observed = Observed::default();
-        let period = Window {
-            start: sprint.as_of - Duration::days(11),
-            through: sprint.as_of,
-        };
+        let period = sample_window(sprint.as_of);
         let mut returns = vec![];
         for ticket in sprint.my_tickets {
             for pair in ticket.events.windows(2) {
@@ -117,10 +131,7 @@ pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
             );
         }
         let zone = chrono_tz::Asia::Baghdad;
-        let logs = (0..11)
-            .filter(|i| *i != 2)
-            .map(|i| sprint.as_of - Duration::days(i))
-            .collect();
+        let logs = infrastructure::sample_worklogs(index).calendar_times();
         observed.automatic = Some(Automatic {
             start: Some(period.start),
             through: Some(period.through),
@@ -130,7 +141,7 @@ pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
                 total: 30,
             }),
             returns: Some(returns),
-            calendar: Some(period.calendar(zone, Some(logs))),
+            calendar: Some(period.calendar(zone, logs)),
             defects_complete: true,
             ..Default::default()
         });
@@ -237,6 +248,13 @@ mod tests {
 
     #[test]
     fn browser_snapshot_matches_desktop_output() {
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&sample_worklogs_json().unwrap()).unwrap(),
+            serde_json::from_str::<serde_json::Value>(include_str!(
+                "../../src/fixtures/worklogs.json"
+            ))
+            .unwrap()
+        );
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&sample_kpi_json().unwrap()).unwrap(),
             serde_json::from_str::<serde_json::Value>(include_str!("../../src/fixtures/kpi.json"))

@@ -25,10 +25,15 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Trackit",
     "targets": ["nsis"],
     "icon": ["icons/icon.ico", "icons/icon.png"],
     "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" },
       "nsis": {
+        "installMode": "currentUser",
+        "sidebarImage": "icons/setup-sidebar.bmp",
+        "headerImage": "icons/setup-header.bmp",
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico"
       }

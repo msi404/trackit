@@ -275,7 +275,7 @@ function SettingsContent({ controller: c, step }: Props & { step: Step }) {
               isDisabled={!!c.activity}
               onClick={() => c.show("connect")}
             >
-              {c.data?.connected ? "Reconnect Jira" : "Connect for refresh"}
+              {c.data?.connected ? "Change Jira sign-in" : "Connect for refresh"}
             </Button>
             {c.current && (
               <Button

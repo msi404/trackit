@@ -77,7 +77,7 @@ fn discovers_optional_estimates_and_flags_without_treating_missing_fields_as_zer
 
 fn issue() -> Value {
     json!({"key":"WEB-1","id":"10","fields":{
-        "summary":"Test","created":"2026-12-18T16:00:00.000+0000","issuetype":{"name":"Sub-task","subtask":true},
+        "worklog":{"total":0,"worklogs":[]},"summary":"Test","created":"2026-12-18T16:00:00.000+0000","issuetype":{"name":"Sub-task","subtask":true},
         "project":{"id":"101"},"assignee":{"accountId":"me"},
         "status":{"name":"Done","statusCategory":{"key":"done"}},
         "issuelinks":[
@@ -116,6 +116,8 @@ async fn detects_sprint_closure_without_ticket_changes_and_preserves_the_planned
     closed["completeDate"] = json!("2026-12-23T11:00:00+03:00");
     raw["fields"]["customfield_999"] = json!([{"id":9,"state":"active"},closed]);
     let mut saved = Snapshot {
+        avatars: Some(Default::default()),
+        worklogs: None,
         scope: scope(),
         kpi: Default::default(),
         as_of: at,
@@ -168,6 +170,8 @@ async fn automatic_checks_compare_all_personal_keys_and_revisions_without_fetchi
     second["id"] = json!("11");
     second["key"] = json!("WEB-2");
     let mut saved = Snapshot {
+        avatars: Some(Default::default()),
+        worklogs: None,
         kpi: Default::default(),
         scope: scope(),
         as_of: at,
@@ -197,6 +201,14 @@ async fn automatic_checks_compare_all_personal_keys_and_revisions_without_fetchi
         .mount(&server)
         .await;
     assert!(!client.needs_sync(&saved, at).await.unwrap());
+    saved.issues[0].comments = Some(
+        serde_json::from_value(json!([
+            {"id":"1","at":at,"author":"Maya Chen","text":"Question"}
+        ]))
+        .unwrap(),
+    );
+    assert!(client.needs_sync(&saved, at).await.unwrap());
+    saved.issues[0].comments = Some(vec![]);
     assert!(
         client
             .needs_sync(&saved, at + chrono::Duration::minutes(15))
@@ -237,6 +249,8 @@ async fn opening_a_ticket_updates_only_changed_histories_and_recalculates_the_sp
     let mut removed = other.clone();
     removed.key = "WEB-3".into();
     let mut saved = Snapshot {
+        avatars: Some(Default::default()),
+        worklogs: None,
         kpi: Default::default(),
         scope: scope(),
         as_of: "2024-01-03T00:00:00Z".parse().unwrap(),
@@ -306,6 +320,8 @@ async fn only_expands_known_links_and_keeps_nested_items_out_of_snapshots() {
         site: client.auth.site.clone(),
         account_id: client.account_id.clone(),
         snapshots: vec![Snapshot {
+            avatars: Some(Default::default()),
+            worklogs: None,
             kpi: Default::default(),
             scope: scope(),
             as_of: "2026-12-19T00:00:00Z".parse().unwrap(),
@@ -383,6 +399,40 @@ fn accepts_only_canonical_atlassian_sites() {
 }
 
 #[tokio::test]
+async fn embedded_worklogs_keep_only_unique_personal_time_and_safe_metadata() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let mut ticket = issue();
+    ticket["fields"]["timetracking"] = json!({
+        "originalEstimateSeconds": 3600, "remainingEstimateSeconds": 1200,
+        "timeSpentSeconds": 965
+    });
+    let entry = json!({
+        "id":"31", "author":{"accountId":"me"}, "timeSpentSeconds":65,
+        "started":"2026-12-20T23:00:00+0300", "created":"2026-12-21T08:30:12+0300",
+        "updated":"2026-12-21T09:04:56+0300", "comment":"private note"
+    });
+    ticket["fields"]["worklog"] = json!({"total":4,"worklogs":[
+        entry, entry,
+        {"id":"32","author":{"accountId":"other"},"timeSpentSeconds":900},
+        {"id":"33","author":{"accountId":"me"},"timeSpentSeconds":0}
+    ]});
+    let logs = client.worklogs(&[ticket]).await.unwrap();
+    assert_eq!(logs.original_estimates_seconds["WEB-1"], 3600);
+    assert_eq!(logs.jira_seconds["WEB-1"], 965);
+    assert!(logs.unavailable.is_empty());
+    assert_eq!(
+        serde_json::to_value(&logs.entries).unwrap(),
+        json!([{
+            "id":"31","key":"WEB-1","seconds":65,
+            "started":"2026-12-20T20:00:00Z","loggedAt":"2026-12-21T05:30:12Z",
+            "updated":"2026-12-21T06:04:56Z"
+        }])
+    );
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
     let server = MockServer::start().await;
     let client = fixture(&server);
@@ -397,6 +447,8 @@ async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
         tasks.push(t);
     }
     tasks[0]["fields"]["worklog"] = json!({"total":6,"worklogs":[]});
+    tasks[0]["fields"]["timeoriginalestimate"] = json!(7200);
+    tasks[0]["fields"]["timespent"] = json!(8100);
     let mut issues: Vec<_> = tasks
         .iter()
         .map(|t| {
@@ -448,7 +500,7 @@ async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
     early["fields"]["created"] = json!("2026-12-17T01:00:00Z");
     Mock::given(method("GET")).and(path("/search/jql")).and(query_param("fields","created,assignee,issuetype,labels"))
         .respond_with(answer(json!({"isLast":true,"issues":[early,bug(22,"me",json!([])),bug(23,"other",json!([]))]}))).expect(1).mount(&server).await;
-    let log = |author: &str, date: &str| json!({"author":{"accountId":author},"started":date,"timeSpentSeconds":60});
+    let log = |author: &str, date: &str| json!({"id":date,"author":{"accountId":author},"started":date,"timeSpentSeconds":60});
     for (start, rows) in [
         (
             0,
@@ -476,8 +528,12 @@ async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
             .await;
     }
     let mut sprint = scope().sprint.unwrap();
+    let logs = client.worklogs(&tasks).await.unwrap();
+    assert_eq!(logs.original_estimates_seconds["WEB-1"], 7200);
+    assert_eq!(logs.jira_seconds["WEB-1"], 8100);
+    assert_eq!(logs.entries.len(), 5);
     let mut observed = client
-        .sprint_metrics(101, &mut sprint, Some("customfield_999"), &tasks, at)
+        .sprint_metrics(101, &mut sprint, Some("customfield_999"), &tasks, &logs, at)
         .await
         .unwrap();
     assert_eq!(sprint.details.unwrap().state, SprintState::Active);
@@ -499,6 +555,8 @@ async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
     assert_eq!(auto.outside.as_ref().unwrap().before.len(), 1);
     assert!(auto.outside.as_ref().unwrap().after.is_empty());
     let mut cached = Snapshot {
+        avatars: Some(Default::default()),
+        worklogs: None,
         scope: scope(),
         as_of: at,
         minute_precision: false,
@@ -538,6 +596,7 @@ async fn restricted_team_and_failed_worklog_page_do_not_score_as_zero() {
     let server = MockServer::start().await;
     let client = fixture(&server);
     let mut t = issue();
+    t["fields"]["worklog"] = Value::Null;
     t["fields"]["sprint"] = json!([{"id":7,"state":"closed","startDate":"2026-12-20T00:00:00Z","completeDate":"2026-12-21T18:00:00Z"}]);
     Mock::given(path("/search/jql"))
         .respond_with(ResponseTemplate::new(403))
@@ -553,8 +612,11 @@ async fn restricted_team_and_failed_worklog_page_do_not_score_as_zero() {
         .await;
     let at = "2026-12-23T12:00:00Z".parse().unwrap();
     let mut sprint = scope().sprint.unwrap();
+    let logs = client.worklogs(std::slice::from_ref(&t)).await.unwrap();
+    assert_eq!(logs.unavailable, ["WEB-1"]);
+    assert!(logs.entries.is_empty());
     let mut o = client
-        .sprint_metrics(101, &mut sprint, Some("sprint"), &[t], at)
+        .sprint_metrics(101, &mut sprint, Some("sprint"), &[t], &logs, at)
         .await
         .unwrap();
     assert_eq!(sprint.details.unwrap().state, SprintState::Closed);
@@ -645,6 +707,7 @@ async fn complete_read_only_sync_paginates_and_limits_scope() {
     }
     let comment = json!({"id":"15","author":{"accountId":"tester","displayName":"QA"},
     "created":"2026-12-21T09:01:00Z","body":{"type":"doc","content":[{"type":"paragraph","content":[
+      {"type":"mention","attrs":{"id":"someone-else","text":"@Alex Kim"}},{"type":"text","text":" "},
       {"type":"text","text":"Please clarify the test setup."},{"type":"hardBreak"},{"type":"text","text":"How should I sign in?"}
     ]}]}});
     let later = json!({"id":"16","author":{"accountId":"someone-else"},"created":"2026-12-21T09:00:00Z","body":"Bug found"});
@@ -707,6 +770,8 @@ async fn complete_read_only_sync_paginates_and_limits_scope() {
         ["16", "15"]
     );
     assert!(ticket.comments[1].text.contains("\nHow"));
+    assert!(matches!(&ticket.comments[1].reply,
+        Some(crate::domain::Reply::AddressedToPrevious(id)) if id == "16"));
     assert_eq!(visits[2].elapsed_ms, 0);
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 9);
@@ -715,6 +780,85 @@ async fn complete_read_only_sync_paginates_and_limits_scope() {
         assert!(r.body.is_empty() && r.headers.contains_key("authorization"));
         assert!(!r.url.as_str().contains("synthetic-token"));
     }
+}
+
+#[tokio::test]
+async fn author_and_assignee_share_a_cached_photo_and_status_does_not_require_pending() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let url =
+        "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/person/photo/48";
+    let user = json!({"displayName":"Tester","avatarUrls":{"48x48":url}});
+    for (suffix, body) in [
+        ("changelog", json!({"total":0,"values":[]})),
+        (
+            "comment",
+            json!({"total":1,"comments":[{"id":"123","author":user,
+            "created":"2026-12-21T09:00:00Z","body":"QA Result: Passed on DEV."}]}),
+        ),
+    ] {
+        Mock::given(path(format!("/issue/10/{suffix}")))
+            .respond_with(answer(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(path("/search/jql"))
+        .respond_with(answer(json!({"isLast":true,"issues":[
+            {"key":"API-1","id":"123","fields":{"assignee":user}}
+        ]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mut raw = issue();
+    raw["fields"]["updated"] = json!("2026-12-21T09:00:00Z");
+    let item = client.work_item(raw.clone(), None).await.unwrap();
+    let mut item = client.work_item(raw, Some(item)).await.unwrap();
+    client
+        .complete_links(std::slice::from_mut(&mut item))
+        .await
+        .unwrap();
+    assert_eq!(item.profiles.comments["123"], url);
+    assert_eq!(item.profiles.assignees["API-1"], url);
+    let images = avatars::load(
+        &client.http,
+        std::slice::from_ref(&item),
+        BTreeMap::from([
+            (url.into(), "data:image/png;base64,iVBORw0KGgo=".into()),
+            ("old".into(), "unused".into()),
+        ]),
+    )
+    .await;
+    let snapshot = Snapshot {
+        avatars: Some(images),
+        worklogs: None,
+        kpi: Default::default(),
+        scope: scope(),
+        as_of: "2026-12-22T00:00:00Z".parse().unwrap(),
+        minute_precision: false,
+        issues: vec![item],
+    };
+    let cached = serde_json::to_value(snapshot).unwrap();
+    let view =
+        crate::commands::snapshot_view(serde_json::from_value(cached.clone()).unwrap()).unwrap();
+    let output = serde_json::to_value(view).unwrap();
+    assert_eq!(output["avatars"]["images"].as_array().unwrap().len(), 1);
+    assert_eq!(output["avatars"]["comments"]["123"], 0);
+    assert_eq!(output["avatars"]["assignees"]["API-1"], 0);
+    assert!(!output.to_string().contains(url));
+    assert_eq!(output["report"]["pendingCount"], 0);
+    assert_eq!(
+        output["report"]["tickets"][0]["comments"][0]["statusUpdate"],
+        true
+    );
+    let mut legacy = cached;
+    legacy.as_object_mut().unwrap().remove("avatars");
+    legacy["issues"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("profiles");
+    let legacy: Snapshot = serde_json::from_value(legacy).unwrap();
+    assert!(client.needs_sync(&legacy, legacy.as_of).await.unwrap());
 }
 
 #[tokio::test]
@@ -770,6 +914,8 @@ async fn failed_comment_page_reports_unavailable_instead_of_a_partial_conversati
         .await;
     let item = fixture(&server).work_item(issue(), None).await.unwrap();
     let analysis = analyze(Snapshot {
+        avatars: Some(Default::default()),
+        worklogs: None,
         kpi: Default::default(),
         scope: scope(),
         as_of: "2026-12-25T00:00:00Z".parse().unwrap(),
@@ -807,6 +953,58 @@ async fn failed_next_page_cannot_masquerade_as_an_empty_or_complete_sync() {
 }
 
 #[tokio::test]
+async fn a_timed_out_read_retries_once_with_the_same_connection() {
+    let server = MockServer::start().await;
+    Mock::given(path("/myself"))
+        .respond_with(answer(json!({})).set_delay(Duration::from_secs(2)))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/myself"))
+        .respond_with(answer(json!({"accountId":"me"})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mut api = fixture(&server);
+    api.http = Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_millis(500))
+        .build()
+        .unwrap();
+    assert_eq!(api.get("myself", &[]).await.unwrap()["accountId"], "me");
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 2);
+    let auth = requests[0].headers.get("authorization");
+    assert!(auth.is_some() && auth == requests[1].headers.get("authorization"));
+}
+
+#[tokio::test]
+async fn outages_and_access_denials_do_not_prompt_for_credentials() {
+    let server = MockServer::start().await;
+    let api = fixture(&server);
+    for (status, attempts, kind) in [
+        (503, 2, "network"),
+        (408, 2, "network"),
+        (401, 1, "authentication"),
+        (403, 1, "other"),
+        (429, 2, "rateLimit"),
+    ] {
+        Mock::given(path(format!("/{status}")))
+            .respond_with(ResponseTemplate::new(status).insert_header("retry-after", "0"))
+            .expect(attempts)
+            .mount(&server)
+            .await;
+        let error = api.get(&status.to_string(), &[]).await.unwrap_err();
+        let response = serde_json::to_value(&error).unwrap();
+        assert_eq!(
+            response,
+            json!({"kind": kind, "message": error.to_string()})
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_redirect_is_never_followed_and_rate_limits_are_bounded() {
     let server = MockServer::start().await;
     Mock::given(path("/project/search"))
@@ -832,6 +1030,8 @@ async fn a_redirect_is_never_followed_and_rate_limits_are_bounded() {
 fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
     let invalid = convert::issue(&issue()).unwrap();
     let s = Snapshot {
+        avatars: Some(Default::default()),
+        worklogs: None,
         kpi: Default::default(),
         scope: scope(),
         as_of: Utc::now(),
@@ -850,6 +1050,8 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
         let mut s = scope();
         s.sprint.as_mut().unwrap().id = id;
         cache.update(Snapshot {
+            avatars: Some(Default::default()),
+            worklogs: None,
             kpi: Default::default(),
             scope: s,
             as_of: Utc::now(),
@@ -866,6 +1068,8 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
     let mut next_scope = scope();
     next_scope.sprint.as_mut().unwrap().id = 1;
     cache.update(Snapshot {
+        avatars: Some(Default::default()),
+        worklogs: None,
         kpi: Default::default(),
         scope: next_scope,
         as_of: Utc::now(),
@@ -876,6 +1080,44 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
     assert!(card.needs_review);
     assert_eq!(card.inputs.assigned, Some(12));
     assert!(cache.snapshots[1].kpi.draft.is_none());
+}
+
+#[test]
+fn comment_mentions_preserve_text_and_only_expose_display_ranges() {
+    let mut item = convert::issue(&issue()).unwrap();
+    item.history = Some(vec![]);
+    let mention = json!({"type":"mention","attrs":{"id":"private-id","text":"@Alex Kim"}});
+    item.comments = Some(convert::notes(vec![
+        json!({"id":"41","created":"2026-12-21T09:00:00Z","author":{"accountId":"private-id"},"body":"Question"}),
+        json!({"id":"42","created":"2026-12-21T09:01:00Z","body":{"type":"doc","content":[
+            {"type":"paragraph","content":[{"type":"text","text":"  🙂 "},mention,{"type":"text","text":" @Alex Kim"}]},
+            {"type":"blockquote","content":[{"type":"paragraph","content":[
+                {"type":"text","text":"Earlier"},{"type":"hardBreak"},mention
+            ]}]}
+        ]}}),
+        json!({"id":"43","created":"2026-12-21T09:02:00Z","parentId":41,"body":"a@b.test"})
+    ]).unwrap());
+    let analysis = analyze(Snapshot {
+        avatars: Some(Default::default()),
+        worklogs: None,
+        kpi: Default::default(),
+        scope: scope(),
+        as_of: "2026-12-22T00:00:00Z".parse().unwrap(),
+        minute_precision: false,
+        issues: vec![item],
+    })
+    .unwrap();
+    let data = serde_json::to_value(crate::presentation::Dashboard::from(analysis.report)).unwrap();
+    let notes = &data["tickets"][0]["comments"];
+    assert_eq!(
+        notes[1]["text"],
+        "🙂 @Alex Kim @Alex Kim\n> Earlier\n> @Alex Kim"
+    );
+    assert_eq!(notes[1]["mentions"], json!([[3, 12], [35, 44]]));
+    assert!(notes[1].get("reply").is_none());
+    assert!(notes[2].get("mentions").is_none());
+    assert_eq!(notes[2]["reply"], json!({"id":"41","inferred":false}));
+    assert!(!notes.to_string().contains("private-id"));
 }
 
 #[test]
@@ -895,6 +1137,8 @@ fn quoted_reports_and_code_stay_readable_without_overriding_the_actual_request()
         ]}
     })]).unwrap());
     let a = analyze(Snapshot {
+        avatars: Some(Default::default()),
+        worklogs: None,
         kpi: Default::default(),
         scope: scope(),
         as_of: "2026-12-22T00:00:00Z".parse().unwrap(),

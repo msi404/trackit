@@ -138,6 +138,14 @@ export function PrivacyGuide() {
             </dd>
           </div>
           <div>
+            <dt>Profile photos</dt>
+            <dd>
+              Trackit requests public thumbnails from Atlassian or Gravatar
+              without Jira credentials and saves them with the encrypted
+              snapshot. Initials appear when a photo is unavailable.
+            </dd>
+          </div>
+          <div>
             <dt>Snapshots</dt>
             <dd>
               The Windows app encrypts saved ticket data for your Windows

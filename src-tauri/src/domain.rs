@@ -26,8 +26,20 @@ pub enum Reason {
     Bug,
     Clarification,
     BusinessQuestion,
+    DependencyBlocker,
+    TestEnvironment,
+    MissingAccess,
+    MissingTestData,
+    DeploymentDelay,
+    AccidentalMove,
     #[default]
     Uncategorized,
+}
+
+#[derive(Clone)]
+pub enum Reply {
+    Parent(String),
+    AddressedToPrevious(String),
 }
 
 #[derive(Clone)]
@@ -36,6 +48,9 @@ pub struct Comment {
     pub author: String,
     pub at: DateTime<Utc>,
     pub text: String,
+    /// Half-open byte ranges into the original plain text.
+    pub mentions: Vec<(usize, usize)>,
+    pub reply: Option<Reply>,
 }
 
 pub struct Event {
@@ -67,6 +82,11 @@ pub enum Signal {
     Context(Area),
     RuledOut(Area),
     Similarity,
+    Blocker,
+    EnvironmentUnavailable,
+    AccessRequired,
+    TestDataRequired,
+    AwaitingDeployment,
 }
 
 #[derive(Debug)]

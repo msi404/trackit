@@ -1,5 +1,6 @@
 import {
   ThemeIcon,
+  ClockIcon,
   SidebarExpandIcon,
   SidebarCollapseIcon,
   DashboardIcon,
@@ -9,7 +10,6 @@ import {
   InfoIcon,
   ArrowLeftIcon,
   CommentIcon,
-  LinkIcon,
   ProjectIcon,
   SprintIcon,
   AddIcon,
@@ -28,17 +28,17 @@ import { type WorkspaceController } from "@/features/onboarding/useWorkspace";
 import type { Report } from "@/types/workspace";
 import { DisplayMenu } from "./DisplayMenu";
 import { SprintStatus, sprintStatus } from "./SprintStatus";
-import { currentVisit } from "./activity";
+import { currentStatusCounts } from "./activity";
 import { statusColor } from "./format";
 
 export const pages = [
-  { to: "/", title: "Overview", icon: DashboardIcon },
+  { to: "/", title: "Overview", icon: WorkItemsIcon },
+  { to: "/dashboard", title: "Dashboard", icon: DashboardIcon },
   { to: "/insights", title: "Sprint insights", icon: InsightsIcon },
+  { to: "/worklog", title: "Worklog", icon: ClockIcon },
   { to: "/tree", title: "Node view", icon: DataFlowIcon },
   { to: "/pending", title: "Pending review", icon: CommentIcon },
-  { to: "/linked", title: "Linked work", icon: LinkIcon },
   { to: "/kpi", title: "KPI Center", icon: ScorecardIcon },
-  { to: "/about", title: "About", icon: InfoIcon },
 ] as const;
 
 export const modes = ["auto", "light", "dark"] as const;
@@ -146,16 +146,6 @@ export function Header({
         </div>
       )}
       <div className="ml-auto flex min-w-0 items-center gap-2">
-        {!c.current &&
-          (about ? (
-            <Link className="report-link" to="/">
-              <ArrowLeftIcon label="" /> Back to Trackit
-            </Link>
-          ) : (
-            <Link className="report-link" to="/about">
-              <InfoIcon label="" /> About
-            </Link>
-          ))}
         {c.data?.sample ? (
           <Lozenge appearance="discovery">Sample data</Lozenge>
         ) : (
@@ -177,6 +167,18 @@ export function Header({
               Connect Jira
             </Button>
           ))
+        )}
+        {!c.current && about ? (
+          <Link className="report-link shrink-0" to="/">
+            <ArrowLeftIcon label="" /> Back to Trackit
+          </Link>
+        ) : (
+          <Link
+            className="report-link shrink-0 rounded px-1.5 py-1.5 aria-[current=page]:bg-[var(--ds-background-selected)]"
+            to="/about"
+          >
+            <InfoIcon label="" size="small" /> About
+          </Link>
         )}
         <DisplayMenu
           label="Appearance"
@@ -222,11 +224,7 @@ export function Sidebar({
   filter: (next: string) => void;
 }) {
   const navigate = useNavigate();
-  const counts = new Map<string, number>();
-  for (const ticket of report.tickets) {
-    const name = currentVisit(ticket).status;
-    counts.set(name, (counts.get(name) ?? 0) + 1);
-  }
+  const counts = currentStatusCounts(report.tickets);
   function goToStatus(next: string) {
     filter(next);
     if (path !== "/") void navigate({ to: "/" });

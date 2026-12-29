@@ -56,7 +56,7 @@ export function PageControls({
 }) {
   if (!count || (!alwaysShow && count <= sizes[0].value)) return null;
   const start = pageIndex * pageSize;
-  const plural = noun + "s";
+  const plural = noun === "entry" ? "entries" : noun + "s";
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
       <span className="text-[13px] text-muted-foreground" role="status">

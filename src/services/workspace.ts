@@ -1,7 +1,9 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { z } from "zod";
 import { scorecardSchema, type Inputs } from "@/types/kpi";
 import {
   workspaceSchema,
+  worklogSchema,
   insightsSchema,
   snapshotSchema,
   linkedTicketSchema,
@@ -65,6 +67,9 @@ async function workspace(
 export async function loadWorkspace(): Promise<WorkspaceData> {
   if (isTauri()) return workspace("load_workspace");
   const samples = await loadSampleWorkspace();
+  const worklogs = worklogSchema.array().parse(
+    (await import("@/fixtures/worklogs.json")).default,
+  );
   const insights = insightsSchema
     .array()
     .parse((await import("@/fixtures/insights.json")).default);
@@ -76,6 +81,7 @@ export async function loadWorkspace(): Promise<WorkspaceData> {
     connected: false,
     sample: true,
     snapshots: samples.map((report, index) => ({
+      worklogs: worklogs[index],
       insights: insights[index],
       kpi: cards[index],
       report,
@@ -119,8 +125,22 @@ export function syncJira(
   return workspace("sync_jira", { scope, progress });
 }
 
+const failureSchema = z.object({
+  kind: z.enum(["network", "rateLimit", "authentication", "other"]),
+  message: z.string(),
+});
+
+export function workspaceFailure(error: unknown): z.infer<typeof failureSchema> {
+  const result = failureSchema.safeParse(error);
+  if (result.success) return result.data;
+  return {
+    kind: "other",
+    message: typeof error === "string"
+      ? error
+      : "Could not read the workspace. Please try again.",
+  };
+}
+
 export function errorMessage(error: unknown) {
-  return typeof error === "string"
-    ? error
-    : "Could not read the workspace. Please try again.";
+  return workspaceFailure(error).message;
 }

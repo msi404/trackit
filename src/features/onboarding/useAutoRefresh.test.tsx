@@ -76,16 +76,43 @@ it("checks once per minute and pauses while hidden or editing", async () => {
   expect(refreshJira).toHaveBeenCalledTimes(2);
 });
 
-it("keeps the saved view and backs off after a failed check", async () => {
-  vi.mocked(refreshJira)
-    .mockRejectedValueOnce("Jira unavailable")
-    .mockResolvedValue(null);
+it("backs off for five minutes when Jira limits requests", async () => {
+  const limited = { kind: "rateLimit", message: "Jira is limiting requests." };
+  vi.mocked(refreshJira).mockRejectedValueOnce(limited).mockResolvedValue(null);
   const { result } = setup();
   await advance(10);
-  expect(result.current.error).toBe("Jira unavailable");
+  expect(result.current.error).toEqual(limited);
   await advance(240_000);
   expect(refreshJira).toHaveBeenCalledOnce();
   await advance(60_000);
   expect(refreshJira).toHaveBeenCalledTimes(2);
-  expect(result.current.error).toBe("");
+  expect(result.current.error).toBeUndefined();
+});
+
+it("recovers network failures after 30 seconds and resumes the normal interval", async () => {
+  const outage = { kind: "network", message: "Cannot reach Jira right now." };
+  vi.mocked(refreshJira).mockRejectedValueOnce(outage).mockResolvedValue(null);
+  const { result } = setup();
+  await advance(29_999);
+  expect(refreshJira).toHaveBeenCalledOnce();
+  expect(result.current.error).toEqual(outage);
+  await advance(10);
+  expect(refreshJira).toHaveBeenCalledTimes(2);
+  expect(result.current.error).toBeUndefined();
+  await advance(59_980);
+  expect(refreshJira).toHaveBeenCalledTimes(2);
+  await advance(20);
+  expect(refreshJira).toHaveBeenCalledTimes(3);
+});
+
+it("does not keep polling with rejected credentials", async () => {
+  const rejected = {
+    kind: "authentication",
+    message: "Jira rejected the credentials.",
+  };
+  vi.mocked(refreshJira).mockRejectedValue(rejected);
+  const { result } = setup();
+  await advance(600_000);
+  expect(refreshJira).toHaveBeenCalledOnce();
+  expect(result.current.error).toEqual(rejected);
 });

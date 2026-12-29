@@ -181,13 +181,17 @@ function DashboardReport({
                   ? "Offline"
                   : c.refresh.checking
                     ? "Checking Jira…"
-                    : "Auto-refresh on"}
+                    : c.refresh.error?.kind === "authentication"
+                      ? "Sign-in required"
+                      : c.refresh.error?.kind === "network"
+                        ? "Waiting to retry"
+                        : "Auto-refresh on"}
               </span>
             )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {path !== "/kpi" && <TimeUnitPicker />}
+          {!["/kpi", "/worklog", "/dashboard"].includes(path) && <TimeUnitPicker />}
           {!data.sample && (
             <Button
               appearance="primary"
@@ -223,12 +227,12 @@ function DashboardReport({
           </SectionMessage>
         </div>
       )}
-      {(excluded.length > 0 || missingComments.length > 0) && (
+      {path !== "/worklog" && (excluded.length > 0 || missingComments.length > 0) && (
         <div className="mb-4" role="status">
           <SectionMessage appearance="warning">
             {excluded.length > 0 && (
               <p>
-                Excluded from totals due to incomplete history ·{" "}
+                Excluded from totals for status and Pending due to incomplete history ·{" "}
                 {excluded.join(", ")}
               </p>
             )}
@@ -240,7 +244,7 @@ function DashboardReport({
       )}
       <ReportView
         empty={
-          report.tickets.length === 0 && path !== "/kpi" && path !== "/insights"
+          report.tickets.length === 0 && !["/kpi", "/insights", "/worklog", "/dashboard"].includes(path)
         }
         key={path}
         controller={c}

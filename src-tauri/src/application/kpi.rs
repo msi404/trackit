@@ -81,6 +81,7 @@ impl Inputs {
 pub struct Metric {
     pub weight: u8,
     pub percent: Option<f64>,
+    pub level: Option<&'static str>,
     pub points: Option<f64>,
 }
 
@@ -160,6 +161,7 @@ impl SprintData {
                 Metric {
                     weight,
                     percent,
+                    level: percent.map(level),
                     points: s.contributions[i],
                 }
             }),
@@ -223,6 +225,8 @@ mod tests {
         let c = data.scorecard().unwrap();
         assert_eq!(c.inputs.assigned, Some(2));
         assert_eq!(c.inputs.done, Some(1));
+        assert_eq!(c.metrics[0].level, Some("Below minimum"));
+        assert_eq!(c.metrics[5].level, None);
         assert_eq!(c.inputs.bugs, Some(1));
         assert!(c.inputs.qa_returns.is_none());
         assert!(c.insufficient);

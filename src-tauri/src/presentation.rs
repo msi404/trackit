@@ -1,5 +1,5 @@
 use crate::application::{Link, Report, TicketReport};
-use crate::domain::{Area, Comment, Reason, Signal, Status, Visit};
+use crate::domain::{Area, Comment, Reason, Reply, Signal, Status, Visit};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -72,8 +72,20 @@ struct Citation {
 struct Evidence {
     id: String,
     author: String,
+    #[serde(rename = "statusUpdate", skip_serializing_if = "std::ops::Not::not")]
+    status_update: bool,
     at: DateTime<Utc>,
     text: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    mentions: Vec<(usize, usize)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reply: Option<ReplyReference>,
+}
+
+#[derive(Serialize)]
+struct ReplyReference {
+    id: String,
+    inferred: bool,
 }
 
 pub(crate) fn status_label(status: Status) -> String {
@@ -94,6 +106,12 @@ fn reason_label(reason: Reason) -> &'static str {
         Reason::Bug => "Bug",
         Reason::Clarification => "Clarification",
         Reason::BusinessQuestion => "Business question",
+        Reason::DependencyBlocker => "Dependency blocker",
+        Reason::TestEnvironment => "Test environment",
+        Reason::MissingAccess => "Missing access",
+        Reason::MissingTestData => "Missing test data",
+        Reason::DeploymentDelay => "Deployment delay",
+        Reason::AccidentalMove => "Accidental move",
         Reason::Uncategorized => "Uncategorized",
     }
 }
@@ -116,6 +134,11 @@ fn signal_label(signal: Signal) -> &'static str {
         Signal::Decision => "Decision needed",
         Signal::Clarification => "Clarification requested",
         Signal::Dependency => "Dependency",
+        Signal::Blocker => "Blocking dependency",
+        Signal::EnvironmentUnavailable => "Environment unavailable",
+        Signal::AccessRequired => "Access needed",
+        Signal::TestDataRequired => "Test data needed",
+        Signal::AwaitingDeployment => "Waiting for deployment",
         Signal::Correction => "Accidental move",
         Signal::Disputed => "Defect disputed",
         Signal::Resolution => "Follow-up",
@@ -139,11 +162,31 @@ fn totals(values: BTreeMap<Status, i64>) -> Vec<Total> {
 
 impl From<Comment> for Evidence {
     fn from(c: Comment) -> Self {
+        // JavaScript string slices use UTF-16 code units. Walk the text once.
+        let (mut byte, mut offset) = (0, 0);
+        let mut mentions = vec![];
+        for (start, end) in c.mentions {
+            if let (Some(gap), Some(name)) = (c.text.get(byte..start), c.text.get(start..end)) {
+                offset += gap.encode_utf16().count();
+                let next = offset + name.encode_utf16().count();
+                mentions.push((offset, next));
+                (byte, offset) = (end, next);
+            }
+        }
         Self {
             id: c.id,
             author: c.author,
+            status_update: crate::application::discussion::is_status_update(&c.text),
             at: c.at,
             text: c.text,
+            mentions,
+            reply: c.reply.map(|reply| match reply {
+                Reply::Parent(id) => ReplyReference {
+                    id,
+                    inferred: false,
+                },
+                Reply::AddressedToPrevious(id) => ReplyReference { id, inferred: true },
+            }),
         }
     }
 }
@@ -264,6 +307,8 @@ mod tests {
                     at: start + Duration::minutes(i as i64 * 45),
                     author: note.author.clone(),
                     text: note.text.clone(),
+                    mentions: vec![],
+                    reply: None,
                 })
                 .collect::<Vec<_>>();
             let mut results = ConversationEngine.classify(&history.visits, &comments, &[], end);
