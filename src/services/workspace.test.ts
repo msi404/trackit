@@ -1,7 +1,7 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { afterEach, expect, it, vi } from "vitest";
-import { isTauri, invoke } from "@tauri-apps/api/core";
-import { loadSampleWorkspace } from "./workspace";
 import sample from "@/fixtures/workspace.json";
+import { loadSampleWorkspace } from "./workspace";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(), invoke: vi.fn() }));
 afterEach(() => vi.resetAllMocks());

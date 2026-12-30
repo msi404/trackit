@@ -31,8 +31,21 @@ Keep one modular application. Introduce modules as features need them. The follo
 - Apply SOLID through focused modules, narrow dependencies, and consistent behavior across implementations. Keep the domain independent of adapters. Introduce a trait when a consumer needs a meaningful boundary.
 - Use idiomatic Rust encapsulation. Protect invariants with private fields and constructors, model alternatives with enums, and compose behavior through methods and traits. Prefer a plain function for a stateless calculation.
 - Apply KISS and DRY together. Give each business rule a single owner in Rust. Extract shared behavior when it has the same reason to change. Avoid speculative abstractions and pass-through layers.
-- Keep React presentation components stateless where practical. Let feature hooks or containers own interaction state and asynchronous effects. Pass typed data and callbacks to views.
 - Test behavior at the boundary that owns it. Use deterministic times and synthetic Jira examples. Run relevant checks available in the project and report any gaps.
+
+## Frontend rules
+
+- Organize code by user task under `src/features/<feature>/`. Keep screens, hooks, helpers and tests together. Move reusable code to shared directories when another feature needs it.
+- Define every first-party React component as a named `const` arrow function, including local components. Use `export const TicketRow = (props: TicketRowProps) => …` for named exports. For a default export, declare the component first and then write `export default TicketRow`. Use arrow callbacks inside wrappers such as `memo`. Leave third-party code untouched.
+- Keep views focused on rendering typed data and calling callbacks. Local display state such as an open menu can stay in the view. Put requests, effects, selection and interaction logic in feature hooks. Extract pure presentation transformations into TypeScript helpers. Keep Tauri calls in typed services and business rules in Rust.
+- Use the project's Vite pipeline for TypeScript and JSX transforms (Oxc) and bundling (Rolldown). Run `npm run typecheck` for separate TypeScript checks. `npm run build` runs both type checking and the production build.
+- Use [Biome](biome.json) for formatting, import organization and linting. Run `npm run check` after frontend changes. Review any edits from `npm run check:fix` before staging them.
+
+## Commit rules
+
+- Follow [Conventional Commits](commitlint.config.mjs). Write `type(scope): description` or `type: description`. Use a concise imperative description starting with a lowercase word, omit the trailing period and keep the header within 100 characters.
+- Use `feat` for new functionality, `fix` for bug fixes, `refactor` for changes that preserve behavior and `chore` for maintenance. Other supported types are `build`, `ci`, `docs`, `perf`, `revert`, `style` and `test`. See the [commit examples](README.md#frontend-and-commit-conventions).
+- Husky runs Biome on staged frontend files in `pre-commit` and commitlint on the message in `commit-msg`. Fix failures before committing. Run relevant tests separately.
 
 ## Project skills
 

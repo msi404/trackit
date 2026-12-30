@@ -5,9 +5,9 @@ import {
 } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { refreshJira } from "@/services/workspace";
 import synthetic from "@/fixtures/workspace.json";
-import { workspaceSchema, type Snapshot } from "@/types/workspace";
+import { refreshJira } from "@/services/workspace";
+import { type Snapshot, workspaceSchema } from "@/types/workspace";
 import { useAutoRefresh } from "./useAutoRefresh";
 
 vi.mock("@/services/workspace", async (original) => ({

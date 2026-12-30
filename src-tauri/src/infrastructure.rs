@@ -1,6 +1,5 @@
 //! Infrastructure adapters and the offline example workspace.
 pub mod credentials;
-pub mod github;
 pub mod jira;
 #[cfg(windows)]
 #[path = "infrastructure/windows.rs"]

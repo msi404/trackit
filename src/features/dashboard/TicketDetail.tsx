@@ -1,30 +1,30 @@
+import Button from "@atlaskit/button/default/button";
+import Heading from "@atlaskit/heading";
 import ModalDialog, {
   ModalBody,
   ModalHeader,
   ModalTitle,
 } from "@atlaskit/modal-dialog";
-import Button from "@atlaskit/button/default/button";
+import { MetricText } from "@atlaskit/primitives/compiled";
+import SectionMessage from "@atlaskit/section-message";
 import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
-import Heading from "@atlaskit/heading";
-import SectionMessage from "@atlaskit/section-message";
-import { MetricText } from "@atlaskit/primitives/compiled";
-import { useMemo, useState } from "react";
-import { errorMessage } from "@/services/workspace";
 import { CloseIcon, DataFlowIcon } from "@/lib/icons";
+import { errorMessage } from "@/services/workspace";
 import type { Ticket } from "@/types/workspace";
-import { statusColor } from "./format";
-import { currentVisit, ticketActivity } from "./activity";
-import { Duration } from "./Duration";
-import { useDashboard, type TicketTab } from "./context";
-import { StatusBadge, TimeBreakdown } from "./Status";
+import { currentVisit } from "./activity";
+import type { TicketTab } from "./context";
 import { Discussion } from "./Discussion";
-import { PageControls, usePage } from "./Pagination";
+import { Duration } from "./Duration";
+import { statusColor } from "./format";
 import { IssueTypeIcon } from "./IssueTypeIcon";
-import { CommentList, JiraLink } from "./TicketContext";
 import { LinkedWorkItems } from "./LinkedWorkItems";
+import { PageControls } from "./Pagination";
+import { StatusBadge, TimeBreakdown } from "./Status";
+import { CommentList, JiraLink } from "./TicketContext";
+import { useTicketDetail } from "./useTicketDetail";
 
-export default function TicketDetail({
+const TicketDetail = ({
   ticket,
   checking,
   refreshError,
@@ -38,20 +38,21 @@ export default function TicketDetail({
   initialTab?: TicketTab;
   viewTree?: () => void;
   close: () => void;
-}) {
-  const [status, select] = useState<string>();
-  const { sample, activityDate, missingComments } = useDashboard();
-  const unavailable = missingComments.includes(ticket.key);
-  const { groups, sources } = useMemo(() => ticketActivity(ticket), [ticket]);
-  const history = status
-    ? groups.filter((g) => g.visit.status === status)
-    : groups;
-  const thread = usePage(ticket.comments);
-  const pageNotes = new Set(thread.items);
+}) => {
+  const {
+    status,
+    select,
+    sample,
+    activityDate,
+    unavailable,
+    commentGroups,
+    sources,
+    history,
+    thread,
 
-  const [tab, changeTab] = useState(
-    { history: 0, comments: 1, links: 2 }[initialTab],
-  );
+    tab,
+    changeTab,
+  } = useTicketDetail(ticket, initialTab);
   return (
     <ModalDialog
       width="min(1110px, calc(100vw - 80px))"
@@ -115,7 +116,7 @@ export default function TicketDetail({
               <SegmentedTabList>
                 <Tab>History</Tab>
                 <Tab>
-                  Comments{!unavailable && " (" + ticket.comments.length + ")"}
+                  Comments{!unavailable && ` (${ticket.comments.length})`}
                 </Tab>
                 <Tab>Linked work items ({ticket.links.length})</Tab>
               </SegmentedTabList>
@@ -190,9 +191,7 @@ export default function TicketDetail({
                       No visible comments on this ticket.
                     </p>
                   )}
-                  {groups.map(({ visit, comments, index }) => {
-                    const notes = comments.filter((note) => pageNotes.has(note));
-                    if (!notes.length) return null;
+                  {commentGroups.map(({ visit, index, notes }) => {
                     return (
                       <div key={index} className="mt-5">
                         <StatusBadge status={visit.status} />
@@ -251,4 +250,6 @@ export default function TicketDetail({
       </ModalBody>
     </ModalDialog>
   );
-}
+};
+
+export default TicketDetail;

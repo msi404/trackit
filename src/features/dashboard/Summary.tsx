@@ -1,16 +1,16 @@
-import { ArrowRightIcon } from "@/lib/icons";
 import Heading from "@atlaskit/heading";
 import { MetricText, Pressable } from "@atlaskit/primitives/compiled";
-import { ChartContainer } from "@/components/ui/chart";
-import { Pie, PieChart } from "recharts";
 import { Link } from "@tanstack/react-router";
+import { Pie, PieChart } from "recharts";
+import { ChartContainer } from "@/components/ui/chart";
+import { ArrowRightIcon } from "@/lib/icons";
 import type { Report } from "@/types/workspace";
-import { reasonColors } from "./format";
+import { type ChartFilters, share, useHighlight } from "./chart";
 import { Duration } from "./Duration";
+import { reasonColors } from "./format";
 import { TimeBreakdown } from "./Status";
-import { share, useHighlight, type ChartFilters } from "./chart";
 
-export function Summary({
+export const Summary = ({
   report,
   filters,
   onChange,
@@ -18,7 +18,7 @@ export function Summary({
   report: Report;
   filters: ChartFilters;
   onChange: (filters: ChartFilters) => void;
-}) {
+}) => {
   const highlight = useHighlight(filters.reason, (reason) =>
     onChange({ ...filters, reason }),
   );
@@ -160,4 +160,4 @@ export function Summary({
       </section>
     </div>
   );
-}
+};

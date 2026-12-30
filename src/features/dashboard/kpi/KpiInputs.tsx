@@ -1,72 +1,18 @@
-import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Button from "@atlaskit/button/default/button";
+import { Fieldset, Label } from "@atlaskit/form";
 import ModalDialog, {
   ModalBody,
-  ModalHeader,
   ModalFooter,
+  ModalHeader,
   ModalTitle,
 } from "@atlaskit/modal-dialog";
-import Button from "@atlaskit/button/default/button";
 import Textfield from "@atlaskit/textfield";
-import { Fieldset, Label } from "@atlaskit/form";
-import { errorMessage, saveKpi, workspaceKey } from "@/services/workspace";
-import type { Inputs, Scorecard } from "@/types/kpi";
-import type { Snapshot, WorkspaceData } from "@/types/workspace";
-import { useDashboard } from "../context";
+import { errorMessage } from "@/services/workspace";
+import type { Scorecard } from "@/types/kpi";
+import type { Snapshot } from "@/types/workspace";
+import { groups, useKpiInputs } from "./useKpiInputs";
 
-const groups = [
-  {
-    title: "Sprint achievement",
-    fields: [
-      ["assigned", "Assigned sub-tasks"],
-      ["done", "Done sub-tasks"],
-    ],
-    help: "Exclude cancellations closed from To Do without work. Check QA rejections before counting Done.",
-  },
-  {
-    title: "Quality",
-    fields: [
-      ["reviewReturns", "Code review returns"],
-      ["qaReturns", "QA returns"],
-    ],
-    help: "Count Progress review → In Development or Pending, and Ready for QA, In QA or Done → Pending or To Do. Exclude environment returns only when documented by the tester.",
-  },
-  {
-    title: "Team sprint success",
-    fields: [
-      ["teamDone", "Team Done"],
-      ["teamTotal", "Team sub-tasks"],
-    ],
-    help: "Enter aggregate counts for the whole team, including your own sub-tasks.",
-  },
-  {
-    title: "Bug score",
-    fields: [
-      ["bugs", "Assigned bugs"],
-      ["findings", "Review or security findings"],
-    ],
-    help: "Jira counts include untagged bugs created during this sprint. Check the issue types and labels for findings. Each counts as half a bug.",
-  },
-  {
-    title: "Daily worklog",
-    fields: [
-      ["daysLogged", "Days with time logged"],
-      ["workingDays", "Working days"],
-    ],
-    help: "Distinct Sunday–Thursday dates with time you logged on your assigned sprint issues.",
-  },
-  {
-    title: "Manual assessment",
-    fields: [
-      ["lead", "Tech lead"],
-      ["pm", "Project manager"],
-      ["reviewer", "Code reviewer"],
-    ],
-    help: "Each score is out of 100. All three are needed for the assessed score.",
-  },
-] as const;
-
-export function KpiInputs({
+export const KpiInputs = ({
   snapshot,
   card,
   close,
@@ -74,40 +20,16 @@ export function KpiInputs({
   snapshot: Snapshot;
   card: Scorecard;
   close: () => void;
-}) {
-  const { sample } = useDashboard();
-  const client = useQueryClient();
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [useCounts, setUseCounts] = useState(false);
-  const mutation = useMutation({
-    mutationFn: (inputs: Inputs | null) =>
-      saveKpi(snapshot.scope, snapshot.report.asOf, inputs),
-    onSuccess: (kpi) => {
-      client.setQueryData<WorkspaceData>(
-        workspaceKey,
-        (prev) =>
-          prev && {
-            ...prev,
-            snapshots: prev.snapshots.map((s) =>
-              s === snapshot ? { ...s, kpi } : s,
-            ),
-          },
-      );
-      close();
-    },
-  });
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (sample || mutation.isPending) return;
-    const values = new FormData(event.currentTarget);
-    const inputs = { ...card.inputs };
-    for (const group of groups)
-      for (const [key] of group.fields) {
-        const value = values.get(key);
-        inputs[key] = value === null || value === "" ? null : Number(value);
-      }
-    mutation.mutate(inputs);
-  }
+}) => {
+  const {
+    sample,
+    confirmReset,
+    setConfirmReset,
+    useCounts,
+    setUseCounts,
+    mutation,
+    submit,
+  } = useKpiInputs(snapshot, card, close);
   const o = card.observed;
   return (
     <ModalDialog
@@ -134,8 +56,7 @@ export function KpiInputs({
             <div className="mb-4 rounded-md bg-muted px-3 py-2 text-[13px]">
               Jira snapshot · {o.subtasks.length} sub-tasks · {o.done.length}{" "}
               Done · {o.bugs.length} bugs
-              {o.unknown.length > 0 &&
-                " · " + o.unknown.length + " unknown types"}
+              {o.unknown.length > 0 && ` · ${o.unknown.length} unknown types`}
               {!sample && o.automatic && card.edited && (
                 <div className="mt-2">
                   <Button
@@ -163,9 +84,9 @@ export function KpiInputs({
                 >
                   {group.fields.map(([key, label]) => (
                     <div key={key + String(useCounts && !assessment)}>
-                      <Label htmlFor={"kpi-" + key}>{label}</Label>
+                      <Label htmlFor={`kpi-${key}`}>{label}</Label>
                       <Textfield
-                        id={"kpi-" + key}
+                        id={`kpi-${key}`}
                         name={key}
                         type="number"
                         isReadOnly={sample}
@@ -261,4 +182,4 @@ export function KpiInputs({
       </ModalFooter>
     </ModalDialog>
   );
-}
+};

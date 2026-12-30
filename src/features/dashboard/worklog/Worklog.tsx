@@ -1,4 +1,3 @@
-import { useState, useSyncExternalStore } from "react";
 import Button from "@atlaskit/button/default/button";
 import EmptyState from "@atlaskit/empty-state";
 import Lozenge from "@atlaskit/lozenge";
@@ -10,81 +9,27 @@ import { token } from "@atlaskit/tokens";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
 import { ClockIcon, SearchIcon } from "@/lib/icons";
 import type { WorklogReport } from "@/types/workspace";
-import { useDashboard } from "../context";
 import { ColoredProgressBar } from "../ColoredProgressBar";
+import { useDashboard } from "../context";
 import { DisplayMenu } from "../DisplayMenu";
 import { PagedList } from "../Pagination";
+import { EntryTable } from "./EntryTable";
 import { progressColor, spent } from "./format";
-import { EntryTable, type WorklogEntry } from "./EntryTable";
+import {
+  dayLabel,
+  useWorklogDay,
+  useWorklogEntries,
+  useWorklogGroups,
+} from "./useWorklog";
 
-const dayFormat: Intl.DateTimeFormatOptions = {
-  weekday: "short",
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-};
-const dayLabel = new Intl.DateTimeFormat("en-US", {
-  ...dayFormat,
-  timeZone: "UTC",
-});
-
-// Keep the current date accurate across midnight, including with Jira sync off.
-function subscribeToDate(notify: () => void) {
-  let timer: number;
-  function schedule() {
-    timer = window.setTimeout(
-      () => {
-        notify();
-        schedule();
-      },
-      60_000 - (Date.now() % 60_000),
-    );
-  }
-  schedule();
-  window.addEventListener("focus", notify);
-  return () => {
-    window.clearTimeout(timer);
-    window.removeEventListener("focus", notify);
-  };
-}
-
-function DayGroups({ logs }: { logs: WorklogReport }) {
-  const localDay = new Intl.DateTimeFormat("en-US", {
-    ...dayFormat,
-    timeZone: logs.timezone ?? "UTC",
-  });
-  const today = useSyncExternalStore(subscribeToDate, () =>
-    localDay.format(Date.now()),
-  );
+const DayGroups = ({ logs }: { logs: WorklogReport }) => {
+  const { today } = useWorklogDay(logs);
   return <Groups logs={logs} by="days" today={today} />;
-}
+};
 
-function Entries({ logs }: { logs: WorklogReport }) {
-  const { report } = useDashboard();
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<"logged" | "started" | "longest">("logged");
-  const query = search.trim().toLowerCase();
-  const matches = new Set(
-    report.tickets
-      .filter((t) => t.title.toLowerCase().includes(query))
-      .map((t) => t.key),
-  );
-  const order = (entry: WorklogEntry) => {
-    if (sort === "longest") return entry.seconds;
-    if (sort === "started") return Date.parse(entry.started);
-    return entry.loggedAt ? Date.parse(entry.loggedAt) : -Infinity;
-  };
-  const rows = logs.entries
-    .filter(
-      (e) =>
-        matches.has(e.key) ||
-        e.key.toLowerCase().includes(query) ||
-        ("#" + e.id).includes(query),
-    )
-    .sort(
-      (a, b) =>
-        order(b) - order(a) || Date.parse(b.started) - Date.parse(a.started),
-    );
+const Entries = ({ logs }: { logs: WorklogReport }) => {
+  const { search, setSearch, sort, setSort, query, rows } =
+    useWorklogEntries(logs);
   return (
     <div className="w-full min-w-0">
       <div className="my-3 flex flex-wrap items-center justify-between gap-2">
@@ -117,9 +62,9 @@ function Entries({ logs }: { logs: WorklogReport }) {
       <EntryTable key={sort + query} entries={rows} zone={logs.timezone} />
     </div>
   );
-}
+};
 
-function TimeProgress({
+const TimeProgress = ({
   name,
   total,
   byDay,
@@ -127,14 +72,14 @@ function TimeProgress({
   name: string;
   total: WorklogReport["tickets"][string];
   byDay: boolean;
-}) {
+}) => {
   const { targetSeconds: target } = total;
   const seconds = byDay ? total.seconds : total.jiraSeconds;
   if (seconds === undefined) {
     return (
       <span className="text-[13px] text-muted-foreground">
         Jira total unavailable
-        {target != null && " / " + spent(target) + " estimated"}
+        {target != null && ` / ${spent(target)} estimated`}
       </span>
     );
   }
@@ -169,12 +114,12 @@ function TimeProgress({
           }
         >
           {over
-            ? spent(seconds - target) + " over"
+            ? `${spent(seconds - target)} over`
             : seconds === target
               ? byDay
                 ? "Target reached"
                 : "At estimate"
-              : spent(target - seconds) + " left"}
+              : `${spent(target - seconds)} left`}
         </span>
       </div>
       <div className="relative overflow-hidden rounded-full">
@@ -197,7 +142,7 @@ function TimeProgress({
             aria-hidden="true"
             className="absolute inset-y-0 right-0"
             style={{
-              width: ((seconds - target) / seconds) * 100 + "%",
+              width: `${((seconds - target) / seconds) * 100}%`,
               backgroundColor: token("color.chart.orange.bold", "#f38a3f"),
             }}
           />
@@ -205,9 +150,9 @@ function TimeProgress({
       </div>
     </>
   );
-}
+};
 
-function Groups({
+const Groups = ({
   logs,
   by,
   today,
@@ -215,16 +160,9 @@ function Groups({
   logs: WorklogReport;
   by: "days" | "tickets";
   today?: string;
-}) {
-  const { report } = useDashboard();
-  const [selected, setSelected] = useState<string>();
-  const tickets = new Map(report.tickets.map((t) => [t.key, t.title]));
-  const byDay = by === "days";
-  const groups = Object.entries(logs[by]).sort(([a, left], [b, right]) =>
-    byDay
-      ? b.localeCompare(a)
-      : right.seconds - left.seconds || a.localeCompare(b),
-  );
+}) => {
+  const { selected, toggle, tickets, byDay, groups, entries } =
+    useWorklogGroups(logs, by);
   return (
     <div className="mt-3 w-full min-w-0">
       {!byDay && (
@@ -291,9 +229,9 @@ function Groups({
                   <div className="w-32 text-right">
                     <Button
                       appearance="subtle"
-                      aria-label={name + " worklog entries"}
+                      aria-label={`${name} worklog entries`}
                       aria-expanded={open}
-                      onClick={() => setSelected(open ? undefined : key)}
+                      onClick={() => toggle(key)}
                     >
                       {open ? "Hide" : "View"} {total.count}{" "}
                       {total.count === 1 ? "entry" : "entries"}
@@ -302,15 +240,7 @@ function Groups({
                 </div>
                 {open && (
                   <div className="mt-2">
-                    <EntryTable
-                      entries={logs.entries
-                        .filter((e) => (byDay ? e.day : e.key) === key)
-                        .sort(
-                          (a, b) =>
-                            Date.parse(b.started) - Date.parse(a.started),
-                        )}
-                      zone={logs.timezone}
-                    />
+                    <EntryTable entries={entries} zone={logs.timezone} />
                   </div>
                 )}
               </section>
@@ -320,9 +250,9 @@ function Groups({
       </PagedList>
     </div>
   );
-}
+};
 
-export default function Worklog() {
+const Worklog = () => {
   const { snapshot, refreshing } = useDashboard();
   const logs = snapshot?.worklogs;
   if (!logs)
@@ -421,4 +351,6 @@ export default function Worklog() {
       )}
     </div>
   );
-}
+};
+
+export default Worklog;

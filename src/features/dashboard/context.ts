@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { Report, Ticket, Snapshot } from "@/types/workspace";
+import type { Report, Snapshot, Ticket } from "@/types/workspace";
 
 export type TicketTab = "history" | "comments" | "links";
 

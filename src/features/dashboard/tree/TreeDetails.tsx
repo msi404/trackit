@@ -1,20 +1,20 @@
+import Button from "@atlaskit/button/default/button";
 import ModalDialog, {
   ModalBody,
   ModalHeader,
   ModalTitle,
 } from "@atlaskit/modal-dialog";
-import Button from "@atlaskit/button/default/button";
-import type { Ticket } from "@/types/workspace";
 import { DataFlowIcon } from "@/lib/icons";
+import type { Ticket } from "@/types/workspace";
 import { ticketActivity } from "../activity";
 import { DashboardContext, useDashboard } from "../context";
 import { Discussion } from "../Discussion";
 import { Duration } from "../Duration";
-import { JiraLink } from "../TicketContext";
 import { StatusBadge } from "../Status";
+import { JiraLink } from "../TicketContext";
 import type { Leaf } from "./layout";
 
-function VisitDetails({ ticket, index }: { ticket: Ticket; index: number }) {
+const VisitDetails = ({ ticket, index }: { ticket: Ticket; index: number }) => {
   const { activityDate, missingComments } = useDashboard();
   const { groups, sources } = ticketActivity(ticket);
   const group = groups[index];
@@ -29,7 +29,7 @@ function VisitDetails({ ticket, index }: { ticket: Ticket; index: number }) {
       </div>
       <p className="mt-2 text-[13px] text-muted-foreground">
         {activityDate(visit.at)}
-        {next && " → " + activityDate(next.visit.at)}
+        {next && ` → ${activityDate(next.visit.at)}`}
       </p>
       {!visit.reason && !group.comments.length && (
         <p className="mt-4">
@@ -41,9 +41,9 @@ function VisitDetails({ ticket, index }: { ticket: Ticket; index: number }) {
       <Discussion group={group} ticket={ticket} sources={sources} />
     </>
   );
-}
+};
 
-export function TreeDetails({
+export const TreeDetails = ({
   leaf,
   close,
   choose,
@@ -51,7 +51,7 @@ export function TreeDetails({
   leaf: Leaf;
   close: () => void;
   choose: (key: string) => void;
-}) {
+}) => {
   const dashboard = useDashboard();
   const { report } = dashboard;
   const item = leaf.kind === "link" ? leaf.item : null;
@@ -61,7 +61,7 @@ export function TreeDetails({
         <ModalTitle>
           {leaf.kind === "visit"
             ? `${leaf.ticket.key} · Visit ${leaf.index + 1} of ${leaf.ticket.visits.length}`
-            : leaf.parentKey + " · " + leaf.item.relation + " " + leaf.item.key}
+            : `${leaf.parentKey} · ${leaf.item.relation} ${leaf.item.key}`}
         </ModalTitle>
       </ModalHeader>
       <ModalBody>
@@ -133,4 +133,4 @@ export function TreeDetails({
       </ModalBody>
     </ModalDialog>
   );
-}
+};

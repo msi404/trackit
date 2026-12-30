@@ -1,7 +1,7 @@
-import type { CSSProperties } from "react";
 import ProgressBar from "@atlaskit/progress-bar";
+import type { CSSProperties } from "react";
 
-export function ColoredProgressBar({
+export const ColoredProgressBar = ({
   color,
   value,
   ariaLabel,
@@ -9,7 +9,7 @@ export function ColoredProgressBar({
   color: string;
   value: number;
   ariaLabel: string;
-}) {
+}) => {
   // Atlaskit has no custom fill prop. Scope its default fill token to one bar.
   const style = { "--ds-background-neutral-bold": color } as CSSProperties;
   return (
@@ -17,4 +17,4 @@ export function ColoredProgressBar({
       <ProgressBar value={value} ariaLabel={ariaLabel} />
     </div>
   );
-}
+};

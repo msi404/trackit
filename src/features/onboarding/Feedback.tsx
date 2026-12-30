@@ -1,13 +1,13 @@
-import Spinner from "@atlaskit/spinner";
-import SectionMessage from "@atlaskit/section-message";
 import Button from "@atlaskit/button/default/button";
+import SectionMessage from "@atlaskit/section-message";
+import Spinner from "@atlaskit/spinner";
 import type { WorkspaceController } from "./useWorkspace";
 
-export function Feedback({
+export const Feedback = ({
   controller: c,
 }: {
   controller: WorkspaceController;
-}) {
+}) => {
   if (c.activity)
     return (
       <div role="status" className="flex items-center gap-3 py-2">
@@ -50,4 +50,4 @@ export function Feedback({
       </SectionMessage>
     </div>
   );
-}
+};

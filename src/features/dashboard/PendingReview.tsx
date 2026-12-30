@@ -1,10 +1,10 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import Button from "@atlaskit/button/default/button";
 import EmptyState from "@atlaskit/empty-state";
 import { Pressable } from "@atlaskit/primitives/compiled";
 import Textfield from "@atlaskit/textfield";
 import Tooltip from "@atlaskit/tooltip";
+import { Link } from "@tanstack/react-router";
+import { useId } from "react";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -13,21 +13,24 @@ import {
   SearchIcon,
   SortIcon,
 } from "@/lib/icons";
-import { reason as reasons, type Reason, type Ticket } from "@/types/workspace";
+import { type Reason, reason as reasons, type Ticket } from "@/types/workspace";
+import type { PendingActivity } from "./activity";
 import { useDashboard } from "./context";
-import { PageControls, PagedList, usePage } from "./Pagination";
-import { Duration } from "./Duration";
 import { PendingEvidence } from "./Discussion";
 import { DisplayMenu } from "./DisplayMenu";
-import { IssueTypeIcon } from "./IssueTypeIcon";
-import { pendingActivity, type PendingActivity } from "./activity";
+import { Duration } from "./Duration";
 import { reasonColors } from "./format";
+import { IssueTypeIcon } from "./IssueTypeIcon";
+import { PageControls, PagedList } from "./Pagination";
+import {
+  type Order,
+  sortOptions,
+  useExpandedActivity,
+  usePendingReview,
+  useVisitContainer,
+  type VisitRow,
+} from "./usePendingReview";
 
-const sortOptions = [
-  { value: "latest", label: "Latest first" },
-  { value: "longest", label: "Longest first" },
-] as const;
-type Order = (typeof sortOptions)[number]["value"];
 const shortDate = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -36,76 +39,28 @@ const shortDate = new Intl.DateTimeFormat("en-US", {
 });
 const visitCount = (n: number) => n + (n === 1 ? " visit" : " visits");
 
-// Keep repeat visits together. Rank a ticket by its latest or longest matching visit.
-function matchTickets(
-  tickets: Ticket[],
-  query: string,
-  reason: Reason | undefined,
-  ongoing: boolean,
-  order: Order,
-) {
-  return tickets
-    .flatMap((ticket) => {
-      if (
-        query &&
-        !(ticket.key + " " + ticket.title).toLowerCase().includes(query)
-      )
-        return [];
-      const visits = ticket.visits
-        .flatMap((visit, index) => {
-          if (
-            !visit.reason ||
-            (reason && visit.reason !== reason) ||
-            (ongoing && !visit.ongoing)
-          )
-            return [];
-          return [
-            {
-              id: [ticket.key, visit.at, index].join("/"),
-              index,
-              visit,
-              reason: visit.reason,
-              rank: order === "latest" ? Date.parse(visit.at) : visit.elapsedMs,
-            },
-          ];
-        })
-        .sort((a, b) => b.rank - a.rank);
-      return visits.length ? [{ ticket, visits }] : [];
-    })
-    .sort((a, b) => b.visits[0].rank - a.visits[0].rank);
-}
-
-type VisitRow = ReturnType<typeof matchTickets>[number]["visits"][number];
-
-export default function PendingReview() {
-  const { report } = useDashboard();
-  const { reason } = useSearch({ from: "/pending" });
-  const navigate = useNavigate();
-  const [search, setSearch] = useState("");
-  const [ongoing, setOngoing] = useState(false);
-  const [order, setOrder] = useState<Order>("latest");
-  const [expandedId, setExpandedId] = useState<string>();
-  const query = search.trim().toLowerCase();
-  const rows = useMemo(
-    () => matchTickets(report.tickets, query, reason, ongoing, order),
-    [report.tickets, query, reason, ongoing, order],
-  );
-  const page = usePage(rows);
-  const counts = new Map(
-    report.reasons.map((item) => [item.reason, item.count]),
-  );
-  const filtered = !!(reason || query || ongoing);
-  function resetPage() {
-    page.controls.onChange({ ...page.controls.page, pageIndex: 0 });
-    setExpandedId(undefined);
-  }
-  function chooseReason(value: Reason | "") {
-    resetPage();
-    void navigate({ to: "/pending", search: value ? { reason: value } : {} });
-  }
-  function toggle(id: string) {
-    setExpandedId((previous) => (previous === id ? undefined : id));
-  }
+const PendingReview = () => {
+  const {
+    pendingCount,
+    query,
+    changePage,
+    reason,
+    search,
+    searchFor,
+    ongoing,
+    toggleOngoing,
+    clearFilters,
+    order,
+    chooseOrder,
+    expandedId,
+    rows,
+    page,
+    counts,
+    filtered,
+    resetPage,
+    chooseReason,
+    toggle,
+  } = usePendingReview();
   return (
     <section className="panel related-list flex min-h-64 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2.5">
@@ -120,10 +75,7 @@ export default function PendingReview() {
               </span>
             }
             value={search}
-            onChange={(event) => {
-              setSearch(event.currentTarget.value);
-              resetPage();
-            }}
+            onChange={(event) => searchFor(event.currentTarget.value)}
           />
         </div>
         <DisplayMenu<Reason | "">
@@ -134,7 +86,7 @@ export default function PendingReview() {
             {
               value: "",
               label: "All reasons",
-              description: visitCount(report.pendingCount),
+              description: visitCount(pendingCount),
             },
             ...reasons.options.map((value) => ({
               value,
@@ -158,10 +110,7 @@ export default function PendingReview() {
           appearance="subtle"
           isSelected={ongoing}
           aria-pressed={ongoing}
-          onClick={() => {
-            setOngoing(!ongoing);
-            resetPage();
-          }}
+          onClick={toggleOngoing}
         >
           Ongoing only
         </Button>
@@ -171,14 +120,11 @@ export default function PendingReview() {
             icon={SortIcon}
             value={order}
             options={[...sortOptions]}
-            onChange={(value) => {
-              setOrder(value);
-              resetPage();
-            }}
+            onChange={chooseOrder}
           />
         </div>
       </div>
-      <div
+      <section
         key={[
           page.offset,
           page.controls.page.pageSize,
@@ -187,8 +133,8 @@ export default function PendingReview() {
           ongoing,
           order,
         ].join("/")}
-        role="region"
         aria-label="Pending review tickets"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the ticket region.
         tabIndex={0}
         className="min-h-0 grow overflow-y-auto overscroll-contain border-t focus-visible:-outline-offset-2"
       >
@@ -200,6 +146,7 @@ export default function PendingReview() {
               content="Based on the visible discussion for each visit. Suggestions do not assign responsibility or affect KPI scores."
               tag="span"
             >
+              {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Focus exposes the tooltip to keyboard users. */}
               <span className="inline-flex" tabIndex={0}>
                 <InfoIcon label="How suggestions work" size="small" />
               </span>
@@ -217,15 +164,7 @@ export default function PendingReview() {
             }
             primaryAction={
               filtered ? (
-                <Button
-                  onClick={() => {
-                    setSearch("");
-                    setOngoing(false);
-                    chooseReason("");
-                  }}
-                >
-                  Clear filters
-                </Button>
+                <Button onClick={clearFilters}>Clear filters</Button>
               ) : undefined
             }
           />
@@ -239,15 +178,12 @@ export default function PendingReview() {
             toggle={toggle}
           />
         ))}
-      </div>
+      </section>
       {!!rows.length && (
         <div className="shrink-0 border-t px-4 pb-2">
           <PageControls
             {...page.controls}
-            onChange={(next) => {
-              setExpandedId(undefined);
-              page.controls.onChange(next);
-            }}
+            onChange={changePage}
             noun="ticket"
             alwaysShow
             label="Pending review"
@@ -256,9 +192,11 @@ export default function PendingReview() {
       )}
     </section>
   );
-}
+};
 
-function TicketVisits({
+export default PendingReview;
+
+const TicketVisits = ({
   ticket,
   visits,
   expandedId,
@@ -268,16 +206,12 @@ function TicketVisits({
   visits: VisitRow[];
   expandedId?: string;
   toggle: (id: string) => void;
-}) {
-  const hasOpenVisit = visits.some(({ id }) => id === expandedId);
-  const activity = useMemo(
-    () => (hasOpenVisit ? pendingActivity(ticket) : undefined),
-    [ticket, hasOpenVisit],
-  );
+}) => {
+  const activity = useExpandedActivity(ticket, visits, expandedId);
   return (
-    <article aria-label={"Pending history for " + ticket.key}>
+    <article aria-label={`Pending history for ${ticket.key}`}>
       <PagedList
-        label={"Pending visits for " + ticket.key}
+        label={`Pending visits for ${ticket.key}`}
         noun="visit"
         items={visits}
       >
@@ -295,9 +229,9 @@ function TicketVisits({
       </PagedList>
     </article>
   );
-}
+};
 
-function Visit({
+const Visit = ({
   ticket,
   row,
   activity,
@@ -307,17 +241,13 @@ function Visit({
   row: VisitRow;
   activity?: PendingActivity;
   toggle: () => void;
-}) {
+}) => {
   const { open, activityDate, missingComments } = useDashboard();
   const details = useId();
   const { visit, index, reason } = row;
   const previous = ticket.visits[index - 1]?.status;
   const expanded = !!activity;
-  const container = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    // Closing a long discussion above this visit can move it out of view.
-    if (expanded) container.current?.scrollIntoView?.({ block: "nearest" });
-  }, [expanded]);
+  const container = useVisitContainer(expanded);
   const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   const unavailable = missingComments.includes(ticket.key);
   return (
@@ -325,7 +255,7 @@ function Visit({
       <div className="pending-grid pending-row" data-expanded={expanded}>
         <Pressable
           data-link="ticket"
-          aria-label={"View " + ticket.key + " history"}
+          aria-label={`View ${ticket.key} history`}
           onClick={() => open(ticket)}
         >
           <IssueTypeIcon item={ticket} />
@@ -335,7 +265,7 @@ function Visit({
           data-pending-summary=""
           aria-expanded={expanded}
           aria-controls={expanded ? details : undefined}
-          aria-describedby={details + "-duration " + details + "-evidence"}
+          aria-describedby={`${details}-duration ${details}-evidence`}
           aria-label={
             ticket.key +
             " · " +
@@ -355,7 +285,7 @@ function Visit({
               <time dateTime={visit.at} title={activityDate(visit.at)}>
                 {shortDate.format(new Date(visit.at))}
               </time>
-              {previous && " · From " + previous}
+              {previous && ` · From ${previous}`}
             </span>
           </span>
           <span className="flex min-w-0 items-baseline gap-2">
@@ -372,13 +302,13 @@ function Visit({
               )}
             </span>
           </span>
-          <span id={details + "-duration"}>
+          <span id={`${details}-duration`}>
             <Duration ms={visit.elapsedMs} />
             {visit.ongoing && (
               <span className="block text-xs text-link">Ongoing</span>
             )}
           </span>
-          <span id={details + "-evidence"} className="text-[13px]">
+          <span id={`${details}-evidence`} className="text-[13px]">
             {unavailable ? (
               "Unavailable"
             ) : !visit.reviewedCount ? (
@@ -402,4 +332,4 @@ function Visit({
       )}
     </div>
   );
-}
+};

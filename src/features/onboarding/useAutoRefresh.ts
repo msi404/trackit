@@ -37,8 +37,7 @@ export function useJiraRead(
       const initial = !client.getQueryState(queryKey)?.dataUpdatedAt;
       const request = !screen
         ? target
-        : initial &&
-            ["/kpi", "/dashboard", "/tree", "/worklog"].includes(target.path)
+        : initial && ["/kpi", "/tree", "/worklog"].includes(target.path)
           ? "reconcile"
           : "check";
       const next = await refreshJira(

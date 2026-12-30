@@ -2,18 +2,8 @@ import Lozenge from "@atlaskit/lozenge";
 import type { Snapshot, Sprint } from "@/types/workspace";
 import { dateLabel } from "./format";
 
-const states = {
-  active: { label: "Active", appearance: "information" },
-  closed: { label: "Closed", appearance: "success" },
-  future: { label: "Future", appearance: "discovery" },
-  unknown: { label: "Unknown", appearance: "neutral" },
-} as const;
-
-export function sprintStatus(sprint: Sprint) {
-  return states[sprint.details?.state ?? "unknown"];
-}
-
-export function SprintStatus({ sprint }: { sprint: Sprint }) {
+import { sprintStatus } from "./scopeOptions";
+export const SprintStatus = ({ sprint }: { sprint: Sprint }) => {
   const { label, appearance } = sprintStatus(sprint);
   return (
     <span
@@ -24,9 +14,9 @@ export function SprintStatus({ sprint }: { sprint: Sprint }) {
       <Lozenge appearance={appearance}>{label}</Lozenge>
     </span>
   );
-}
+};
 
-export function SprintSummary({ snapshot }: { snapshot: Snapshot }) {
+export const SprintSummary = ({ snapshot }: { snapshot: Snapshot }) => {
   const sprint = snapshot.scope.sprint;
   if (!sprint) return null;
   const details = sprint.details;
@@ -78,4 +68,4 @@ export function SprintSummary({ snapshot }: { snapshot: Snapshot }) {
       </dl>
     </section>
   );
-}
+};

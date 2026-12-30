@@ -1,17 +1,18 @@
-import { ChevronDownIcon } from "@/lib/icons";
-import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
-import { useId, useState } from "react";
+import Button from "@atlaskit/button/default/button";
+import IconButton from "@atlaskit/button/icon/button";
+import type { IconProp } from "@atlaskit/button/variants/types";
 import {
   DropdownItemRadio,
   DropdownItemRadioGroup,
 } from "@atlaskit/dropdown-menu";
-import Button from "@atlaskit/button/default/button";
-import IconButton from "@atlaskit/button/icon/button";
-import type { IconProp } from "@atlaskit/button/variants/types";
+import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
+import { useId, useState } from "react";
+import { ChevronDownIcon } from "@/lib/icons";
+
 type Option<T> = { value: T; label: string; description?: string };
 
 // Compose the same Atlaskit menu for short lists of workspace choices.
-export function DisplayMenu<T extends string | number>({
+export const DisplayMenu = <T extends string | number>({
   label,
   icon,
   value,
@@ -27,7 +28,7 @@ export function DisplayMenu<T extends string | number>({
   onChange: (value: T) => void;
   disabled?: boolean;
   iconOnly?: boolean;
-}) {
+}) => {
   const id = useId();
   const [isOpen, setOpen] = useState(false);
   const selected = options.find((item) => item.value === value);
@@ -68,7 +69,7 @@ export function DisplayMenu<T extends string | number>({
       <DropdownItemRadioGroup title={label} id={id}>
         {options.map((option, index) => (
           <DropdownItemRadio
-            id={id + "-" + index}
+            id={`${id}-${index}`}
             shouldTitleWrap
             key={option.value}
             isSelected={option.value === value}
@@ -84,4 +85,4 @@ export function DisplayMenu<T extends string | number>({
       </DropdownItemRadioGroup>
     </DropdownMenu>
   );
-}
+};

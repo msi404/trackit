@@ -4,13 +4,14 @@ import { Pressable } from "@atlaskit/primitives/compiled";
 import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
 import type { Insights, Ticket } from "@/types/workspace";
-import { PagedList } from "./Pagination";
 import { Duration } from "./Duration";
-import { IssueTypeIcon } from "./IssueTypeIcon";
 import { dateLabel } from "./format";
+import { IssueTypeIcon } from "./IssueTypeIcon";
+import { PagedList } from "./Pagination";
 import { StatusBadge } from "./Status";
+import { groupSprintTickets } from "./sprintTicketsModel";
 
-export function SprintTickets({
+export const SprintTickets = ({
   data,
   tickets,
   onOpen,
@@ -18,21 +19,8 @@ export function SprintTickets({
   data: Insights;
   tickets: Ticket[];
   onOpen: (ticket: Ticket) => void;
-}) {
-  const byKey = new Map(tickets.map((ticket) => [ticket.key, ticket]));
-  const rows = data.items.flatMap((item) => {
-    const ticket = byKey.get(item.key);
-    const visit = ticket?.visits[item.visitIndex];
-    return ticket && visit ? [{ item, ticket, visit }] : [];
-  });
-  const attention = rows.filter(({ item }) => item.reasons.length > 0);
-  const groups = [
-    { label: "Needs attention", items: attention },
-    { label: "Remaining", items: rows.filter(({ visit }) => !visit.completed) },
-    { label: "Done", items: rows.filter(({ visit }) => visit.completed) },
-    { label: "All tickets", items: rows },
-  ];
-
+}) => {
+  const { groups, attention } = groupSprintTickets(data, tickets);
   return (
     <Tabs id="sprint-tickets" defaultSelected={attention.length ? 0 : 3}>
       <SegmentedTabList>
@@ -65,7 +53,7 @@ export function SprintTickets({
                       { key: "points", content: "Points", width: 9 },
                     ],
                   }}
-                  rows={rows.map(({ item, ticket, visit }) => ({
+                  rows={rows.map(({ item, ticket, visit, reasons }) => ({
                     key: item.key,
                     cells: [
                       {
@@ -92,17 +80,11 @@ export function SprintTickets({
                         content: (
                           <div className="flex flex-wrap gap-1">
                             <StatusBadge status={visit.status} />
-                            {item.reasons
-                              .filter(
-                                (reason) =>
-                                  reason.toLowerCase() !==
-                                  visit.status.toLowerCase(),
-                              )
-                              .map((reason) => (
-                                <Lozenge key={reason} appearance="warning">
-                                  {reason}
-                                </Lozenge>
-                              ))}
+                            {reasons.map((reason) => (
+                              <Lozenge key={reason} appearance="warning">
+                                {reason}
+                              </Lozenge>
+                            ))}
                           </div>
                         ),
                       },
@@ -135,4 +117,4 @@ export function SprintTickets({
       ))}
     </Tabs>
   );
-}
+};

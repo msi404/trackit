@@ -1,4 +1,3 @@
-pub mod github;
 use crate::{
     application::kpi::{Inputs, Scorecard},
     application::workspace::{self, Cache, Project, Scope, SprintRef},
@@ -185,7 +184,6 @@ pub async fn connect_jira(
         .as_ref()
         .is_some_and(|c| c.site != client.auth.site || c.account_id != client.account_id)
     {
-        app.state::<github::GitHubConnection>().clear().await?;
         db.clear().await?;
         cache = None;
     }
@@ -361,7 +359,6 @@ pub enum LinkedTicket {
 #[tauri::command]
 pub async fn disconnect_jira(app: AppHandle, state: State<'_, Connection>) -> Result<()> {
     let mut active = state.0.lock().await;
-    app.state::<github::GitHubConnection>().clear().await?;
     credentials::forget()?;
     *active = None;
     store(&app).await?.clear().await

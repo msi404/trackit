@@ -7,6 +7,12 @@ description: Build or review Trackit React and TypeScript screens for onboarding
 
 Follow the project's [AGENTS.md](../../../AGENTS.md). Identify the user's task and the Rust response needed to display it.
 
+## Structure a feature
+
+Follow the [frontend rules](../../../AGENTS.md#frontend-rules) for every first-party component. Use named `const` arrow functions for screens, shared views and local components.
+
+Keep each user task under `src/features/`. For example, in `dashboard/worklog/`, `Worklog.tsx` renders the report, `useWorklog.ts` manages filters and selection, and `format.ts` formats durations. Apply the same split when adding a feature. A simple view that only renders props needs no hook.
+
 ## Use Atlaskit first
 
 - Check the [Atlassian Design System](https://atlassian.design/components) before implementing any UI. Compose official `@atlaskit/*` controls and icons with design tokens. Install a compatible package when a component is missing locally.
@@ -25,5 +31,7 @@ Follow the project's [AGENTS.md](../../../AGENTS.md). Identify the user's task a
 Keep the active project or sprint visible. Show personal totals separately from linked work. Let the user follow a status total to its individual visits, then inspect the comments associated with a Pending transition. Label missing evidence explicitly and render comment content safely as text or sanitized structured content.
 
 ## Verify
+
+Run `npm run check`, `npm run typecheck` and the relevant Vitest tests. Check the [commit rules](../../../AGENTS.md#commit-rules) when preparing a commit.
 
 Exercise the changed interaction with typed fixtures. For a dashboard, switch scope while a request is in flight and check the empty and partial states. For a timeline, inspect repeated visits and navigate to evidence by keyboard. Keep status and category labels understandable without color.

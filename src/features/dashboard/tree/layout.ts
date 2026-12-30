@@ -100,7 +100,7 @@ export function ticketTree(
       const source = panelId(parent);
       graph.setEdge(source, id);
       edges.push({
-        id: parent + "-" + id,
+        id: `${parent}-${id}`,
         source,
         sourceHandle: source === parent ? undefined : parent,
         target: id,
@@ -122,9 +122,9 @@ export function ticketTree(
     key: string,
     context: LinkedTicket | { ticket: Ticket },
   ) {
-    const prefix = parent === "ticket" ? "" : parent + "/";
-    const history = prefix + "history";
-    const links = prefix + "links";
+    const prefix = parent === "ticket" ? "" : `${parent}/`;
+    const history = `${prefix}history`;
+    const links = `${prefix}links`;
     if ("ticket" in context) {
       const { ticket: owner } = context;
       add(
@@ -139,7 +139,7 @@ export function ticketTree(
       );
       if (!collapsed[history]) {
         add(
-          prefix + "timeline",
+          `${prefix}timeline`,
           { kind: "timeline", visibleRows, ...context },
           history,
         );
@@ -165,7 +165,7 @@ export function ticketTree(
     if (collapsed[links] || !items.length) return;
     ancestors.set(key, parent);
     const rows = items.map((item, index): LinkRow => {
-      const id = prefix + "link-" + index;
+      const id = `${prefix}link-${index}`;
       const backTo = ancestors.get(item.key);
       const child = contexts.get(item.key);
       const known = child && "ticket" in child ? child.ticket : undefined;
@@ -185,7 +185,7 @@ export function ticketTree(
       };
     });
     add(
-      prefix + "related",
+      `${prefix}related`,
       {
         kind: "related",
         rows,
@@ -199,13 +199,13 @@ export function ticketTree(
       const child = contexts.get(item.key);
       if (!child)
         add(
-          id + "/notice",
-          { kind: "notice", message: "Loading " + item.key + "…" },
+          `${id}/notice`,
+          { kind: "notice", message: `Loading ${item.key}…` },
           id,
         );
       else if ("error" in child)
         add(
-          id + "/notice",
+          `${id}/notice`,
           { kind: "notice", message: child.error, retryKey: item.key },
           id,
         );

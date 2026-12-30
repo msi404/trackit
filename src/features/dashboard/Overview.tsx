@@ -4,7 +4,7 @@ import { useDashboard } from "./context";
 import { Summary } from "./Summary";
 import { TicketTable } from "./TicketTable";
 
-export default function Overview() {
+const Overview = () => {
   const { report } = useDashboard();
   const [filters, setFilters] = useState<ChartFilters>({});
   return (
@@ -17,4 +17,6 @@ export default function Overview() {
       />
     </>
   );
-}
+};
+
+export default Overview;

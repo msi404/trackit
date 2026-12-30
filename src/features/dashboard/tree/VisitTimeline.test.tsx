@@ -5,7 +5,8 @@ import sample from "@/fixtures/workspace.json";
 import { workspaceSchema } from "@/types/workspace";
 import { DashboardContext } from "../context";
 import { TimeProvider } from "../Duration";
-import { VisitSelection, VisitTimeline } from "./VisitTimeline";
+import { VisitSelection } from "./useVisitTimeline";
+import { VisitTimeline } from "./VisitTimeline";
 
 it("opens repeated visits separately and marks only the latest as current", async () => {
   const report = workspaceSchema.parse(sample)[0];

@@ -1,19 +1,19 @@
-import { ClockIcon } from "@/lib/icons";
 import Tooltip from "@atlaskit/tooltip";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
+import { ClockIcon } from "@/lib/icons";
 import { usePreference } from "@/lib/usePreference";
 import { DisplayMenu } from "./DisplayMenu";
-import { duration, timeUnits, type TimeUnit } from "./format";
+import { duration, type TimeUnit, timeUnits } from "./format";
 
 const TimeContext = createContext<{
   unit: TimeUnit;
   choose: (unit: TimeUnit) => void;
 } | null>(null);
 
-export function TimeProvider({ children }: { children: ReactNode }) {
+export const TimeProvider = ({ children }: { children: ReactNode }) => {
   const [unit, choose] = usePreference("trackit.timeUnit", timeUnits, "Auto");
   return <TimeContext value={{ unit, choose }}>{children}</TimeContext>;
-}
+};
 
 export function useTimeUnit() {
   const state = useContext(TimeContext);
@@ -29,7 +29,7 @@ const unitDescriptions = {
   Months: "30 days per month",
 };
 
-export function TimeUnitPicker() {
+export const TimeUnitPicker = () => {
   const { unit, choose } = useTimeUnit();
   return (
     <DisplayMenu
@@ -44,13 +44,13 @@ export function TimeUnitPicker() {
       }))}
     />
   );
-}
+};
 
-export function Duration({ ms }: { ms: number }) {
+export const Duration = ({ ms }: { ms: number }) => {
   const { unit } = useTimeUnit();
   const label = duration(ms, unit);
   const hours = duration(ms, "Hours");
-  const detail = label.endsWith("mo") ? hours + " · 30 days per month" : hours;
+  const detail = label.endsWith("mo") ? `${hours} · 30 days per month` : hours;
   const value = (
     <span
       className="whitespace-nowrap"
@@ -66,4 +66,4 @@ export function Duration({ ms }: { ms: number }) {
       {value}
     </Tooltip>
   );
-}
+};

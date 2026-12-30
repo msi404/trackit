@@ -1,12 +1,12 @@
-import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
-import { SegmentedTabList } from "@/components/SegmentedTabList";
 import Button from "@atlaskit/button/default/button";
 import Lozenge from "@atlaskit/lozenge";
+import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
+import { SegmentedTabList } from "@/components/SegmentedTabList";
 import type { SprintEvidence } from "@/types/kpi";
-import { PagedList } from "../Pagination";
 import { useDashboard } from "../context";
+import { PagedList } from "../Pagination";
 
-export function SprintReturns({ evidence }: { evidence: SprintEvidence }) {
+export const SprintReturns = ({ evidence }: { evidence: SprintEvidence }) => {
   const { report, activityDate } = useDashboard();
   const { start, through, returns, outside } = evidence;
   if (!returns) return null;
@@ -52,15 +52,15 @@ export function SprintReturns({ evidence }: { evidence: SprintEvidence }) {
       )}
     </div>
   );
-}
+};
 
-function ReturnList({
+const ReturnList = ({
   events,
   outside = false,
 }: {
   events: NonNullable<SprintEvidence["returns"]>;
   outside?: boolean;
-}) {
+}) => {
   const { report, open, activityDate } = useDashboard();
   const tickets = new Map(report.tickets.map((ticket) => [ticket.key, ticket]));
   return (
@@ -81,7 +81,14 @@ function ReturnList({
             const ticket = tickets.get(event.key);
             return (
               <div
-                key={offset + index}
+                // Simultaneous visits can have identical transition data. Keep their source order.
+                key={[
+                  event.key,
+                  event.at,
+                  event.from,
+                  event.to,
+                  offset + index,
+                ].join("/")}
                 className="flex flex-wrap items-center gap-3 border-b py-2"
               >
                 {ticket ? (
@@ -118,4 +125,4 @@ function ReturnList({
       </PagedList>
     </div>
   );
-}
+};

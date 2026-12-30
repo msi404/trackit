@@ -1,36 +1,39 @@
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
 import Button from "@atlaskit/button/default/button";
 import EmptyState from "@atlaskit/empty-state";
 import Heading from "@atlaskit/heading";
 import Lozenge from "@atlaskit/lozenge";
 import { Pressable } from "@atlaskit/primitives/compiled";
-import { token } from "@atlaskit/tokens";
 import SectionMessage from "@atlaskit/section-message";
 import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
+import { token } from "@atlaskit/tokens";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { Pie, PieChart } from "recharts";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
-import { PieChart, Pie } from "recharts";
-import type { Scorecard } from "@/types/kpi";
 import { ScorecardIcon } from "@/lib/icons";
-import { useDashboard } from "../context";
+import type { Scorecard } from "@/types/kpi";
 import { ColoredProgressBar } from "../ColoredProgressBar";
-import { metricNames, scoreBands } from "./metrics";
-import { KpiInputs } from "./KpiInputs";
+import { useDashboard } from "../context";
 import { PagedList } from "../Pagination";
-import { SprintReturns } from "./SprintReturns";
 import { SprintSummary } from "../SprintStatus";
 import { JiraLink } from "../TicketContext";
+import { KpiInputs } from "./KpiInputs";
+import {
+  display,
+  metricDetails,
+  metricEvidence,
+  metricNames,
+  scoreBands,
+} from "./metrics";
+import { SprintReturns } from "./SprintReturns";
 
-const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const display = (value: number | null) =>
-  value === null ? "—" : number.format(value);
 const tones = {
   "Below minimum": "danger",
   Minimum: "warning",
   Expected: "information",
   Excellent: "success",
 } as const;
-function Result({ card, review }: { card: Scorecard; review: () => void }) {
+const Result = ({ card, review }: { card: Scorecard; review: () => void }) => {
   const { sample, refreshing } = useDashboard();
   const score = card.overall ?? card.measured;
   return (
@@ -114,29 +117,10 @@ function Result({ card, review }: { card: Scorecard; review: () => void }) {
       </Button>
     </section>
   );
-}
+};
 
-function Breakdown({ card }: { card: Scorecard }) {
-  const i = card.inputs;
-  const details = [
-    display(i.done) + " of " + display(i.assigned) + " sub-tasks Done",
-    display(i.reviewReturns) +
-      " review · " +
-      display(i.qaReturns) +
-      " QA returns this sprint",
-    display(i.teamDone) +
-      " of " +
-      display(i.teamTotal) +
-      " team sub-tasks Done",
-    "Bugs " +
-      display(i.bugs) +
-      " · Findings " +
-      display(i.findings) +
-      " (½ each)",
-    display(i.daysLogged) + " of " + display(i.workingDays) + " working days",
-    [i.lead, i.pm, i.reviewer].filter((v) => v !== null).length +
-      " of 3 assessor scores",
-  ];
+const Breakdown = ({ card }: { card: Scorecard }) => {
+  const details = metricDetails(card.inputs);
   return (
     <section className="panel min-w-0 px-5 py-4">
       <div className="mb-1 flex items-center justify-between gap-2">
@@ -172,7 +156,7 @@ function Breakdown({ card }: { card: Scorecard }) {
                         : token("color.chart.neutral", "#98a4ba")
                     }
                     value={percent / 100}
-                    ariaLabel={name + " score" + (level ? ", " + level : "")}
+                    ariaLabel={`${name} score${level ? `, ${level}` : ""}`}
                   />
                 </div>
               )}
@@ -198,29 +182,18 @@ function Breakdown({ card }: { card: Scorecard }) {
       </div>
     </section>
   );
-}
+};
 
-function Evidence({
+const Evidence = ({
   observed,
 }: {
   observed: NonNullable<Scorecard["observed"]>;
-}) {
+}) => {
   const { report, open } = useDashboard();
-  const auto = observed.automatic;
-  const calendar = auto?.calendar;
-  const logged = new Set(calendar?.logged);
-  const tickets = new Map(report.tickets.map((t) => [t.key, t]));
-  const groups = [
-    { label: "Sub-tasks", keys: observed.subtasks },
-    { label: "Done", keys: observed.done },
-    { label: "Bugs", keys: observed.bugs },
-    ...(auto?.findings.length
-      ? [{ label: "Findings", keys: auto.findings }]
-      : []),
-    ...(observed.unknown.length
-      ? [{ label: "Unknown type", keys: observed.unknown }]
-      : []),
-  ];
+  const { auto, calendar, logged, tickets, groups } = metricEvidence(
+    observed,
+    report.tickets,
+  );
   return (
     <section className="panel p-5">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -326,9 +299,9 @@ function Evidence({
       </Tabs>
     </section>
   );
-}
+};
 
-export default function KpiCenter() {
+const KpiCenter = () => {
   const { snapshot, sample, editing, setEditing } = useDashboard();
   const [rules, setRules] = useState(false);
   const card = snapshot?.kpi;
@@ -452,4 +425,6 @@ export default function KpiCenter() {
       )}
     </div>
   );
-}
+};
+
+export default KpiCenter;

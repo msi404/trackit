@@ -1,8 +1,6 @@
-import { useLayoutEffect } from "react";
-import { useStackPages } from "./useStackPages";
-import { Handle, Position, useUpdateNodeInternals } from "@xyflow/react";
 import IconButton from "@atlaskit/button/icon/button";
 import { Pressable } from "@atlaskit/primitives/compiled";
+import { Handle, Position } from "@xyflow/react";
 import {
   AddIcon,
   ArrowLeftIcon,
@@ -10,22 +8,24 @@ import {
   InfoIcon,
   MinusIcon,
 } from "@/lib/icons";
-import { StatusBadge } from "../Status";
 import { IssueTypeIcon } from "../IssueTypeIcon";
-import { linkSize, type LinkPanel, type LinkRow } from "./layout";
+import { StatusBadge } from "../Status";
+import { type LinkPanel, type LinkRow, linkSize } from "./layout";
+import { StackControls } from "./StackControls";
+import { useLinkedStack } from "./useLinkedStack";
 
-function TicketRow({ row, index }: { row: LinkRow; index: number }) {
+const TicketRow = ({ row, index }: { row: LinkRow; index: number }) => {
   const { item, backTo, expanded } = row;
   const Toggle = backTo ? ArrowLeftIcon : expanded ? MinusIcon : AddIcon;
   const action = backTo
-    ? "Back to " + item.key
+    ? `Back to ${item.key}`
     : expanded
       ? "Collapse"
       : "Expand";
   return (
     <li data-index={index} style={{ height: linkSize.row }}>
       <Pressable
-        id={"tree-" + row.id}
+        id={`tree-${row.id}`}
         data-kind="link"
         aria-expanded={backTo ? undefined : expanded}
         title={item.title}
@@ -57,29 +57,26 @@ function TicketRow({ row, index }: { row: LinkRow; index: number }) {
         className="nodrag absolute right-2 top-1/2 -translate-y-1/2"
       >
         <IconButton
-          label={"Details for " + item.key}
+          label={`Details for ${item.key}`}
           icon={InfoIcon}
           appearance="subtle"
         />
       </span>
     </li>
   );
-}
+};
 
-export function LinkedStack({ id, data }: { id: string; data: LinkPanel }) {
-  const { rows, visibleRows, parentKey } = data;
-  const { list, scroll, controls, onScroll } = useStackPages(
-    parentKey + " linked work",
-    rows.length,
+export const LinkedStack = ({ id, data }: { id: string; data: LinkPanel }) => {
+  const {
+    rows,
     visibleRows,
-    linkSize.row,
-  );
-  const updateNodeInternals = useUpdateNodeInternals();
-  const scrollable = rows.length > visibleRows;
-  useLayoutEffect(() => {
-    updateNodeInternals(id);
-  }, [id, scroll, visibleRows, rows.length, updateNodeInternals]);
-
+    parentKey,
+    list,
+    scroll,
+    controls,
+    onScroll,
+    scrollable,
+  } = useLinkedStack(id, data);
   return (
     <>
       <Handle type="target" position={Position.Left} />
@@ -91,17 +88,19 @@ export function LinkedStack({ id, data }: { id: string; data: LinkPanel }) {
           <strong className="flex min-w-0 items-center gap-2">
             <DragIcon label="" color="currentColor" size="small" />
             <span className="truncate">
-              {parentKey} · Linked work{scrollable && " (" + rows.length + ")"}
+              {parentKey} · Linked work{scrollable && ` (${rows.length})`}
             </span>
           </strong>
-          {controls || (
+          {controls ? (
+            <StackControls {...controls} />
+          ) : (
             <span className="text-muted-foreground tabular-nums">
-              {rows.length === 1 ? "1 ticket" : rows.length + " tickets"}
+              {rows.length === 1 ? "1 ticket" : `${rows.length} tickets`}
             </span>
           )}
         </div>
         <ol
-          aria-label={parentKey + " linked work"}
+          aria-label={`${parentKey} linked work`}
           className={
             scrollable ? "nowheel overflow-y-auto overscroll-contain" : ""
           }
@@ -133,4 +132,4 @@ export function LinkedStack({ id, data }: { id: string; data: LinkPanel }) {
       })}
     </>
   );
-}
+};

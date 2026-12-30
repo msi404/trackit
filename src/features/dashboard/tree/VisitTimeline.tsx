@@ -1,15 +1,10 @@
-import { createContext, useContext, useLayoutEffect, useRef } from "react";
 import { Pressable } from "@atlaskit/primitives/compiled";
 import { DragIcon } from "@/lib/icons";
-import { useDashboard } from "../context";
 import { Duration } from "../Duration";
 import { statusColor } from "../format";
 import { StatusBar } from "../Status";
-import { timelineSize, type Leaf, type Timeline } from "./layout";
-
-export const VisitSelection = createContext<
-  (visit: Extract<Leaf, { kind: "visit" }>) => void
->(() => {});
+import { type Timeline, timelineSize } from "./layout";
+import { focusRow, useVisitTimeline, visitId } from "./useVisitTimeline";
 
 const shortDate = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -18,42 +13,15 @@ const shortDate = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 });
 
-export function visitId(timeline: string, index: number) {
-  return timeline.replace(/timeline$/, "visit-" + index);
-}
-
-export function focusRow(row: HTMLElement) {
-  const list = row.closest("ol");
-  const item = row.closest("li");
-  if (item && list)
-    list.scrollTop =
-      item.offsetTop + (item.offsetHeight - list.clientHeight) / 2;
-  row.focus({ preventScroll: true });
-}
-
-export function VisitTimeline({
+export const VisitTimeline = ({
   id,
   data,
 }: {
   id: string;
   data: Timeline & { visibleRows: number };
-}) {
-  const { activityDate } = useDashboard();
-  const { ticket } = data;
-  const visits = ticket.visits;
-  const select = useContext(VisitSelection);
-  const list = useRef<HTMLOListElement>(null);
-  const scrollable = visits.length > data.visibleRows;
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (el && !el.contains(document.activeElement))
-      el.scrollTop = el.scrollHeight;
-  }, [visits.length, data.visibleRows]);
-
-  function open(index: number) {
-    select({ ...data, kind: "visit", index });
-  }
-
+}) => {
+  const { activityDate, ticket, visits, list, scrollable, open } =
+    useVisitTimeline(data);
   return (
     <div className="tree-stack tree-timeline" data-panel={id}>
       <div
@@ -72,7 +40,7 @@ export function VisitTimeline({
         <StatusBar
           totals={visits}
           onVisit={(index) => {
-            const row = document.getElementById("tree-" + visitId(id, index));
+            const row = document.getElementById(`tree-${visitId(id, index)}`);
             if (row) focusRow(row);
             open(index);
           }}
@@ -80,7 +48,7 @@ export function VisitTimeline({
       </div>
       <ol
         ref={list}
-        aria-label={ticket.key + " status history"}
+        aria-label={`${ticket.key} status history`}
         className={
           scrollable ? "nowheel overflow-y-auto overscroll-contain" : ""
         }
@@ -88,12 +56,12 @@ export function VisitTimeline({
         {visits.map((visit, index) => {
           const current = index === visits.length - 1;
           return (
-            <li key={index} style={{ height: timelineSize.row }}>
+            <li key={visitId(id, index)} style={{ height: timelineSize.row }}>
               <Pressable
-                id={"tree-" + visitId(id, index)}
+                id={`tree-${visitId(id, index)}`}
                 data-kind="visit"
                 aria-current={current ? "step" : undefined}
-                title={visit.status + " · " + activityDate(visit.at)}
+                title={`${visit.status} · ${activityDate(visit.at)}`}
                 onClick={(event) => {
                   if (!event.ctrlKey) open(index);
                 }}
@@ -134,4 +102,4 @@ export function VisitTimeline({
       </ol>
     </div>
   );
-}
+};

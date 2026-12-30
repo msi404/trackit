@@ -1,45 +1,34 @@
-import {
-  ChevronRightIcon,
-  CommentIcon,
-  SearchIcon,
-  ProjectStatusIcon,
-  LinkIcon,
-  CloseIcon,
-} from "@/lib/icons";
-import { useEffect, useMemo, useState } from "react";
-import { DynamicTableStateless } from "@atlaskit/dynamic-table";
-import { PageControls } from "./Pagination";
 import Badge from "@atlaskit/badge";
 import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
-import Textfield from "@atlaskit/textfield";
-import Heading from "@atlaskit/heading";
-import Tooltip from "@atlaskit/tooltip";
+import { DynamicTableStateless } from "@atlaskit/dynamic-table";
 import EmptyState from "@atlaskit/empty-state";
+import Heading from "@atlaskit/heading";
+import Textfield from "@atlaskit/textfield";
+import Tooltip from "@atlaskit/tooltip";
+import { type ColumnDef, flexRender } from "@tanstack/react-table";
+import { useMemo } from "react";
 import {
-  flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  getPaginationRowModel,
-  useReactTable,
-  type ColumnDef,
-  type SortingState,
-} from "@tanstack/react-table";
-import { DisplayMenu } from "./DisplayMenu";
-import {
-  TicketFilters,
-  ticketFilterPredicate,
-  type TicketFilter,
-} from "./TicketFilters";
-import { IssueTypeIcon } from "./IssueTypeIcon";
-import { useDashboard } from "./context";
+  ChevronRightIcon,
+  CloseIcon,
+  CommentIcon,
+  LinkIcon,
+  ProjectStatusIcon,
+  SearchIcon,
+} from "@/lib/icons";
 import type { Ticket } from "@/types/workspace";
-import { Duration } from "./Duration";
-import { StatusBadge, StatusBar } from "./Status";
-import { matchesCharts, type ChartFilters } from "./chart";
 import { currentVisit } from "./activity";
+import type { ChartFilters } from "./chart";
+import { useDashboard } from "./context";
+import { DisplayMenu } from "./DisplayMenu";
+import { Duration } from "./Duration";
+import { IssueTypeIcon } from "./IssueTypeIcon";
+import { PageControls } from "./Pagination";
+import { StatusBadge, StatusBar } from "./Status";
+import { TicketFilters } from "./TicketFilters";
+import { useTicketTable } from "./useTicketTable";
 
-function LinkedWorkButton({ ticket }: { ticket: Ticket }) {
+const LinkedWorkButton = ({ ticket }: { ticket: Ticket }) => {
   const { open } = useDashboard();
   const label = `Linked work items for ${ticket.key} (${ticket.links.length})`;
   return (
@@ -56,7 +45,7 @@ function LinkedWorkButton({ ticket }: { ticket: Ticket }) {
       />
     </Tooltip>
   );
-}
+};
 
 const ticketColumns: ColumnDef<Ticket>[] = [
   {
@@ -118,7 +107,7 @@ const ticketColumns: ColumnDef<Ticket>[] = [
   },
 ];
 
-export function TicketTable({
+export const TicketTable = ({
   tickets,
   filters,
   onChange,
@@ -126,8 +115,8 @@ export function TicketTable({
   tickets: Ticket[];
   filters: ChartFilters;
   onChange: (filters: ChartFilters) => void;
-}) {
-  const { open, missingComments, status, filter: setStatus } = useDashboard();
+}) => {
+  const { open, missingComments } = useDashboard();
   const unavailable = useMemo(
     () => new Set(missingComments),
     [missingComments],
@@ -188,49 +177,19 @@ export function TicketTable({
       },
     ];
   }, [unavailable, open]);
-  const [term, setTerm] = useState("");
-  const [selected, setSelected] = useState<TicketFilter[]>([]);
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const statuses = useMemo(
-    () => [...new Set(tickets.map((t) => currentVisit(t).status))].sort(),
-    [tickets],
-  );
-  const data = useMemo(() => {
-    const matches = ticketFilterPredicate(selected, unavailable);
-    const search = term.trim().toLowerCase();
-    return tickets.filter(
-      (ticket) =>
-        matchesCharts(ticket, filters) &&
-        (!status || currentVisit(ticket).status === status) &&
-        matches(ticket) &&
-        (ticket.key + " " + ticket.title).toLowerCase().includes(search),
-    );
-  }, [tickets, term, status, filters, selected, unavailable]);
-
-  const table = useReactTable({
-    columns,
+  const {
+    term,
+    setTerm,
+    selected,
+    setSelected,
+    status,
+    setStatus,
+    statuses,
     data,
-    getRowId: (row) => row.key,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    state: { sorting },
-    onSortingChange: setSorting,
-    getPaginationRowModel: getPaginationRowModel(),
-    autoResetPageIndex: false,
-    initialState: { pagination: { pageSize: 10, pageIndex: 0 } },
-    enableMultiSort: false,
-  });
-  // A background refresh can shrink the result set. Keep the current page
-  // where possible, resetting only for user changes to filters or sorting.
-  useEffect(() => {
-    table.setPageIndex(0);
-  }, [table, term, status, filters.status, filters.reason, selected, sorting]);
-  useEffect(() => {
-    const lastPage = Math.max(0, table.getPageCount() - 1);
-    if (table.getState().pagination.pageIndex > lastPage)
-      table.setPageIndex(lastPage);
-  }, [table, tickets]);
-  const activeSort = sorting[0];
+    table,
+    activeSort,
+    clear,
+  } = useTicketTable(tickets, filters, onChange, columns, unavailable);
   const head = {
     cells: [
       ...table.getFlatHeaders().map(({ id, column, getContext }) => ({
@@ -256,18 +215,13 @@ export function TicketTable({
             appearance="subtle"
             spacing="compact"
             icon={ChevronRightIcon}
-            label={"View " + row.id}
+            label={`View ${row.id}`}
           />
         ),
       },
     ],
   }));
-  function clear() {
-    setTerm("");
-    setStatus("");
-    setSelected([]);
-    onChange({});
-  }
+
   return (
     <section className="panel mt-4">
       <div className="flex flex-wrap items-center gap-3 px-5 py-4">
@@ -319,7 +273,7 @@ export function TicketTable({
               spacing="compact"
               key={item.field + item.value}
               iconAfter={CloseIcon}
-              aria-label={"Remove " + item.field + " filter " + item.value}
+              aria-label={`Remove ${item.field} filter ${item.value}`}
               onClick={() =>
                 setSelected(selected.filter((other) => other !== item))
               }
@@ -335,7 +289,7 @@ export function TicketTable({
                   spacing="compact"
                   key={field}
                   iconAfter={CloseIcon}
-                  aria-label={"Remove " + field + " filter " + filters[field]}
+                  aria-label={`Remove ${field} filter ${filters[field]}`}
                   onClick={() => onChange({ ...filters, [field]: undefined })}
                 >
                   {field === "status" ? "Time in" : "Pending reason ·"}{" "}
@@ -386,4 +340,4 @@ export function TicketTable({
       </div>
     </section>
   );
-}
+};

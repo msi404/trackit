@@ -3,9 +3,9 @@ import Lozenge from "@atlaskit/lozenge";
 import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
 import { version } from "../../../src-tauri/tauri.conf.json";
-import { Walkthrough } from "./Walkthrough";
 import { PendingGuide, TimeGuide } from "./Metrics";
 import { ModelGuide, PrivacyGuide } from "./Technology";
+import { Walkthrough } from "./Walkthrough";
 import "./about.css";
 
 const topics = [
@@ -16,7 +16,7 @@ const topics = [
   { title: "Privacy", Page: PrivacyGuide },
 ];
 
-export default function About() {
+const About = () => {
   return (
     <article className="about mx-auto max-w-[1120px]">
       <div className="mb-5 flex items-center gap-4">
@@ -48,4 +48,6 @@ export default function About() {
       </Tabs>
     </article>
   );
-}
+};
+
+export default About;

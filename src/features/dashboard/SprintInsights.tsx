@@ -1,5 +1,5 @@
-import Heading from "@atlaskit/heading";
 import EmptyState from "@atlaskit/empty-state";
+import Heading from "@atlaskit/heading";
 import { MetricText } from "@atlaskit/primitives/compiled";
 import ProgressBar from "@atlaskit/progress-bar";
 import {
@@ -15,8 +15,8 @@ import {
 } from "recharts";
 import type { Insights, Sprint } from "@/types/workspace";
 import { useDashboard } from "./context";
-import { SprintTickets } from "./SprintTickets";
 import { dateLabel, statusColor } from "./format";
+import { SprintTickets } from "./SprintTickets";
 import "./insights.css";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
@@ -27,7 +27,7 @@ const day = new Intl.DateTimeFormat("en-US", {
 const blue = statusColor("In development");
 const grey = statusColor("To Do");
 
-function Burndown({ data, unit }: { data: Insights; unit: string }) {
+const Burndown = ({ data, unit }: { data: Insights; unit: string }) => {
   const remaining = number.format(data.total - data.done);
   return (
     <section className="panel summary-card">
@@ -80,7 +80,7 @@ function Burndown({ data, unit }: { data: Insights; unit: string }) {
                   domain={[0, 100]}
                   ticks={[0, 20, 40, 60, 80, 100]}
                   interval={0}
-                  tickFormatter={(value) => value + "%"}
+                  tickFormatter={(value) => `${value}%`}
                   width={42}
                   tickLine={false}
                   axisLine={false}
@@ -90,7 +90,8 @@ function Burndown({ data, unit }: { data: Insights; unit: string }) {
                   isAnimationActive={false}
                   content={({ active, payload }) => {
                     const point = payload?.[0]?.payload as
-                      Insights["burndown"][number] | undefined;
+                      | Insights["burndown"][number]
+                      | undefined;
                     return active && point ? (
                       <div className="insights-tooltip">
                         <strong>
@@ -163,9 +164,9 @@ function Burndown({ data, unit }: { data: Insights; unit: string }) {
       )}
     </section>
   );
-}
+};
 
-function Progress({ data, sprint }: { data: Insights; sprint: Sprint }) {
+const Progress = ({ data, sprint }: { data: Insights; sprint: Sprint }) => {
   const details = sprint.details;
   const dates = [
     [
@@ -231,9 +232,9 @@ function Progress({ data, sprint }: { data: Insights; sprint: Sprint }) {
       </dl>
     </section>
   );
-}
+};
 
-export default function SprintInsights() {
+const SprintInsights = () => {
   const { snapshot, report, open } = useDashboard();
   const sprint = snapshot?.scope.sprint;
   if (!sprint) {
@@ -286,4 +287,6 @@ export default function SprintInsights() {
       </section>
     </div>
   );
-}
+};
+
+export default SprintInsights;

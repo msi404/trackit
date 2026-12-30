@@ -1,39 +1,38 @@
-import {
-  ThemeIcon,
-  ClockIcon,
-  SidebarExpandIcon,
-  SidebarCollapseIcon,
-  DashboardIcon,
-  InsightsIcon,
-  ScorecardIcon,
-  DataFlowIcon,
-  InfoIcon,
-  ArrowLeftIcon,
-  CommentIcon,
-  ProjectIcon,
-  SprintIcon,
-  AddIcon,
-  SettingsIcon,
-  ShieldIcon,
-  WorkItemsIcon,
-} from "@/lib/icons";
-import { Link, useNavigate } from "@tanstack/react-router";
 import { useSetColorMode } from "@atlaskit/app-provider";
 import Badge from "@atlaskit/badge";
 import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
-import { ButtonItem, CustomItem, MenuGroup, Section } from "@atlaskit/menu";
 import Lozenge from "@atlaskit/lozenge";
-import { type WorkspaceController } from "@/features/onboarding/useWorkspace";
+import { ButtonItem, CustomItem, MenuGroup, Section } from "@atlaskit/menu";
+import { Link, useNavigate } from "@tanstack/react-router";
+import type { WorkspaceController } from "@/features/onboarding/useWorkspace";
+import {
+  AddIcon,
+  ArrowLeftIcon,
+  ClockIcon,
+  CommentIcon,
+  DataFlowIcon,
+  InfoIcon,
+  InsightsIcon,
+  ProjectIcon,
+  ScorecardIcon,
+  SettingsIcon,
+  ShieldIcon,
+  SidebarCollapseIcon,
+  SidebarExpandIcon,
+  SprintIcon,
+  ThemeIcon,
+  WorkItemsIcon,
+} from "@/lib/icons";
 import type { Report } from "@/types/workspace";
-import { DisplayMenu } from "./DisplayMenu";
-import { SprintStatus, sprintStatus } from "./SprintStatus";
 import { currentStatusCounts } from "./activity";
+import { DisplayMenu } from "./DisplayMenu";
 import { statusColor } from "./format";
+import { SprintStatus } from "./SprintStatus";
+import { scopeOptions } from "./scopeOptions";
 
 export const pages = [
   { to: "/", title: "Overview", icon: WorkItemsIcon },
-  { to: "/dashboard", title: "Dashboard", icon: DashboardIcon },
   { to: "/insights", title: "Sprint insights", icon: InsightsIcon },
   { to: "/worklog", title: "Worklog", icon: ClockIcon },
   { to: "/tree", title: "Node view", icon: DataFlowIcon },
@@ -44,39 +43,22 @@ export const pages = [
 export const modes = ["auto", "light", "dark"] as const;
 type Mode = (typeof modes)[number];
 
-function ScopeControls({ controller: c }: { controller: WorkspaceController }) {
+const ScopeControls = ({
+  controller: c,
+}: {
+  controller: WorkspaceController;
+}) => {
   if (!c.data || !c.current) return null;
   const { snapshots, sample, connected } = c.data;
   const project = c.current.scope.project;
-  const projects = [
-    ...new Map(
-      snapshots.map((s) => [s.scope.project.id, s.scope.project]),
-    ).values(),
-  ];
-  const scopes = snapshots.flatMap((s, i) =>
-    s.scope.project.id === project.id
-      ? [
-          {
-            value: i,
-            label: s.report.name,
-            description: s.scope.sprint
-              ? sprintStatus(s.scope.sprint).label
-              : undefined,
-          },
-        ]
-      : [],
-  );
+  const { projects, scopes } = scopeOptions(snapshots, project);
   return (
     <div className="flex min-w-0 items-center gap-1">
       <DisplayMenu
         label="Project"
         icon={ProjectIcon}
         value={project.id}
-        options={projects.map((p) => ({
-          value: p.id,
-          label: p.name,
-          description: p.key,
-        }))}
+        options={projects}
         disabled={!!c.activity}
         onChange={(id) =>
           c.select(snapshots.findIndex((s) => s.scope.project.id === id))
@@ -107,9 +89,9 @@ function ScopeControls({ controller: c }: { controller: WorkspaceController }) {
       )}
     </div>
   );
-}
+};
 
-export function Header({
+export const Header = ({
   controller: c,
   about,
   expanded,
@@ -123,7 +105,7 @@ export function Header({
   toggle: () => void;
   mode: Mode;
   choose: (value: Mode) => void;
-}) {
+}) => {
   const setColorMode = useSetColorMode();
   return (
     <header className="topbar flex items-center gap-2 border-b px-4">
@@ -208,9 +190,9 @@ export function Header({
       </div>
     </header>
   );
-}
+};
 
-export function Sidebar({
+export const Sidebar = ({
   path,
   report,
   expanded,
@@ -222,7 +204,7 @@ export function Sidebar({
   expanded: boolean;
   status: string;
   filter: (next: string) => void;
-}) {
+}) => {
   const navigate = useNavigate();
   const counts = currentStatusCounts(report.tickets);
   function goToStatus(next: string) {
@@ -288,4 +270,4 @@ export function Sidebar({
       )}
     </nav>
   );
-}
+};

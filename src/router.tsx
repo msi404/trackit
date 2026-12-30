@@ -1,12 +1,12 @@
 import {
+  createHashHistory,
   createRootRoute,
   createRoute,
   createRouter,
-  createHashHistory,
   lazyRouteComponent,
 } from "@tanstack/react-router";
 import { Workspace } from "@/features/dashboard/Workspace";
-import { reason, type Reason } from "@/types/workspace";
+import { type Reason, reason } from "@/types/workspace";
 
 const root = createRootRoute({ component: Workspace });
 const routeTree = root.addChildren([
@@ -15,13 +15,6 @@ const routeTree = root.addChildren([
     path: "/",
     component: lazyRouteComponent(
       () => import("@/features/dashboard/Overview"),
-    ),
-  }),
-  createRoute({
-    getParentRoute: () => root,
-    path: "/dashboard",
-    component: lazyRouteComponent(
-      () => import("@/features/dashboard/Dashboard"),
     ),
   }),
   createRoute({

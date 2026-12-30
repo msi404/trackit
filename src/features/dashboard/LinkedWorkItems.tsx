@@ -1,26 +1,27 @@
-import { useId, useState, type ReactNode } from "react";
-import { ProfileAvatar } from "./ProfileAvatar";
-import { PageControls, usePage } from "./Pagination";
 import IconButton from "@atlaskit/button/icon/button";
-import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
 import {
   DropdownItemCheckbox,
   DropdownItemCheckboxGroup,
 } from "@atlaskit/dropdown-menu";
+import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
 import { DynamicTableStateless } from "@atlaskit/dynamic-table";
 import Tooltip from "@atlaskit/tooltip";
+import { type ReactNode, useId, useState } from "react";
 import {
   ColumnsIcon,
-  PriorityHighIcon,
   PriorityHighestIcon,
-  PriorityLowIcon,
+  PriorityHighIcon,
   PriorityLowestIcon,
+  PriorityLowIcon,
   PriorityMediumIcon,
 } from "@/lib/icons";
-import { IssueTypeIcon } from "./IssueTypeIcon";
 import type { Ticket } from "@/types/workspace";
+import { IssueTypeIcon } from "./IssueTypeIcon";
+import { PageControls } from "./Pagination";
+import { ProfileAvatar } from "./ProfileAvatar";
 import { StatusBadge } from "./Status";
 import { JiraLink } from "./TicketContext";
+import { usePage } from "./usePage";
 
 type Item = Ticket["links"][number];
 const priorities = new Map([
@@ -32,7 +33,7 @@ const priorities = new Map([
 ]);
 const unavailable = <span className="text-muted-foreground">Unavailable</span>;
 
-function Work({ item }: { item: Item }) {
+const Work = ({ item }: { item: Item }) => {
   return (
     <div className="flex items-center gap-1.5">
       <IssueTypeIcon item={item} />
@@ -46,9 +47,9 @@ function Work({ item }: { item: Item }) {
       </span>
     </div>
   );
-}
+};
 
-function Priority({ value }: { value: Item["priority"] }) {
+const Priority = ({ value }: { value: Item["priority"] }) => {
   if (!value) return unavailable;
   const name = value.toLowerCase();
   const Icon = priorities.get(name);
@@ -62,9 +63,9 @@ function Priority({ value }: { value: Item["priority"] }) {
       {value}
     </span>
   );
-}
+};
 
-function Assignee({ item }: { item: Item }) {
+const Assignee = ({ item }: { item: Item }) => {
   const name = item.assignee;
   if (!name) return unavailable;
   if (name === "Unassigned")
@@ -72,12 +73,17 @@ function Assignee({ item }: { item: Item }) {
   return (
     <Tooltip content={name} tag="span">
       <span className="flex items-center gap-1.5">
-        <ProfileAvatar kind="assignees" id={item.key} name={name} size="small" />
+        <ProfileAvatar
+          kind="assignees"
+          id={item.key}
+          name={name}
+          size="small"
+        />
         <bdi className="truncate">{name}</bdi>
       </span>
     </Tooltip>
   );
-}
+};
 
 const columns: {
   name: string;
@@ -110,7 +116,7 @@ const columns: {
   },
 ];
 
-export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
+export const LinkedWorkItems = ({ ticket }: { ticket: Ticket }) => {
   const id = useId();
   const { items, offset, controls, start } = usePage(ticket.links, 5);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -123,7 +129,7 @@ export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
     );
   }
   const visible = columns.filter(({ name }) => !hidden.includes(name));
-  const label = "Linked work items for " + ticket.key;
+  const label = `Linked work items for ${ticket.key}`;
   const menu = (
     <DropdownMenu<HTMLButtonElement>
       placement="bottom-end"
@@ -132,7 +138,7 @@ export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
         <IconButton
           {...props}
           ref={triggerRef}
-          label={"Choose columns for " + ticket.key}
+          label={`Choose columns for ${ticket.key}`}
           icon={ColumnsIcon}
           appearance="subtle"
           spacing="compact"
@@ -179,7 +185,7 @@ export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
             ],
           }}
           rows={items.map((item, index) => ({
-            key: item.key + "-" + (offset + index),
+            key: `${item.key}-${offset + index}`,
             cells: visible.map(({ name, render }, column) => ({
               key: name,
               content: render(item),
@@ -195,4 +201,4 @@ export function LinkedWorkItems({ ticket }: { ticket: Ticket }) {
       )}
     </div>
   );
-}
+};

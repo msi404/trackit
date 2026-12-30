@@ -6,11 +6,12 @@ import { useState } from "react";
 import type { Ticket } from "@/types/workspace";
 import type { ActivityGroup, PendingActivity } from "./activity";
 import { useDashboard } from "./context";
+import { EvidenceBadge } from "./EvidenceBadge";
 import { PagedList } from "./Pagination";
 import { CommentList, JiraLink } from "./TicketContext";
-import { EvidenceBadge } from "./EvidenceBadge";
+import { usePendingEvidence, visitComments } from "./usePendingEvidence";
 
-function SourceLinks({ notes }: { notes: Ticket["comments"] }) {
+const SourceLinks = ({ notes }: { notes: Ticket["comments"] }) => {
   const { activityDate } = useDashboard();
   const [expanded, setExpanded] = useState(false);
   const hidden = notes.length > 3 && !expanded;
@@ -23,7 +24,7 @@ function SourceLinks({ notes }: { notes: Ticket["comments"] }) {
             data-link="source"
             aria-label={`Show source #${note.id} in history · ${note.author} · ${activityDate(note.at)}`}
             onClick={() =>
-              document.getElementById("trackit-note-" + note.id)?.focus()
+              document.getElementById(`trackit-note-${note.id}`)?.focus()
             }
           >
             <bdi>{note.author}</bdi> #{note.id}
@@ -37,14 +38,14 @@ function SourceLinks({ notes }: { notes: Ticket["comments"] }) {
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
-          {hidden ? "Show " + (notes.length - 3) + " more" : "Show less"}
+          {hidden ? `Show ${notes.length - 3} more` : "Show less"}
         </Button>
       )}
     </div>
   );
-}
+};
 
-function Review({
+const Review = ({
   issue,
   group: { visit, cited },
   fullHistory,
@@ -52,7 +53,7 @@ function Review({
   issue: string;
   group: ActivityGroup;
   fullHistory: boolean;
-}) {
+}) => {
   const { missingComments } = useDashboard();
   const unavailable = missingComments.includes(issue);
   const count = visit.reviewedCount;
@@ -96,7 +97,7 @@ function Review({
       )}
     </section>
   );
-}
+};
 
 type DiscussionProps = {
   group: ActivityGroup;
@@ -104,24 +105,12 @@ type DiscussionProps = {
   sources: Map<string, string[]>;
 };
 
-function visitComments({ comments, cited }: ActivityGroup) {
-  // In a filtered view a source from a different status may be off screen.
-  // Merge by ID there only. In full history, jump to the original posting.
-  return !cited.length
-    ? comments
-    : Array.from(
-        new Map(
-          [...comments, ...cited].map((note) => [note.id, note]),
-        ).values(),
-      ).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-}
-
-export function Discussion({
+export const Discussion = ({
   group,
   ticket,
   sources,
   fullHistory = false,
-}: DiscussionProps & { fullHistory?: boolean }) {
+}: DiscussionProps & { fullHistory?: boolean }) => {
   return (
     <>
       <Review issue={ticket.key} group={group} fullHistory={fullHistory} />
@@ -133,9 +122,9 @@ export function Discussion({
       />
     </>
   );
-}
+};
 
-export function PendingEvidence({
+export const PendingEvidence = ({
   activity,
   index,
   ticket,
@@ -143,58 +132,20 @@ export function PendingEvidence({
   activity: PendingActivity;
   index: number;
   ticket: Ticket;
-}) {
-  const { open, activityDate, missingComments } = useDashboard();
-  const [view, select] = useState("default");
-  const group = activity.groups[index];
-  const { visit, cited } = group;
-  // A comment in this interval may be evidence for a different Pending visit.
-  const sources = new Map(
-    visit.sources.map(({ commentId, signals }) => [commentId, signals]),
-  );
-  const unavailable = missingComments.includes(ticket.key);
-  const context = visitComments(group);
-  const primary = cited.length
-    ? cited
-    : context.length
-      ? context
-      : ticket.comments;
-  const threads = Array.from(
-    new Set(primary.map((note) => activity.threadById.get(note.id) ?? [note])),
-  );
-  const options = [
-    {
-      id: "default",
-      label: cited.length
-        ? "Cited"
-        : context.length
-          ? "This visit"
-          : "All comments",
-      notes: primary,
-    },
-  ];
-  if (threads.some((thread) => thread.length > 1)) {
-    options.push({
-      id: "threads",
-      label: "With replies",
-      notes: threads.flat(),
-    });
-  }
-  if (
-    context.length > primary.length &&
-    context.length < ticket.comments.length
-  ) {
-    options.push({ id: "visit", label: "Visit context", notes: context });
-  }
-  if (
-    context.length &&
-    (ticket.comments.length > primary.length || options.length > 1)
-  ) {
-    options.push({ id: "all", label: "All comments", notes: ticket.comments });
-  }
-  const selected = options.find((option) => option.id === view) ?? options[0];
-  const list = { issue: ticket.key, sources, statusById: activity.statusById };
-  const label = "Discussion for " + ticket.key + " at " + visit.at;
+}) => {
+  const {
+    open,
+    activityDate,
+    select,
+    visit,
+    context,
+    threads,
+    unavailable,
+    options,
+    selected,
+    list,
+    label,
+  } = usePendingEvidence(activity, index, ticket);
   return (
     <div className="px-4 pt-2 pb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -235,6 +186,7 @@ export function PendingEvidence({
             </p>
           )}
           {options.length > 1 && (
+            // biome-ignore lint/a11y/useSemanticElements: Buttons switch views outside a form.
             <div
               role="group"
               aria-label="Comment view"
@@ -281,4 +233,4 @@ export function PendingEvidence({
       )}
     </div>
   );
-}
+};

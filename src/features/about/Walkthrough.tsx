@@ -35,7 +35,7 @@ const steps = [
 
 const choices = examples.map(({ label }, value) => ({ label, value }));
 
-function Example() {
+const Example = () => {
   const [selected, choose] = useState(0);
   const item = examples[selected];
   const cited = item.comments.filter((note) => note.cited).length;
@@ -63,8 +63,8 @@ function Example() {
       </div>
       <div aria-live="polite" aria-atomic="true">
         <ol aria-label="Example discussion" className="divide-y">
-          {item.comments.map((note, index) => (
-            <li key={index} className="py-3">
+          {item.comments.map((note) => (
+            <li key={JSON.stringify([note.author, note.text])} className="py-3">
               <div className="mb-1 flex items-center gap-2">
                 <strong>{note.author}</strong>
                 {note.cited && (
@@ -101,9 +101,9 @@ function Example() {
       </div>
     </section>
   );
-}
+};
 
-export function Walkthrough() {
+export const Walkthrough = () => {
   return (
     <div className="guide-grid">
       <section className="panel guide-card">
@@ -133,4 +133,4 @@ export function Walkthrough() {
       <Example />
     </div>
   );
-}
+};

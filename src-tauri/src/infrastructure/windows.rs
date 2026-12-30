@@ -27,49 +27,15 @@ pub async fn prompt(window: &tauri::WebviewWindow, site: String) -> Result<Crede
     let message = format!(
         "Read-only access to {site}\nUser name: Atlassian email\nPassword: scoped API token (never your account password)"
     );
-    let (email, token) = prompt_pair(window, site.clone(), "Jira Cloud", message).await?;
-    validated(Credentials { site, email, token })
-}
-
-pub async fn prompt_github(window: &tauri::WebviewWindow) -> Result<(String, Zeroizing<String>)> {
-    let (user, token) = prompt_pair(
-        window, "github.com".into(), "GitHub",
-        "User name: GitHub username\nPassword: fine-grained personal access token (never your account password)".into()
-    ).await.map_err(|err| match err {
-        AppError::Cancelled => AppError::GitHubCancelled,
-        AppError::Credentials => AppError::GitHubCredentials,
-        other => other,
-    })?;
-    let token = Zeroizing::new(token);
-    if user.is_empty()
-        || !token.starts_with("github_pat_")
-        || token.chars().any(char::is_whitespace)
-    {
-        return Err(AppError::GitHubCredentials);
-    }
-    Ok((user, token))
-}
-
-async fn prompt_pair(
-    window: &tauri::WebviewWindow,
-    site: String,
-    provider: &'static str,
-    message: String,
-) -> Result<(String, String)> {
     let parent = window.hwnd().map_err(|_| AppError::Prompt)?.0 as isize;
-    tauri::async_runtime::spawn_blocking(move || prompt_native(&site, provider, &message, parent))
+    tauri::async_runtime::spawn_blocking(move || prompt_native(site, &message, parent))
         .await
         .map_err(|_| AppError::Prompt)?
 }
 
-fn prompt_native(
-    site: &str,
-    provider: &str,
-    message: &str,
-    parent: isize,
-) -> Result<(String, String)> {
+fn prompt_native(site: String, message: &str, parent: isize) -> Result<Credentials> {
     let target = wide(&format!("Trackit · {site}"));
-    let caption = wide(&format!("Connect Trackit to {provider}"));
+    let caption = wide("Connect Trackit to Jira Cloud");
     let message = wide(message);
     let info = CREDUI_INFOW {
         cbSize: size_of::<CREDUI_INFOW>() as u32,
@@ -103,7 +69,11 @@ fn prompt_native(
         ERROR_SUCCESS => (),
         _ => return Err(AppError::Prompt),
     }
-    Ok((decode(&user)?.trim().into(), decode(&pass)?))
+    validated(Credentials {
+        site,
+        email: decode(&user)?.trim().into(),
+        token: decode(&pass)?,
+    })
 }
 
 /// Use current-user DPAPI, without machine scope. Only the ciphertext goes to SQLite.

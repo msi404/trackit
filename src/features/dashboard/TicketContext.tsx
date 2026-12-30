@@ -1,15 +1,15 @@
-import { ExternalLinkIcon, ProjectStatusIcon, SearchIcon } from "@/lib/icons";
-import { ProfileAvatar } from "./ProfileAvatar";
 import AtlaskitComment, { CommentAuthor } from "@atlaskit/comment";
 import Lozenge from "@atlaskit/lozenge";
 import { Box, Pressable } from "@atlaskit/primitives/compiled";
-import { useState, type ReactNode } from "react";
-import { openIssue, errorMessage } from "@/services/workspace";
-import { useDashboard } from "./context";
+import type { ReactNode } from "react";
+import { ExternalLinkIcon, ProjectStatusIcon, SearchIcon } from "@/lib/icons";
 import type { Ticket } from "@/types/workspace";
+import { useDashboard } from "./context";
 import { EvidenceBadge } from "./EvidenceBadge";
+import { ProfileAvatar } from "./ProfileAvatar";
+import { useJiraLink } from "./useJiraLink";
 
-export function JiraLink({
+export const JiraLink = ({
   issue,
   commentId,
   label,
@@ -17,20 +17,12 @@ export function JiraLink({
   issue: string;
   commentId?: string;
   label: string;
-}) {
-  const [error, setError] = useState("");
-  const { sample } = useDashboard();
+}) => {
+  const { sample, error, open } = useJiraLink(issue, commentId);
   if (sample) return <span>{label}</span>;
   return (
     <span>
-      <Pressable
-        data-link="jira"
-        onClick={() =>
-          openIssue(issue, commentId).catch((err) =>
-            setError(errorMessage(err)),
-          )
-        }
-      >
+      <Pressable data-link="jira" onClick={open}>
         {label} <ExternalLinkIcon label="Open in Jira" size="small" />
       </Pressable>
       {error && (
@@ -40,7 +32,7 @@ export function JiraLink({
       )}
     </span>
   );
-}
+};
 
 type Note = Ticket["comments"][number];
 
@@ -62,7 +54,7 @@ function commentText({ text, mentions }: Note) {
   return parts;
 }
 
-export function CommentList({
+export const CommentList = ({
   notes,
   issue,
   sources,
@@ -76,7 +68,7 @@ export function CommentList({
   anchor?: boolean;
   statusById?: ReadonlyMap<string, string>;
   threaded?: boolean;
-}) {
+}) => {
   // A thread view already groups replies. Chronological lists only connect
   // consecutive comments so the line never crosses unrelated posts.
   let root: string | undefined;
@@ -98,9 +90,9 @@ export function CommentList({
       />
     );
   });
-}
+};
 
-function Comment({
+const Comment = ({
   comment,
   connected,
   issue,
@@ -114,12 +106,12 @@ function Comment({
   signals?: string[];
   anchor: boolean;
   status?: string;
-}) {
+}) => {
   const { activityDate } = useDashboard();
   const { reply } = comment;
   return (
     <article
-      id={anchor ? "trackit-note-" + comment.id : undefined}
+      id={anchor ? `trackit-note-${comment.id}` : undefined}
       tabIndex={-1}
       className="ticket-comment"
       data-reply={connected || undefined}
@@ -145,7 +137,7 @@ function Comment({
             <JiraLink
               issue={issue}
               commentId={comment.id}
-              label={"#" + comment.id}
+              label={`#${comment.id}`}
             />
             {reply && (
               <span>
@@ -159,13 +151,17 @@ function Comment({
         content={
           <>
             {(comment.statusUpdate || signals) && (
+              // biome-ignore lint/a11y/useSemanticElements: This labels evidence badges outside a form.
               <div
                 role="group"
                 aria-label={signals ? "Pending evidence" : "Comment category"}
                 className="mt-1 mb-2 flex flex-wrap items-center gap-1.5"
               >
                 {comment.statusUpdate && (
-                  <Lozenge appearance="accent-teal" iconBefore={ProjectStatusIcon}>
+                  <Lozenge
+                    appearance="accent-teal"
+                    iconBefore={ProjectStatusIcon}
+                  >
                     Status
                   </Lozenge>
                 )}
@@ -190,4 +186,4 @@ function Comment({
       />
     </article>
   );
-}
+};

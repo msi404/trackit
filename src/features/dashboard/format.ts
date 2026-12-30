@@ -65,7 +65,7 @@ export function duration(ms: number, unit: TimeUnit) {
   const minutes = Math.floor(ms / 60_000);
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return [h && decimal.format(h) + "h", (m || !h) && m + "m"]
+  return [h && `${decimal.format(h)}h`, (m || !h) && `${m}m`]
     .filter(Boolean)
     .join(" ");
 }

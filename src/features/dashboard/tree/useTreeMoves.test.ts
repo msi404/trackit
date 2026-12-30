@@ -3,7 +3,7 @@ import { NodeChangeset } from "@xyflow/react";
 import { expect, it } from "vitest";
 import sample from "@/fixtures/workspace.json";
 import { workspaceSchema } from "@/types/workspace";
-import { ticketTree, type TreeNode } from "./layout";
+import { type TreeNode, ticketTree } from "./layout";
 import { useTreeMoves } from "./useTreeMoves";
 
 const [ticket, child] = workspaceSchema.parse(sample)[0].tickets;

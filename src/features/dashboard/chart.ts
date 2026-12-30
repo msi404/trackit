@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Reason, Ticket } from "@/types/workspace";
+import { statusColor } from "./format";
 
 export type ChartFilters = { status?: string; reason?: Reason };
 
@@ -46,3 +47,23 @@ export function useHighlight<T extends string>(
   });
   return { active, handlers, setPreview, clear, toggle };
 }
+
+export const statusSeries = (totals: Ticket["totals"]) => {
+  const segments = totals
+    .map(({ status, elapsedMs }, index) => ({ status, elapsedMs, index }))
+    .filter((t) => t.elapsedMs > 0);
+  const total = segments.reduce((sum, t) => sum + t.elapsedMs, 0);
+  // Series keys are independent of user-supplied Jira names.
+  const config = Object.fromEntries(
+    segments.map(({ status }, i) => [
+      `s${i}`,
+      { label: status, color: statusColor(status) },
+    ]),
+  );
+  const data = [
+    Object.fromEntries(
+      segments.map(({ elapsedMs }, i) => [`s${i}`, elapsedMs]),
+    ),
+  ];
+  return { segments, total, config, data };
+};

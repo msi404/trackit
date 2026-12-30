@@ -1,30 +1,30 @@
-import { RefreshIcon } from "@/lib/icons";
-import { lazy, Suspense, useCallback, useState } from "react";
-import { Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { AppProvider } from "@atlaskit/app-provider/app-provider";
 import Button from "@atlaskit/button/default/button";
-import Heading from "@atlaskit/heading";
 import EmptyState from "@atlaskit/empty-state";
+import Heading from "@atlaskit/heading";
 import SectionMessage from "@atlaskit/section-message";
 import Spinner from "@atlaskit/spinner";
+import { Outlet, useMatches } from "@tanstack/react-router";
+import { lazy, Suspense, useState } from "react";
+import { Feedback } from "@/features/onboarding/Feedback";
 import {
   useWorkspace,
   type WorkspaceController,
 } from "@/features/onboarding/useWorkspace";
-import { Feedback } from "@/features/onboarding/Feedback";
-import { useJiraRead } from "@/features/onboarding/useAutoRefresh";
-import { errorMessage } from "@/services/workspace";
-import type { Snapshot, Ticket } from "@/types/workspace";
+import { RefreshIcon } from "@/lib/icons";
 import { usePreference } from "@/lib/usePreference";
-import { activityDateLabel, dateLabel } from "./format";
+import { errorMessage } from "@/services/workspace";
+import type { Snapshot } from "@/types/workspace";
+import { DashboardContext } from "./context";
 import { TimeProvider, TimeUnitPicker } from "./Duration";
-import { DashboardContext, type TicketTab } from "./context";
-import { Header, Sidebar, modes, pages } from "./Navigation";
+import { dateLabel } from "./format";
+import { Header, modes, pages, Sidebar } from "./Navigation";
+import { useReportView } from "./useReportView";
 
 const TicketDetail = lazy(() => import("./TicketDetail"));
 const JiraSettings = lazy(() => import("@/features/onboarding/JiraSettings"));
 
-function ReportView({
+const ReportView = ({
   snapshot,
   sample,
   controller,
@@ -38,27 +38,18 @@ function ReportView({
   controller: WorkspaceController;
   status: string;
   filter: (next: string) => void;
-}) {
-  const [selected, select] = useState<{
-    key: string;
-    tab: TicketTab;
-  } | null>(null);
-  const open = useCallback(
-    (ticket: Ticket, tab: TicketTab = "history") =>
-      select({ key: ticket.key, tab }),
-    [],
-  );
-  const { report, missingComments, minutePrecision } = snapshot;
-  const ticket = selected
-    ? report.tickets.find((t) => t.key === selected.key)
-    : undefined;
-  if (selected && !ticket) select(null);
-  const detail = useJiraRead(
-    controller.refresh.enabled && ticket ? snapshot : undefined,
-    { ticket: ticket?.key ?? "" },
-  );
-  const navigate = useNavigate();
-  const activityDate = minutePrecision ? dateLabel : activityDateLabel;
+}) => {
+  const {
+    selected,
+    close,
+    open,
+    report,
+    missingComments,
+    ticket,
+    detail,
+    viewTree,
+    activityDate,
+  } = useReportView(snapshot, controller);
   return (
     <DashboardContext
       value={{
@@ -94,22 +85,16 @@ function ReportView({
             checking={detail.isFetching}
             refreshError={detail.error}
             initialTab={selected.tab}
-            viewTree={() => {
-              select(null);
-              void navigate({
-                to: "/tree",
-                search: { ticket: ticket.key },
-              });
-            }}
-            close={() => select(null)}
+            viewTree={viewTree}
+            close={close}
           />
         </Suspense>
       )}
     </DashboardContext>
   );
-}
+};
 
-function Dashboard({
+const WorkspaceLayout = ({
   controller: c,
   expanded,
   path,
@@ -117,7 +102,7 @@ function Dashboard({
   controller: WorkspaceController;
   expanded: boolean;
   path: string;
-}) {
+}) => {
   const [status, filter] = useState("");
   const { current, data } = c;
   if (!current || !data) return null;
@@ -135,7 +120,7 @@ function Dashboard({
         {path === "/about" ? (
           <Outlet />
         ) : (
-          <DashboardReport
+          <WorkspaceReport
             controller={c}
             path={path}
             status={status}
@@ -145,9 +130,9 @@ function Dashboard({
       </main>
     </div>
   );
-}
+};
 
-function DashboardReport({
+const WorkspaceReport = ({
   controller: c,
   path,
   status,
@@ -157,7 +142,7 @@ function DashboardReport({
   path: string;
   status: string;
   filter: (value: string) => void;
-}) {
+}) => {
   const { current, data } = c;
   if (!current || !data) return null;
   const title =
@@ -191,7 +176,7 @@ function DashboardReport({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {!["/kpi", "/worklog", "/dashboard"].includes(path) && <TimeUnitPicker />}
+          {!["/kpi", "/worklog"].includes(path) && <TimeUnitPicker />}
           {!data.sample && (
             <Button
               appearance="primary"
@@ -227,24 +212,26 @@ function DashboardReport({
           </SectionMessage>
         </div>
       )}
-      {path !== "/worklog" && (excluded.length > 0 || missingComments.length > 0) && (
-        <div className="mb-4" role="status">
-          <SectionMessage appearance="warning">
-            {excluded.length > 0 && (
-              <p>
-                Excluded from totals for status and Pending due to incomplete history ·{" "}
-                {excluded.join(", ")}
-              </p>
-            )}
-            {missingComments.length > 0 && (
-              <p>Comments unavailable · {missingComments.join(", ")}</p>
-            )}
-          </SectionMessage>
-        </div>
-      )}
+      {path !== "/worklog" &&
+        (excluded.length > 0 || missingComments.length > 0) && (
+          <div className="mb-4" role="status">
+            <SectionMessage appearance="warning">
+              {excluded.length > 0 && (
+                <p>
+                  Excluded from totals for status and Pending due to incomplete
+                  history · {excluded.join(", ")}
+                </p>
+              )}
+              {missingComments.length > 0 && (
+                <p>Comments unavailable · {missingComments.join(", ")}</p>
+              )}
+            </SectionMessage>
+          </div>
+        )}
       <ReportView
         empty={
-          report.tickets.length === 0 && !["/kpi", "/insights", "/worklog", "/dashboard"].includes(path)
+          report.tickets.length === 0 &&
+          !["/kpi", "/insights", "/worklog"].includes(path)
         }
         key={path}
         controller={c}
@@ -255,9 +242,9 @@ function DashboardReport({
       />
     </>
   );
-}
+};
 
-export function Workspace() {
+export const Workspace = () => {
   // While a lazy route loads, keep the current Outlet inside its own provider.
   const path = useMatches({
     select: (matches) => matches.at(-1)?.pathname ?? "/",
@@ -314,7 +301,7 @@ export function Workspace() {
           ) : (
             <>
               {current && (
-                <Dashboard
+                <WorkspaceLayout
                   path={path}
                   key={JSON.stringify([
                     data.site,
@@ -342,4 +329,4 @@ export function Workspace() {
       </TimeProvider>
     </AppProvider>
   );
-}
+};

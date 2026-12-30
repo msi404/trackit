@@ -1,34 +1,26 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import Button from "@atlaskit/button/default/button";
+import Checkbox from "@atlaskit/checkbox";
+import { Label } from "@atlaskit/form";
+import Heading from "@atlaskit/heading";
+import Lozenge from "@atlaskit/lozenge";
 import ModalDialog, {
   ModalBody,
   ModalHeader,
   ModalTitle,
 } from "@atlaskit/modal-dialog";
-import Heading from "@atlaskit/heading";
-import { Label } from "@atlaskit/form";
-import Checkbox from "@atlaskit/checkbox";
 import SectionMessage from "@atlaskit/section-message";
-import Textfield from "@atlaskit/textfield";
 import Select from "@atlaskit/select";
-import Lozenge from "@atlaskit/lozenge";
+import Textfield from "@atlaskit/textfield";
 import {
   ArrowRightIcon,
-  BranchIcon,
   ExternalLinkIcon,
   RefreshIcon,
   SettingsIcon,
   ShieldIcon,
 } from "@/lib/icons";
+import { errorMessage } from "@/services/workspace";
 import { Feedback } from "./Feedback";
-import GithubSettings from "@/features/github/GithubSettings";
-import {
-  projects,
-  sprints,
-  openTokenPage,
-  errorMessage,
-} from "@/services/workspace";
+import { useJiraSignIn, useScopePicker } from "./useJiraSettings";
 import type { Step, WorkspaceController } from "./useWorkspace";
 
 type Props = { controller: WorkspaceController };
@@ -36,20 +28,18 @@ const labels: Record<Step, string> = {
   connect: "Connect Jira Cloud",
   choose: "Choose what to track",
   manage: "Jira connection",
-  github: "GitHub connection",
   remove: "Remove this workspace?",
 };
 
-function SignIn({ controller: c }: Props) {
-  const [site, setSite] = useState(c.data?.site ?? "");
-  const [remember, setRemember] = useState(true);
-  const [failed, setFailed] = useState(false);
+const SignIn = ({ controller: c }: Props) => {
+  const { site, setSite, remember, setRemember, failed, openTokens, connect } =
+    useJiraSignIn(c);
   return (
     <form
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
-        void c.connect(site.trim(), remember);
+        void connect();
       }}
     >
       <div>
@@ -84,7 +74,7 @@ function SignIn({ controller: c }: Props) {
           type="button"
           appearance="subtle"
           iconAfter={ExternalLinkIcon}
-          onClick={() => openTokenPage().catch(() => setFailed(true))}
+          onClick={openTokens}
         >
           Open Atlassian API tokens
         </Button>
@@ -112,35 +102,22 @@ function SignIn({ controller: c }: Props) {
       </Button>
     </form>
   );
-}
+};
 
-function ScopePicker({ controller: c }: Props) {
-  const [id, setId] = useState(c.current?.scope.project.id ?? "");
-  const [sprintId, setSprintId] = useState("select");
-  const available = useQuery({
-    queryKey: ["jira", "projects"],
-    queryFn: projects,
-    retry: false,
-  });
-  const project = available.data?.find((p) => p.id === id);
-  const active = useQuery({
-    queryKey: ["jira", "sprints", id],
-    queryFn: () => sprints(id),
-    enabled: !!project,
-    retry: false,
-  });
-  const sprint = active.data?.find((s) => String(s.id) === sprintId) ?? null;
-
-  const failed = available.error || active.error;
-  const projectOptions =
-    available.data?.map((p) => ({
-      label: p.name + " (" + p.key + ")",
-      value: p.id,
-    })) ?? [];
-  const sprintOptions = [
-    ...(active.data ?? []).map((s) => ({ label: s.name, value: String(s.id) })),
-    { label: "Entire project · all my tickets", value: "" },
-  ];
+const ScopePicker = ({ controller: c }: Props) => {
+  const {
+    id,
+    setId,
+    sprintId,
+    setSprintId,
+    available,
+    active,
+    project,
+    sprint,
+    failed,
+    projectOptions,
+    sprintOptions,
+  } = useScopePicker(c);
   return (
     <div className="space-y-4">
       <div>
@@ -231,9 +208,9 @@ function ScopePicker({ controller: c }: Props) {
       </Button>
     </div>
   );
-}
+};
 
-function SettingsContent({ controller: c, step }: Props & { step: Step }) {
+const SettingsContent = ({ controller: c, step }: Props & { step: Step }) => {
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2 text-muted-foreground">
@@ -247,9 +224,9 @@ function SettingsContent({ controller: c, step }: Props & { step: Step }) {
       {step === "manage" && (
         <>
           <p>
-            Trackit saves Jira snapshots for this Windows user.
-            Automatic refresh checks Jira when you open a screen or ticket
-            and every minute while Trackit is visible.
+            Trackit saves Jira snapshots for this Windows user. Automatic
+            refresh checks Jira when you open a screen or ticket and every
+            minute while Trackit is visible.
           </p>
           <Checkbox
             id="auto-refresh"
@@ -275,27 +252,18 @@ function SettingsContent({ controller: c, step }: Props & { step: Step }) {
               isDisabled={!!c.activity}
               onClick={() => c.show("connect")}
             >
-              {c.data?.connected ? "Change Jira sign-in" : "Connect for refresh"}
+              {c.data?.connected
+                ? "Change Jira sign-in"
+                : "Connect for refresh"}
             </Button>
-            {c.current && (
-              <Button
-                shouldFitContainer
-                iconBefore={BranchIcon}
-                isDisabled={!!c.activity}
-                onClick={() => c.show("github")}
-              >
-                GitHub integration
-              </Button>
-            )}
           </div>
         </>
       )}
       {step === "remove" ? (
         <>
           <p>
-            This removes both saved connections, the GitHub repository
-            selection and all Trackit snapshots for this Windows user. Your
-            Jira tickets and GitHub repositories stay unchanged.
+            This removes the saved Jira connection and snapshots for this
+            Windows user. Your data in Jira stays unchanged.
           </p>
           <div className="flex justify-end gap-3">
             <Button isDisabled={!!c.activity} onClick={() => c.show("manage")}>
@@ -341,25 +309,16 @@ function SettingsContent({ controller: c, step }: Props & { step: Step }) {
         <p className="text-[13px] text-muted-foreground">
           Never enter your account password. Ticket snapshots are encrypted for
           your Windows account. Changing Jira accounts replaces your local
-          workspace and removes its GitHub connection.
+          workspace.
         </p>
       )}
     </div>
   );
-}
+};
 
-export default function JiraSettings({ controller: c }: Props) {
+const JiraSettings = ({ controller: c }: Props) => {
   if (c.data?.sample) return null;
   const step = c.step ?? (c.data?.connected ? "choose" : "connect");
-  if (step === "github") {
-    return (
-      <GithubSettings
-        back={() => c.show("manage")}
-        close={() => c.show(null)}
-        trigger={c.settingsTrigger}
-      />
-    );
-  }
   if (!c.current)
     return (
       <main className="mx-auto w-full max-w-[580px] px-5 py-10">
@@ -392,4 +351,6 @@ export default function JiraSettings({ controller: c }: Props) {
       </ModalBody>
     </ModalDialog>
   );
-}
+};
+
+export default JiraSettings;

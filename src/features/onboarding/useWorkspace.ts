@@ -1,19 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { useAutoRefresh } from "./useAutoRefresh";
 import {
   connectJira,
   disconnectJira,
-  workspaceFailure,
   loadWorkspace,
   syncJira,
+  workspaceFailure,
   workspaceKey,
 } from "@/services/workspace";
 import type { Scope, SyncProgress, WorkspaceData } from "@/types/workspace";
+import { useAutoRefresh } from "./useAutoRefresh";
 
-export type Step = "connect" | "choose" | "manage" | "remove" | "github";
+export type Step = "connect" | "choose" | "manage" | "remove";
 
 export function useWorkspace(path: string) {
+  // biome-ignore lint/style/noNonNullAssertion: Atlaskit requires a non-null element ref and reads it after the trigger mounts.
   const settingsTrigger = useRef<HTMLButtonElement>(null!);
   const client = useQueryClient();
   const query = useQuery({
@@ -112,7 +113,7 @@ export function useWorkspace(path: string) {
 
   const activity =
     busy && progress?.total
-      ? busy + " · " + progress.done + " / " + progress.total
+      ? `${busy} · ${progress.done} / ${progress.total}`
       : busy;
   return {
     settingsTrigger,

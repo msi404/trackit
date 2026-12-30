@@ -2,20 +2,20 @@ import { DynamicTableStateless } from "@atlaskit/dynamic-table";
 import { Pressable } from "@atlaskit/primitives/compiled";
 import type { WorklogReport } from "@/types/workspace";
 import { useDashboard } from "../context";
-import { spent } from "./format";
+import { IssueTypeIcon } from "../IssueTypeIcon";
 import { PagedList } from "../Pagination";
 import { JiraLink } from "../TicketContext";
-import { IssueTypeIcon } from "../IssueTypeIcon";
+import { spent } from "./format";
 
 export type WorklogEntry = WorklogReport["entries"][number];
 
-export function EntryTable({
+export const EntryTable = ({
   entries,
   zone,
 }: {
   entries: WorklogEntry[];
   zone: string | null;
-}) {
+}) => {
   const { report, open } = useDashboard();
   const tickets = new Map(report.tickets.map((t) => [t.key, t]));
   const timeZone = zone ?? "UTC";
@@ -62,7 +62,7 @@ export function EntryTable({
                 ? new Date(entry.updated)
                 : null;
             return {
-              key: entry.key + "-" + entry.id,
+              key: `${entry.key}-${entry.id}`,
               cells: [
                 {
                   content: (
@@ -72,7 +72,7 @@ export function EntryTable({
                           <Pressable
                             data-link="jira"
                             onClick={() => open(ticket)}
-                            aria-label={"View " + entry.key}
+                            aria-label={`View ${entry.key}`}
                           >
                             <IssueTypeIcon item={ticket} />
                             <strong>{entry.key}</strong>
@@ -100,7 +100,8 @@ export function EntryTable({
                           className="block whitespace-normal text-xs text-muted-foreground"
                           dateTime={changed.toISOString()}
                         >
-                          Updated {date.format(changed)} · {time.format(changed)}
+                          Updated {date.format(changed)} ·{" "}
+                          {time.format(changed)}
                         </time>
                       )}
                     </>
@@ -123,4 +124,4 @@ export function EntryTable({
       )}
     </PagedList>
   );
-}
+};

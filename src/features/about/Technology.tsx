@@ -1,7 +1,7 @@
 import Heading from "@atlaskit/heading";
 import { ShieldIcon } from "@/lib/icons";
 
-export function ModelGuide() {
+export const ModelGuide = () => {
   return (
     <div className="guide-grid">
       <section className="panel guide-card">
@@ -87,9 +87,9 @@ export function ModelGuide() {
       </section>
     </div>
   );
-}
+};
 
-export function PrivacyGuide() {
+export const PrivacyGuide = () => {
   return (
     <div className="guide-grid">
       <section className="panel guide-card">
@@ -103,11 +103,11 @@ export function PrivacyGuide() {
             history, comments and linked issue details.
           </p>
           <p>
-            A <strong>snapshot</strong> captures the last successful read.
-            While connected and visible, Trackit checks Jira when you open a
-            screen or ticket and every minute afterward. It reuses saved
-            histories for unchanged tickets and recalculates sprint metrics.
-            Turn off automatic refresh in Jira settings or choose{" "}
+            A <strong>snapshot</strong> captures the last successful read. While
+            connected and visible, Trackit checks Jira when you open a screen or
+            ticket and every minute afterward. It reuses saved histories for
+            unchanged tickets and recalculates sprint metrics. Turn off
+            automatic refresh in Jira settings or choose{" "}
             <strong>Refresh from Jira</strong> for an immediate update.
           </p>
           <p>
@@ -162,25 +162,16 @@ export function PrivacyGuide() {
             </dd>
           </div>
           <div>
-            <dt>Optional GitHub connection</dt>
-            <dd>
-              Trackit reads your GitHub account and private organization
-              repository details when you connect or refresh the list. Windows
-              stores the token and selection in a separate credential entry.
-              You can disconnect GitHub in Jira settings.
-            </dd>
-          </div>
-          <div>
             <dt>Remove saved data</dt>
             <dd>
               Open Jira settings, choose{" "}
               <strong>Disconnect and remove local data</strong>, then confirm.
-              This clears saved snapshots and both connections. Revoke tokens
-              separately in Atlassian or GitHub.
+              This clears saved snapshots and the Jira connection. Revoke the
+              token separately in Atlassian.
             </dd>
           </div>
         </dl>
       </section>
     </div>
   );
-}
+};

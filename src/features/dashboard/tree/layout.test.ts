@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import sample from "@/fixtures/workspace.json";
+import { loadLinkedTicket } from "@/services/workspace";
 import { workspaceSchema } from "@/types/workspace";
 import { ticketTree } from "./layout";
-import { loadLinkedTicket } from "@/services/workspace";
 
 const tickets = workspaceSchema.parse(sample)[0].tickets;
 const expanded = { history: false, links: false };
@@ -148,8 +148,8 @@ describe("Node view", () => {
     for (const path of ["link-0", "link-9"]) {
       const children = edges.filter((edge) => edge.sourceHandle === path);
       expect(children.map((edge) => edge.target)).toEqual([
-        path + "/history",
-        path + "/links",
+        `${path}/history`,
+        `${path}/links`,
       ]);
       expect(children.every((edge) => edge.source === "related")).toBe(true);
     }
@@ -164,7 +164,7 @@ describe("Node view", () => {
       visits: Array.from({ length: 27 }, (_, i) => root.visits[i % 5]),
       links: Array.from({ length: 8 }, (_, i) => ({
         ...root.links[0],
-        key: "OPS-" + i,
+        key: `OPS-${i}`,
       })),
     };
     const { nodes } = ticketTree(
@@ -174,7 +174,7 @@ describe("Node view", () => {
       new Map([[child.key, { ticket: child }]]),
     );
     const childNode = (suffix: string) =>
-      nodes.find((n) => n.id === "link-0/" + suffix)!;
+      nodes.find((n) => n.id === `link-0/${suffix}`)!;
     const timeline = childNode("timeline");
     expect(timeline.data).toMatchObject({ ticket: { visits: child.visits } });
     expect(timeline.height).toBeLessThan(500);

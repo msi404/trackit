@@ -1,4 +1,4 @@
-import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import {
   cleanup,
@@ -12,7 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeRouter } from "@/router";
 
-async function renderDashboard() {
+async function renderWorkspace() {
   const user = userEvent.setup();
   const history = createMemoryHistory({ initialEntries: ["/"] });
   render(
@@ -38,8 +38,13 @@ async function chooseMenuItem(
 }
 
 describe("Sample workspace", () => {
-  it("summarizes the selected scope and opens matching statuses and Pending evidence", async () => {
-    const user = await renderDashboard();
+  afterEach(() => {
+    localStorage.removeItem("trackit.sidebar");
+    localStorage.removeItem("trackit.timeUnit");
+  });
+
+  it("filters Overview from the sidebar and opens Pending evidence", async () => {
+    const user = await renderWorkspace();
     const sidebar = within(
       screen.getByRole("navigation", { name: "Workspace" }),
     );
@@ -48,26 +53,19 @@ describe("Sample workspace", () => {
     expect(
       within(screen.getByRole("banner")).getByRole("link", { name: "About" }),
     ).toBeVisible();
-    const dashboard = sidebar.getByRole("link", { name: "Dashboard" });
-    await user.click(dashboard);
-    expect(await screen.findByText("8h 45m")).toBeVisible();
-    expect(screen.getByText("7h daily target")).toBeVisible();
-    expect(screen.getByText("2 currently Pending")).toBeVisible();
-    expect(screen.getByText("10h 45m elapsed in Pending")).toBeVisible();
-    const scores = within(
-      screen.getByRole("region", { name: "KPI breakdown" }),
+    expect(sidebar.queryByRole("link", { name: "Dashboard" })).toBeNull();
+    expect(sidebar.getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "aria-current",
+      "page",
     );
-    expect(scores.getAllByRole("progressbar")).toHaveLength(6);
-    screen.getByRole("button", { name: "Show Pending · 2 tickets" }).focus();
+    await user.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    sidebar.getByRole("button", { name: /^Pending 2/ }).focus();
     await user.keyboard("{Enter}");
-    const table = within(await screen.findByRole("table"));
+    const table = within(screen.getByRole("table"));
     expect(table.getAllByRole("row")).toHaveLength(3);
-    await user.click(dashboard);
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Show Clarification · 2 visits",
-      }),
-    );
+    await user.click(screen.getByRole("link", { name: "Review" }));
+    await screen.findByRole("button", { name: "Filter by Pending reason" });
+    await chooseMenuItem(user, "Filter by Pending reason", "Clarification");
     const pending = within(
       await screen.findByRole("region", { name: "Pending review tickets" }),
     );
@@ -84,7 +82,7 @@ describe("Sample workspace", () => {
       .spyOn(Date, "now")
       .mockReturnValue(Date.parse("2026-12-22T21:30:00Z"));
     try {
-      const user = await renderDashboard();
+      const user = await renderWorkspace();
       await user.click(screen.getByRole("link", { name: "Worklog" }));
       expect(await screen.findByText("Today")).toBeVisible();
       expect(screen.getByText(/Wed, Dec 23, 2026/)).toHaveAttribute(
@@ -103,7 +101,7 @@ describe("Sample workspace", () => {
   });
 
   it("distinguishes work start, logging and edit times and drills into ticket totals", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     await user.click(screen.getByRole("link", { name: "Worklog" }));
     const entries = () =>
       screen.getByRole("table", { name: "Worklog entries" });
@@ -164,7 +162,7 @@ describe("Sample workspace", () => {
   });
 
   it("shows personal sprint insights and switches the progress and burndown with the saved sprint", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     await user.click(screen.getByRole("link", { name: "Sprint insights" }));
     await screen.findByRole("heading", { name: "Sprint insights", level: 1 });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -201,7 +199,7 @@ describe("Sample workspace", () => {
   });
 
   it("keeps sprint ticket pagination separate by tab and resets it for another scope", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     await user.click(screen.getByRole("link", { name: "Sprint insights" }));
     const all = await screen.findByRole("tab", { name: "All tickets (8)" });
     await user.click(all);
@@ -218,7 +216,7 @@ describe("Sample workspace", () => {
   });
 
   it("opens a ticket history from sprint insights using the keyboard", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     await user.click(screen.getByRole("link", { name: "Sprint insights" }));
     const ticket = await screen.findByRole("button", { name: /WEB-248/ });
     expect(within(ticket).getByRole("img", { name: "Subtask" })).toBeVisible();
@@ -233,10 +231,9 @@ describe("Sample workspace", () => {
       screen.getByRole("tab", { name: "Needs attention (2)" }),
     ).toHaveAttribute("aria-selected", "true");
   });
-  afterEach(() => localStorage.removeItem("trackit.timeUnit"));
 
   it("explains when a comment reaches the local model and when analysis is skipped", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     await user.click(screen.getByRole("link", { name: "About" }));
     await screen.findByRole("heading", { name: "About Trackit" });
     expect(screen.queryByRole("table")).toBeNull();
@@ -274,8 +271,8 @@ describe("Sample workspace", () => {
     expect(screen.getByText("Operations research")).toBeVisible();
   });
 
-  it("keeps the example conversion independent of the dashboard and its status filter", async () => {
-    const user = await renderDashboard();
+  it("keeps the example conversion independent of Overview and its status filter", async () => {
+    const user = await renderWorkspace();
     await chooseMenuItem(user, "Filter by current status", "Pending");
     await user.click(screen.getByRole("link", { name: "About" }));
     await user.click(await screen.findByRole("tab", { name: "Time & scope" }));
@@ -293,7 +290,7 @@ describe("Sample workspace", () => {
   });
 
   it("previews time without filtering and combines chart filters with current status", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     const table = within(screen.getByRole("table"));
     const qa = screen.getByRole("button", { name: /^In QA / });
     await user.hover(qa);
@@ -325,7 +322,7 @@ describe("Sample workspace", () => {
   });
 
   it("filters with the keyboard and clears chart selections on reset or sprint change", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     const bug = screen.getByRole("button", { name: /^Bug/ });
     bug.focus();
     await user.keyboard("{Enter}");
@@ -347,7 +344,7 @@ describe("Sample workspace", () => {
   });
 
   it("uses the selected units across views and preserves table state", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     expect(screen.getByText("4.58d")).toHaveAttribute(
       "aria-description",
       "110h",
@@ -406,7 +403,7 @@ describe("Sample workspace", () => {
   });
 
   it("changes the display theme and restores it and the sidebar on reopening", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     try {
       await chooseMenuItem(user, "Appearance", "Dark");
       await waitFor(() =>
@@ -434,7 +431,7 @@ describe("Sample workspace", () => {
         within(screen.getByRole("table")).getAllByRole("row"),
       ).toHaveLength(9);
       cleanup();
-      await renderDashboard();
+      await renderWorkspace();
       expect(
         screen.getByRole("button", { name: "Collapse sidebar" }),
       ).toBeVisible();
@@ -453,12 +450,11 @@ describe("Sample workspace", () => {
       );
     } finally {
       localStorage.removeItem("trackit.appearance");
-      localStorage.removeItem("trackit.sidebar");
     }
   });
 
   it("filters the list, clears empty results and sorts by total time", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     const table = within(screen.getByRole("table"));
     await chooseMenuItem(user, "Filter by current status", "Pending");
     expect(table.getAllByRole("row")).toHaveLength(3);
@@ -476,7 +472,7 @@ describe("Sample workspace", () => {
   });
 
   it("opens repeated QA visits and supporting comments from the keyboard", async () => {
-    const user = await renderDashboard();
+    const user = await renderWorkspace();
     screen.getByRole("button", { name: "View WEB-243" }).focus();
     await user.keyboard("{Enter}");
     const panel = within(await screen.findByRole("dialog"));
@@ -498,13 +494,14 @@ describe("Sample workspace", () => {
   });
 
   it("keeps sprint context through navigation and isolates missing evidence", async () => {
-    const user = await renderDashboard();
-    await user.click(screen.getByRole("link", { name: "Dashboard" }));
+    const user = await renderWorkspace();
+    await user.click(screen.getByRole("link", { name: "Worklog" }));
     expect(await screen.findByText("8h 45m")).toBeVisible();
     await chooseMenuItem(user, "Sprint", "Sprint 23");
     expect(await screen.findByText("2h 30m")).toBeVisible();
     expect(screen.queryByText("8h 45m")).toBeNull();
-    expect(screen.getByText("Insufficient data")).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "KPI Center" }));
+    expect(await screen.findByText("Insufficient data")).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Pending review" }));
     expect(await screen.findByText("Uncategorized")).toBeVisible();
     expect(screen.getByText("No comments")).toBeVisible();

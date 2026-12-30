@@ -4,9 +4,7 @@ import { duration } from "../format";
 export function spent(seconds: number) {
   const rest = seconds % 60;
   if (!rest) return duration(seconds * 1000, "Hours");
-  return (
-    (seconds >= 60 ? duration(seconds * 1000, "Hours") + " " : "") + rest + "s"
-  );
+  return `${(seconds >= 60 ? `${duration(seconds * 1000, "Hours")} ` : "") + rest}s`;
 }
 
 export function progressColor(ratio: number) {

@@ -29,7 +29,7 @@ function showTicket(
   const qa = note(
     500,
     "QA",
-    "Verification failed. " + "Test details. ".repeat(35),
+    `Verification failed. ${"Test details. ".repeat(35)}`,
   );
   ticket.comments = unavailable
     ? []
@@ -37,7 +37,11 @@ function showTicket(
         correction,
         qa,
         {
-          ...note(900, "Developer", "@QA Team Waiting for the backend.\nqa@example.test"),
+          ...note(
+            900,
+            "Developer",
+            "@QA Team Waiting for the backend.\nqa@example.test",
+          ),
           mentions: [[0, 8]],
           reply: { id: qa.id, inferred: true },
         },
@@ -108,7 +112,7 @@ function showTicket(
     );
     ticket.visits[1].elapsedMs = 1000;
     ticket.comments.unshift(
-      ...Array.from({ length: 10 }, (_, i) => note(20 + i, "QA", "Check " + i)),
+      ...Array.from({ length: 10 }, (_, i) => note(20 + i, "QA", `Check ${i}`)),
     );
     ticket.comments[10].reply = { id: "29", inferred: false };
     ticket.visits[0].sources.unshift(
@@ -213,12 +217,17 @@ it("shows the full conversation once, including later replies and comments at co
   const second = within(visits[3]);
   expect(second.getByText(/Verification failed/)).toBeVisible();
   expect(second.getByText("3 cited · 5 comments reviewed")).toBeVisible();
-  const analysis = within(second.getByRole("region", { name: "Pending analysis" }));
+  const analysis = within(
+    second.getByRole("region", { name: "Pending analysis" }),
+  );
   expect(analysis.getByText("Backend")).toBeVisible();
   expect(second.getByText("API-126")).toBeVisible();
-  const evidence = within(second.getAllByRole("article")[1]).getByRole("group", {
-    name: "Pending evidence",
-  });
+  const evidence = within(second.getAllByRole("article")[1]).getByRole(
+    "group",
+    {
+      name: "Pending evidence",
+    },
+  );
   expect(within(evidence).getByText("Backend")).toBeVisible();
   expect(within(evidence).getByText("Blocking dependency")).toBeVisible();
   const reply = second.getByRole("button", { name: /Show source #900/ });
@@ -236,7 +245,9 @@ it("shows the full conversation once, including later replies and comments at co
   const thread = within(screen.getByRole("region", { name: "All comments" }));
   expect(thread.getAllByRole("article")).toHaveLength(5);
   expect(thread.getAllByText("Pending reason source")).toHaveLength(4);
-  const update = within(thread.getByText("The fix has shipped.").closest("article")!);
+  const update = within(
+    thread.getByText("The fix has shipped.").closest("article")!,
+  );
   expect(update.getByText("Status")).toBeVisible();
   expect(update.getByText("Pending reason source")).toBeVisible();
   expect(thread.getByText(/after completion/)).toBeVisible();

@@ -1,17 +1,16 @@
-import { useMemo, useRef, useState } from "react";
 import type {
   Edge,
-  OnNodesChange,
   OnNodeDrag,
+  OnNodesChange,
   XYPosition,
 } from "@xyflow/react";
+import { useMemo, useRef, useState } from "react";
 import type { TreeNode } from "./layout";
 
 type Move = Partial<Pick<TreeNode, "position" | "selected" | "dragging">>;
 type BranchDrag = { id: string; offsets: Map<string, XYPosition> };
 type Placement =
-  | { fixed: Map<string, XYPosition> }
-  | { id: string; position: XYPosition };
+  { fixed: Map<string, XYPosition> } | { id: string; position: XYPosition };
 
 // Each branch follows the displayed edges, including expanded relationship paths.
 function branchDrag(

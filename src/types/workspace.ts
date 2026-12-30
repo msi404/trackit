@@ -22,7 +22,9 @@ const comment = z.object({
   author: z.string(),
   statusUpdate: z.boolean().optional(),
   text: z.string(),
-  mentions: z.array(z.tuple([z.int().nonnegative(), z.int().positive()])).optional(),
+  mentions: z
+    .array(z.tuple([z.int().nonnegative(), z.int().positive()]))
+    .optional(),
   reply: z.object({ id: z.string().min(1), inferred: z.boolean() }).optional(),
   at: timestamp,
 });
@@ -153,26 +155,34 @@ export const worklogSchema = z.object({
   start: timestamp.nullable(),
   through: timestamp,
   unavailable: z.array(z.string()),
-  entries: z.array(z.object({
-    id: z.string().min(1),
-    key: z.string().min(1),
-    day: z.iso.date(),
-    started: timestamp,
-    loggedAt: timestamp.nullable(),
-    updated: timestamp.nullable(),
-    seconds: z.int().positive(),
-  })),
+  entries: z.array(
+    z.object({
+      id: z.string().min(1),
+      key: z.string().min(1),
+      day: z.iso.date(),
+      started: timestamp,
+      loggedAt: timestamp.nullable(),
+      updated: timestamp.nullable(),
+      seconds: z.int().positive(),
+    }),
+  ),
   seconds: z.int().nonnegative(),
   days: z.record(z.iso.date(), worklogTotal),
   tickets: z.record(z.string(), worklogTotal),
 });
 export type WorklogReport = z.infer<typeof worklogSchema>;
 export const snapshotSchema = z.object({
-  avatars: z.object({
-    images: z.array(z.string().regex(/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/)),
-    comments: z.record(z.string(), z.int().nonnegative()),
-    assignees: z.record(z.string(), z.int().nonnegative()),
-  }).optional(),
+  avatars: z
+    .object({
+      images: z.array(
+        z
+          .string()
+          .regex(/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/),
+      ),
+      comments: z.record(z.string(), z.int().nonnegative()),
+      assignees: z.record(z.string(), z.int().nonnegative()),
+    })
+    .optional(),
   worklogs: worklogSchema.nullish(),
   insights: insightsSchema.nullish(),
   kpi: scorecardSchema.nullish(),

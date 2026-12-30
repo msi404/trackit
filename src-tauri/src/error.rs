@@ -4,26 +4,6 @@ use thiserror::Error;
 /// Fixed user-facing messages. Raw HTTP errors and credential values never cross IPC.
 #[derive(Debug, Error, PartialEq)]
 pub enum AppError {
-    #[error("GitHub sign-in was cancelled. No changes were saved.")]
-    GitHubCancelled,
-    #[error("Enter your GitHub username and a fine-grained personal access token for that account.")]
-    GitHubCredentials,
-    #[error("GitHub rejected this token. Check its expiration and reconnect.")]
-    GitHubUnauthorized,
-    #[error("GitHub denied access. Check repository permissions and organization approval.")]
-    GitHubForbidden,
-    #[error("GitHub is limiting requests. Wait before trying again.")]
-    GitHubRateLimit,
-    #[error("Cannot reach GitHub right now. Check your connection and try again.")]
-    GitHubNetwork,
-    #[error("GitHub returned incomplete or unexpected data. Try again.")]
-    GitHubResponse,
-    #[error("Reload the GitHub repository list and select at least one available repository.")]
-    GitHubSelection,
-    #[error("The selection is too large for Windows Credential Manager. Select fewer repositories.")]
-    GitHubCapacity,
-    #[error("Open https://github.com/settings/personal-access-tokens/new in your browser.")]
-    GitHubOpen,
     #[error("This sprint snapshot changed. Reopen the KPI inputs and try again.")]
     StaleKpi,
     #[error(transparent)]

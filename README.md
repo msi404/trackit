@@ -26,7 +26,7 @@ A fresh checkout contains only the source. Install the [build prerequisites](#ru
 
 Choose **About** in the top bar before or after signing in. The [About page](docs/previews/about.png) works offline. Its five tabs explain the workflow, time and scope, Pending reasons, the local language model and privacy.
 
-Under **How it works**, compare **No visit to Pending** with **An indirect failure**. Both use the same comment. Only the second ticket needs a reason for a Pending visit. The fictional examples cover all ten reasons. A Rust test checks their results and citations against the classifier. Under **Time & scope**, try the weekend conversion without changing dashboard settings.
+Under **How it works**, compare **No visit to Pending** with **An indirect failure**. Both use the same comment. Only the second ticket needs a reason for a Pending visit. The fictional examples cover all ten reasons. A Rust test checks their results and citations against the classifier. Under **Time & scope**, try the weekend conversion without changing workspace settings.
 
 ## Connect your personal Jira Cloud account
 
@@ -35,9 +35,9 @@ Under **How it works**, compare **No visit to Pending** with **An indirect failu
 3. In Trackit, select **Continue with Windows**. In the native Windows prompt, enter your Atlassian account email in **User name** and paste the token into **Password**. Never enter an account password or share a token in chat.
 4. Choose a project and an active sprint with assigned tickets, or select the entire project. On first connection from an imported snapshot, Trackit refreshes that scope. Use **+** for additional scopes. The timestamp shows when the current snapshot was built.
 
-Trackit shows saved data immediately. While connected and visible, it checks the selected sprint or project when you open a dashboard screen and every minute afterward. Opening a ticket reads its current details, status history and comments. Checks pause while you edit KPI inputs or manage Jira settings. If Jira is unavailable, the last saved snapshot stays visible. **Retry now** reuses your existing connection. Automatic checks retry after 30 seconds following a network failure and resume when connectivity returns. **Reconnect** is reserved for missing or rejected credentials.
+Trackit shows saved data immediately. While connected and visible, it checks the selected sprint or project when you open a report and every minute afterward. Opening a ticket reads its current details, status history and comments. Checks pause while you edit KPI inputs or manage Jira settings. If Jira is unavailable, the last saved snapshot stays visible. **Retry now** reuses your existing connection. Automatic checks retry after 30 seconds following a network failure and resume when connectivity returns. **Reconnect** is reserved for missing or rejected credentials.
 
-Background updates read the current list of assigned tickets, reusing complete histories and comments for unchanged revisions. Trackit recalculates sprint metrics and keeps saved corrections. Opening Dashboard, Worklog, KPI Center or Node view also checks team and linked data, as does the next check once a snapshot is 15 minutes old. Use the manual refresh to download all histories and comments again.
+Background updates read the current list of assigned tickets, reusing complete histories and comments for unchanged revisions. Trackit recalculates sprint metrics and keeps saved corrections. Opening Worklog, KPI Center or Node view also checks team and linked data, as does the next check once a snapshot is 15 minutes old. Use the manual refresh to download all histories and comments again.
 
 Choose **Jira settings → Refresh automatically from Jira** to turn automatic checks off or on. **Refresh from Jira** forces a full read immediately.
 
@@ -65,22 +65,11 @@ Progress uses Jira story points when every included ticket has a single estimate
 
 Rust resolves the site's cloud ID and calls the scoped Jira API over HTTPS. No token enters React. The optional **Remember** choice saves the connection in Windows Credential Manager. Otherwise the token lives in the current process only. Snapshot data is stored in a current-user DPAPI-encrypted SQLite record under `%LOCALAPPDATA%\app.trackit.desktop\jira.sqlite3`. The installer and executable contain no workspace data. **Jira settings → Disconnect and remove local data** clears saved snapshots and credentials. Use Atlassian's token page to revoke the token itself.
 
-## Connect GitHub for frontend repositories (optional)
+## How to use the workspace
 
-1. After loading your Jira workspace, open **Jira settings → GitHub integration → Create token on GitHub**.
-2. On GitHub.com, create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for your organization. Choose **Only select repositories** and select your private frontend repositories. Leave the default read-only **Metadata** permission. Your organization may require approval.
-3. Select **Continue with Windows**. Enter your GitHub username and paste the token in the Windows password field. Never enter your account password.
-4. Review the private organization repositories, check the ones you want, then choose **Save repositories**. This stores the token, account and selection together in a separate Windows Credential Manager entry. Canceling leaves any previous selection intact.
-
-Use **Refresh and edit repositories** to check access again. **Disconnect GitHub** removes just the local GitHub connection. Removing the Jira workspace or changing Jira accounts also removes that connection. Revoke the token separately in GitHub.
-
-This first phase reads account and repository metadata on demand. It does not fetch code, match tickets, send Jira data to GitHub or change metrics.
-
-## How to read the dashboard
-
-- Switch the project or sprint in the top bar. Use the sidebar to move between **Overview**, **Dashboard**, **Sprint insights**, **Worklog**, **Node view**, **Pending review** and **KPI Center**. The sidebar button beside Trackit toggles the compact view. **Appearance** offers **Match Windows**, **Light** and **Dark**. Trackit saves these preferences on this device.
-- **Dashboard** combines your worklog, current ticket counts, Pending visits and sprint KPI preview for the selected scope. The cards open the corresponding reports. The hours chart shows days with personal entries and the daily target. KPI scores require a sprint.
-- Select a current status in the chart or its legend to open the filtered ticket table. Pending reasons count each visit across complete ticket histories, including repeat visits. Select a reason to see its supporting comments in **Pending review**, then choose **Show all reasons** to clear the filter.
+- Switch the project or sprint in the top bar. Use the sidebar to move between **Overview**, **Sprint insights**, **Worklog**, **Node view**, **Pending review** and **KPI Center**. The sidebar button beside Trackit toggles the compact view. **Appearance** offers **Match Windows**, **Light** and **Dark**. Trackit saves these preferences on this device.
+- **Overview** shows your tickets, time in each status and Pending reasons. Select a current status in the sidebar to filter the table. Choose **All tickets** to clear that status filter.
+- Open **Worklog** for daily hours and targets or **KPI Center** for sprint scores. To inspect Pending evidence, choose **Review** on Overview and filter by reason.
 - Open **Node view** or choose **Node view** in a ticket. Search by key or title. Select **Status history** or **Linked work** to collapse or expand that branch. The stacked bar shows elapsed time in visit order. Select a segment or its numbered row to open timestamps, comments and any Pending evidence. Long histories open at the latest visit. Scroll through the timeline continuously. The linked work list also has page arrows.
 - In **Linked work**, select a row to expand its own timeline and links, or use the info button to inspect its details. **Jump to a node** brings an offscreen row into view.
 - Drag a node or stack header to move it. **Alt-drag** moves a whole visible branch. **Shift-drag** on the canvas to draw a selection box, or **Ctrl-click** nodes to add or remove them, then drag the group. Click empty space to clear the selection. **Fit all nodes** adjusts the view and **Reset layout** restores automatic placement. Positions stay local to the current ticket in Node view.
@@ -164,9 +153,24 @@ The desktop app loads its UI locally. AppProvider manages colors and typography.
 
 The [project rules](AGENTS.md) define the layer boundaries. Keep credentials out of client environment variables, logs and fixtures. [ConversationEngine](src-tauri/src/application/discussion.rs) implements the Rust `PendingClassifier` interface. The checked-in [model files](src-tauri/model) are compiled into the executable. No model setup is needed. Maintainers can reproduce the quantized model from checksum-verified sources with `uv run --no-project src-tauri/model/prepare.py`. See the [model notices](public/model-notices.txt).
 
+## Frontend and commit conventions
+
+Organize screens by user task under `src/features`. Define first-party React components as `const` arrow functions. Keep rendering and local display details in the component, feature state and async work in hooks, and reusable data transformations in TypeScript helpers. Rust owns business rules. Share components, services and transport types across features through `src/components`, `src/services` and `src/types`.
+
+`npm ci` installs Husky hooks through the `prepare` script. Before each commit, Biome checks formatting, imports and lint rules for staged frontend files. Run `npm run check:fix` to apply safe fixes, then review and stage your changes. Use `npm run typecheck` to check types separately.
+
+Commitlint checks Conventional Commits. Use `type(scope): description` with an optional scope, a concise lowercase description and no trailing period. Keep the header within 100 characters. Supported types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` and `test`.
+
+```text
+feat(worklog): show daily totals
+fix(tree): restore focus after navigation
+chore: update development tools
+```
+
 ## Verify
 
 ```powershell
+npm run check
 npm test
 npm run build
 cargo test --manifest-path src-tauri/Cargo.toml

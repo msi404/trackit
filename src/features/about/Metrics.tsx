@@ -1,14 +1,14 @@
-import { useState } from "react";
 import Heading from "@atlaskit/heading";
 import { MetricText } from "@atlaskit/primitives/compiled";
-import { ClockIcon } from "@/lib/icons";
+import { useState } from "react";
 import { DisplayMenu } from "@/features/dashboard/DisplayMenu";
 import {
   duration,
-  timeUnits,
-  type TimeUnit,
   reasonColors,
+  type TimeUnit,
+  timeUnits,
 } from "@/features/dashboard/format";
+import { ClockIcon } from "@/lib/icons";
 import type { Reason } from "@/types/workspace";
 
 const reasons: Record<Reason, string> = {
@@ -32,7 +32,7 @@ const reasons: Record<Reason, string> = {
     "The evidence is missing, conflicting or outside the other categories.",
 };
 
-export function PendingGuide() {
+export const PendingGuide = () => {
   return (
     <div className="guide-grid">
       <section className="panel guide-card">
@@ -93,11 +93,11 @@ export function PendingGuide() {
       </section>
     </div>
   );
-}
+};
 
 const weekendMs = 65 * 60 * 60 * 1000;
 
-export function TimeGuide() {
+export const TimeGuide = () => {
   const [unit, choose] = useState<TimeUnit>("Hours");
   return (
     <div className="guide-grid">
@@ -171,7 +171,7 @@ export function TimeGuide() {
           </div>
           <p>
             Friday at 4 PM to Monday at 9 AM with no clock change. Try different
-            units here without changing your dashboard.
+            units here without changing your workspace settings.
           </p>
         </div>
         <p className="mt-3 text-[13px] text-muted-foreground">
@@ -181,4 +181,4 @@ export function TimeGuide() {
       </section>
     </div>
   );
-}
+};

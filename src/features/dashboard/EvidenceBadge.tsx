@@ -42,6 +42,6 @@ const badges = new Map<string, NewLozengeProps>([
   ["Defect disputed", { appearance: "warning" }],
 ]);
 
-export function EvidenceBadge({ label }: { label: string }) {
+export const EvidenceBadge = ({ label }: { label: string }) => {
   return <Lozenge {...badges.get(label)}>{label}</Lozenge>;
-}
+};

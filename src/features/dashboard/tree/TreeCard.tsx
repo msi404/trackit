@@ -1,19 +1,19 @@
-import { memo } from "react";
-import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Pressable } from "@atlaskit/primitives/compiled";
 import Badge from "@atlaskit/badge";
-import { LinkedStack } from "./LinkedStack";
+import { Pressable } from "@atlaskit/primitives/compiled";
+import { Handle, type NodeProps, Position } from "@xyflow/react";
+import { memo } from "react";
 import { AddIcon, ClockIcon, LinkIcon, MinusIcon } from "@/lib/icons";
 import { currentVisit } from "../activity";
-import { VisitTimeline } from "./VisitTimeline";
 import { Duration } from "../Duration";
 import { IssueTypeIcon } from "../IssueTypeIcon";
 import { StatusBadge } from "../Status";
+import { LinkedStack } from "./LinkedStack";
 import type { TreeNode } from "./layout";
+import { VisitTimeline } from "./VisitTimeline";
 
 type CardProps = Pick<NodeProps<TreeNode>, "id" | "data">;
 
-function Content({ data }: Pick<CardProps, "data">) {
+const Content = ({ data }: Pick<CardProps, "data">) => {
   switch (data.kind) {
     case "notice":
       return (
@@ -62,12 +62,12 @@ function Content({ data }: Pick<CardProps, "data">) {
       );
     }
   }
-}
+};
 
 // React Flow translates the wrapper on every drag frame. Only the ID and
 // content affect the card, including its charts and scrollable lists.
 export const TreeCard = memo(
-  function TreeCard({ id, data }: CardProps) {
+  ({ id, data }: CardProps) => {
     if (data.kind === "related") return <LinkedStack id={id} data={data} />;
     if (data.kind === "timeline")
       return (
@@ -85,7 +85,7 @@ export const TreeCard = memo(
           <Handle type="target" position={Position.Left} />
         )}
         <Pressable
-          id={"tree-" + id}
+          id={`tree-${id}`}
           data-kind={data.kind}
           data-branch={branch?.branch}
           aria-expanded={branch && !empty ? branch.expanded : undefined}
