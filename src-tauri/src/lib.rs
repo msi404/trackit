@@ -25,25 +25,33 @@ pub fn sample_json() -> Result<String, Box<dyn std::error::Error>> {
     Ok(serde_json::to_string_pretty(&sample_workspace()?)?)
 }
 
-pub fn sample_insights_json() -> Result<String, Box<dyn std::error::Error>> {
+fn sample_details(
+    index: usize,
+    at: chrono::DateTime<chrono::Utc>,
+) -> application::workspace::SprintDetails {
     use application::workspace::{SprintDetails, SprintState};
+    SprintDetails {
+        state: if index == 0 {
+            SprintState::Active
+        } else {
+            SprintState::Closed
+        },
+        start_date: Some(at - chrono::Duration::days(11)),
+        end_date: Some(if index == 0 {
+            at + chrono::Duration::days(2)
+        } else {
+            at
+        }),
+        complete_date: (index != 0).then_some(at),
+    }
+}
+
+pub fn sample_insights_json() -> Result<(String, String), Box<dyn std::error::Error>> {
     let mut samples = vec![];
+    let mut reports = vec![];
     for (index, sprint) in infrastructure::samples().into_iter().enumerate() {
         let at = sprint.as_of;
-        let details = SprintDetails {
-            state: if index == 0 {
-                SprintState::Active
-            } else {
-                SprintState::Closed
-            },
-            start_date: Some(at - chrono::Duration::days(11)),
-            end_date: Some(if index == 0 {
-                at + chrono::Duration::days(2)
-            } else {
-                at
-            }),
-            complete_date: (index != 0).then_some(at),
-        };
+        let details = sample_details(index, at);
         let report = application::report(sprint, &ConversationEngine)?;
         let indicators = report
             .tickets
@@ -63,8 +71,16 @@ pub fn sample_insights_json() -> Result<String, Box<dyn std::error::Error>> {
             Some(details),
             &indicators,
         ));
+        reports.push(application::reports::build(
+            &report,
+            details.window(at),
+            Some(application::reports::Velocity::sample(index)),
+        ));
     }
-    Ok(serde_json::to_string_pretty(&samples)?)
+    Ok((
+        serde_json::to_string_pretty(&samples)?,
+        serde_json::to_string_pretty(&reports)?,
+    ))
 }
 
 pub fn sample_links_json() -> Result<String, Box<dyn std::error::Error>> {
@@ -99,6 +115,7 @@ pub fn sample_worklogs_json() -> Result<String, Box<dyn std::error::Error>> {
 
 pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
     use application::kpi::automatic::{Automatic, Return, Team};
+    use application::kpi::workload::{Load, Workload};
     use application::kpi::{Inputs, Observed, SprintData};
     let mut cards = vec![];
     for (index, sprint) in infrastructure::samples().into_iter().enumerate() {
@@ -140,6 +157,32 @@ pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
                 done: 23,
                 total: 30,
             }),
+            workload: Some(Workload {
+                mine: Load {
+                    total: observed.subtasks.len() as u32,
+                    done: observed.done.len() as u32,
+                    estimated_count: observed.subtasks.len() as u32,
+                    estimated_seconds: 65 * 3600,
+                    ..Default::default()
+                },
+                peers: vec![
+                    Load {
+                        total: 12,
+                        done: 11,
+                        estimated_count: 12,
+                        estimated_seconds: 90 * 3600,
+                        ..Default::default()
+                    },
+                    Load {
+                        total: 18 - observed.subtasks.len() as u32,
+                        done: 12 - observed.done.len() as u32,
+                        estimated_count: 18 - observed.subtasks.len() as u32,
+                        estimated_seconds: 35 * 3600,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
             returns: Some(returns),
             calendar: Some(period.calendar(zone, logs)),
             defects_complete: true,
@@ -149,14 +192,15 @@ pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
             observed: Some(observed),
             ..Default::default()
         };
-        let inputs = data.scorecard()?.inputs;
+        let details = Some(sample_details(index, sprint.as_of));
+        let inputs = data.scorecard(details)?.inputs;
         data.draft = Some(Inputs {
             lead: Some(90.),
             pm: Some(85.),
             reviewer: Some(92.),
             ..inputs
         });
-        let mut card = data.scorecard()?;
+        let mut card = data.scorecard(details)?;
         card.edited = false;
         cards.push(card);
     }
@@ -175,6 +219,7 @@ pub fn run() {
             commands::jira_sprints,
             commands::sync_jira,
             commands::refresh_jira,
+            commands::save_capacity,
             commands::save_kpi,
             commands::linked_ticket,
             commands::disconnect_jira,
@@ -239,6 +284,14 @@ mod tests {
 
     #[test]
     fn browser_snapshot_matches_desktop_output() {
+        let (_, reports) = sample_insights_json().unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&reports).unwrap(),
+            serde_json::from_str::<serde_json::Value>(include_str!(
+                "../../src/fixtures/reports.json"
+            ))
+            .unwrap()
+        );
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&sample_worklogs_json().unwrap()).unwrap(),
             serde_json::from_str::<serde_json::Value>(include_str!(

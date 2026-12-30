@@ -30,7 +30,36 @@ const returnEvents = z.array(
     kind: z.enum(["Review", "Qa", "Environment"]),
   }),
 );
+const load = z.object({
+  total: z.int().nonnegative(),
+  done: z.int().nonnegative(),
+  estimatedCount: z.int().nonnegative(),
+  estimatedSeconds: z.int().nonnegative(),
+  capacityHours: z.number().positive().nullable(),
+  utilization: z
+    .object({
+      percent: z.number().nonnegative(),
+      band: z.enum(["Under", "Balanced", "Over"]),
+    })
+    .nullable(),
+});
 const automatic = z.object({
+  workload: z
+    .object({
+      mine: load,
+      peers: z.array(load),
+      unknown: load,
+      unassigned: load,
+      plan: z
+        .object({
+          workdays: z.int().nonnegative(),
+          hoursPerDay: z.number().positive(),
+          hours: z.number().nonnegative(),
+        })
+        .nullable(),
+      overridden: z.boolean(),
+    })
+    .optional(),
   start: z.iso.datetime().nullable(),
   through: z.iso.datetime().nullable(),
   timezone: z.string().nullable(),

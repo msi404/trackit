@@ -1,4 +1,3 @@
-import EmptyState from "@atlaskit/empty-state";
 import Heading from "@atlaskit/heading";
 import { MetricText } from "@atlaskit/primitives/compiled";
 import ProgressBar from "@atlaskit/progress-bar";
@@ -13,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { EmptyView } from "@/components/EmptyView";
 import type { Insights, Sprint } from "@/types/workspace";
 import { useDashboard } from "./context";
 import { dateLabel, statusColor } from "./format";
@@ -157,10 +157,12 @@ const Burndown = ({ data, unit }: { data: Insights; unit: string }) => {
           </p>
         </>
       ) : (
-        <p className="mt-2 text-[13px] text-muted-foreground">
-          Burndown needs a started sprint with valid dates and a recorded close
-          time for closed sprints.
-        </p>
+        <EmptyView
+          compact
+          kind="reports"
+          header="Burndown unavailable"
+          description="Burndown needs a started sprint with valid dates and a recorded close time for closed sprints."
+        />
       )}
     </section>
   );
@@ -239,7 +241,8 @@ const SprintInsights = () => {
   const sprint = snapshot?.scope.sprint;
   if (!sprint) {
     return (
-      <EmptyState
+      <EmptyView
+        kind="sprint"
         header="Select a sprint to see insights"
         description="Choose a saved sprint from the Sprint menu above. Use the + button to track another sprint when connected to Jira."
       />
@@ -248,7 +251,8 @@ const SprintInsights = () => {
   const data = snapshot.insights;
   if (!data) {
     return (
-      <EmptyState
+      <EmptyView
+        kind="sprint"
         header="Sprint insights unavailable"
         description="Refresh from Jira to update this snapshot."
       />
@@ -256,17 +260,25 @@ const SprintInsights = () => {
   }
   if (!data.count) {
     return (
-      <EmptyState header="No assigned tickets with complete history for this sprint." />
+      <EmptyView
+        kind="sprint"
+        header="No assigned tickets with complete history for this sprint."
+      />
     );
   }
   const past = sprint.details?.state === "closed";
   return (
-    <div className="grid grid-cols-1 gap-4">
+    <div className="grid grid-cols-1 gap-4 [container-type:inline-size]">
+      <p className="text-[13px] text-muted-foreground">
+        {sprint.name} · <strong>{data.doneCount} completed</strong> ·{" "}
+        {data.count - data.doneCount} incomplete
+        {snapshot.excluded.length > 0 && " · Partial history coverage"}
+      </p>
       <div className="insight-summary">
         <Progress data={data} sprint={sprint} />
         <Burndown data={data} unit={data.points ? "points" : "tickets"} />
       </div>
-      <section className="panel px-4 py-4">
+      <section className="min-w-0 pt-1">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <Heading size="small" as="h2">
             Your tickets

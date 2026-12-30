@@ -2,6 +2,7 @@ import Heading from "@atlaskit/heading";
 import { MetricText, Pressable } from "@atlaskit/primitives/compiled";
 import { Link } from "@tanstack/react-router";
 import { Pie, PieChart } from "recharts";
+import { EmptyView } from "@/components/EmptyView";
 import { ChartContainer } from "@/components/ui/chart";
 import { ArrowRightIcon } from "@/lib/icons";
 import type { Report } from "@/types/workspace";
@@ -67,9 +68,7 @@ export const Summary = ({
           </Link>
         </div>
         {data.length === 0 ? (
-          <div className="m-auto text-sm text-muted-foreground">
-            No Pending transitions
-          </div>
+          <EmptyView compact kind="comments" header="No Pending transitions" />
         ) : (
           <>
             <div className="mt-2 flex flex-1 items-center justify-around gap-4">

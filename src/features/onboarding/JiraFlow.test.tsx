@@ -14,11 +14,13 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import cards from "@/fixtures/kpi.json";
+import reportFixtures from "@/fixtures/reports.json";
 import worklogs from "@/fixtures/worklogs.json";
 import synthetic from "@/fixtures/workspace.json";
 import { makeRouter } from "@/router";
 import * as api from "@/services/workspace";
 import { scorecardSchema } from "@/types/kpi";
+import { reportsSchema } from "@/types/reports";
 import {
   type Project,
   reason,
@@ -36,6 +38,7 @@ vi.mock("@/services/workspace", async (importOriginal) => ({
   syncJira: vi.fn(),
   refreshJira: vi.fn(),
   saveKpi: vi.fn(),
+  saveCapacity: vi.fn(),
   projects: vi.fn(),
   sprints: vi.fn(),
   openIssue: vi.fn(),
@@ -83,6 +86,208 @@ function renderDesktop(workspace: WorkspaceData) {
   );
   return userEvent.setup();
 }
+
+it("opens a WIP row and returns focus to its ticket key", async () => {
+  const data = structuredClone(saved);
+  const snapshot = data.snapshots[0];
+  snapshot.reports = reportsSchema.parse(reportFixtures[0]);
+  snapshot.ticketDetails = {
+    "WEB-241": {
+      statusCategory: "inProgress",
+      description: "List the payments in chronological order.",
+      document: {
+        version: 1,
+        type: "doc",
+        content: [
+          {
+            type: "heading",
+            attrs: { level: 2 },
+            content: [{ type: "text", text: "Acceptance criteria" }],
+          },
+          {
+            type: "orderedList",
+            content: [
+              {
+                type: "listItem",
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [
+                      {
+                        type: "text",
+                        text: "List the payments in chronological order.",
+                        marks: [{ type: "strong" }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      priority: "Medium",
+      attachments: [
+        {
+          id: "1",
+          name: "Payments.png",
+          image: true,
+          created: "2026-12-25T12:00:00Z",
+          author: "Tester",
+        },
+        {
+          id: "2",
+          name: "Orders.csv",
+          image: false,
+          created: null,
+          author: null,
+        },
+      ],
+      assignee: "Alex Lane",
+      reporter: "Dana Chen",
+      sprints: ["Sprint 23", "Sprint 24"],
+      components: ["Portal", "Billing"],
+      originalSeconds: 28800,
+      spentSeconds: 9000,
+      remainingSeconds: 19800,
+      parent: {
+        key: "WEB-123",
+        title: "Payments dashboard",
+        kind: "Story",
+        status: "In Progress",
+      },
+    },
+  };
+  vi.mocked(api.openIssue).mockResolvedValue(undefined);
+  const user = renderDesktop(data);
+  const nav = await screen.findByRole(
+    "navigation",
+    { name: "Available reports" },
+    { timeout: 30000 },
+  );
+  await user.click(within(nav).getByText("Aging WIP report"));
+  const wip = within(await screen.findByRole("table", { name: "Aging work" }));
+  await user.click(
+    within(wip.getByRole("row", { name: /WEB-241/ })).getByText("Low"),
+  );
+  expect(
+    within(await screen.findByRole("dialog")).getByText(
+      "Build the payment history view",
+    ),
+  ).toBeVisible();
+  const dialog = within(screen.getByRole("dialog"));
+  await dialog.findByText("Acceptance criteria", {}, { timeout: 15000 });
+  for (const field of [
+    "Alex Lane",
+    "Dana Chen",
+    "Sprint 23, Sprint 24",
+    "Portal, Billing",
+    "8h",
+    "2h 30m",
+    "5h 30m",
+    "Payments dashboard",
+
+    "Medium",
+    "Payments.png",
+    "Orders.csv",
+    "List the payments in chronological order.",
+  ]) {
+    expect(dialog.getByText(field)).toBeVisible();
+  }
+  await user.click(dialog.getByRole("button", { name: "Images only" }));
+  expect(dialog.queryByText("Orders.csv")).toBeNull();
+  await user.click(dialog.getByRole("button", { name: "Hide ticket details" }));
+  expect(dialog.queryByRole("complementary")).toBeNull();
+  await user.click(dialog.getByRole("button", { name: "Show ticket details" }));
+  await user.click(
+    within(
+      dialog.getByRole("complementary", { name: "Ticket details" }),
+    ).getByRole("button", { name: /WEB-123/ }),
+  );
+  expect(api.openIssue).toHaveBeenCalledWith("WEB-123", undefined);
+  expect(
+    dialog.queryByRole("button", { name: "Add a comment in Jira" }),
+  ).toBeNull();
+  await user.keyboard("{Escape}");
+  await waitFor(() =>
+    expect(wip.getByRole("button", { name: "WEB-241" })).toHaveFocus(),
+  );
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("dialog")).toBeVisible();
+});
+
+it("shows anonymous workload and saves capacity for the selected sprint", async () => {
+  const data = structuredClone(saved);
+  const snapshot = data.snapshots[0];
+  snapshot.reports = reportsSchema.parse(reportFixtures[0]);
+  snapshot.kpi = scorecardSchema.parse(cards[0]);
+  const next = structuredClone(snapshot.kpi);
+  const workload = next.observed?.automatic?.workload;
+  if (!workload) throw new Error("Expected sample workload");
+  workload.overridden = true;
+  workload.mine.capacityHours = 90;
+  workload.peers[0].capacityHours = 90;
+  workload.peers[0].utilization = { percent: 100, band: "Balanced" };
+  vi.mocked(api.saveCapacity)
+    .mockResolvedValueOnce(next)
+    .mockResolvedValueOnce(snapshot.kpi);
+  const user = renderDesktop(data);
+  await user.click(await screen.findByText("Workload report"));
+  const table = within(
+    await screen.findByRole("table", { name: "Team workload" }),
+  );
+  expect(table.getByText("Member 1")).toBeVisible();
+  expect(table.getByText("128.6%")).toBeVisible();
+  const hours = screen.getByRole("spinbutton", { name: "Hours per developer" });
+  expect(hours).toHaveValue(70);
+  expect(screen.getByText(/10 workdays × 7h = 70h/)).toBeVisible();
+  fireEvent.change(hours, { target: { value: "90" } });
+  await user.click(screen.getByRole("button", { name: "Save capacity" }));
+  expect(api.saveCapacity).toHaveBeenCalledWith(
+    scope,
+    snapshot.report.asOf,
+    90,
+  );
+  expect(await table.findByText("100.0%")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Use sprint capacity" }));
+  expect(api.saveCapacity).toHaveBeenLastCalledWith(
+    scope,
+    snapshot.report.asOf,
+    null,
+  );
+  expect(await table.findByText("128.6%")).toBeVisible();
+  expect(hours).toHaveValue(70);
+  expect(api.saveKpi).not.toHaveBeenCalled();
+});
+
+it("explains unavailable velocity and opens the Jira scope picker from the empty state", async () => {
+  const data = structuredClone(saved);
+  const snapshot = data.snapshots[0];
+  snapshot.reports = {
+    ...reportsSchema.parse(reportFixtures[0]),
+    velocity: null,
+  };
+  vi.mocked(api.projects).mockResolvedValue([project]);
+  vi.mocked(api.sprints).mockResolvedValue([]);
+  const user = renderDesktop(data);
+  const nav = within(
+    await screen.findByRole("navigation", { name: "Available reports" }),
+  );
+  await user.click(nav.getByText("Velocity chart"));
+  const panel = within(screen.getByRole("region", { name: "Velocity chart" }));
+  expect(
+    panel.getByRole("heading", { name: "No velocity data yet" }),
+  ).toBeVisible();
+  expect(panel.getByText("Missing data in Active sprint.")).toBeVisible();
+  const choose = panel.getByRole("button", { name: "Track another sprint" });
+  choose.focus();
+  await user.keyboard("{Enter}");
+  expect(
+    await screen.findByRole("dialog", { name: "Choose what to track" }),
+  ).toBeVisible();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(choose).toHaveFocus());
+});
 
 it("filters visits by all ten Pending reasons from charts and the review menu", async () => {
   const data = structuredClone(saved);
@@ -201,9 +406,7 @@ it("keeps sprint insights open when changing from project scope to a saved sprin
     ...saved,
     snapshots: [projectView, ...saved.snapshots],
   });
-  await user.click(
-    await screen.findByRole("link", { name: "Sprint insights" }),
-  );
+  await user.click(await screen.findByText("Sprint report"));
   expect(
     await screen.findByText("Select a sprint to see insights"),
   ).toBeVisible();
@@ -462,6 +665,25 @@ it("shows a status report and cached photo on a ticket that never entered Pendin
     },
   ];
   const photo = "data:image/png;base64,iVBORw0KGgo=";
+  vi.mocked(api.openIssue).mockResolvedValue(undefined);
+  snapshot.commentDocuments = {
+    "71": {
+      version: 1,
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: ticket.comments[0].text,
+              marks: [{ type: "strong" }],
+            },
+          ],
+        },
+      ],
+    },
+  };
   snapshot.avatars = { images: [photo], comments: { "71": 0 }, assignees: {} };
   const user = renderDesktop(data);
   await user.click(
@@ -471,6 +693,17 @@ it("shows a status report and cached photo on a ticket that never entered Pendin
   const article = dialog.getByRole("article");
   expect(within(article).getByText("Status")).toBeVisible();
   expect(within(article).queryByText("Pending reason source")).toBeNull();
+  await waitFor(
+    () =>
+      expect(article.querySelector("strong")).toHaveTextContent(
+        "QA Result: Passed on DEV.",
+      ),
+    { timeout: 15000 },
+  );
+  await user.click(
+    dialog.getByRole("button", { name: "Reply to #71 in Jira" }),
+  );
+  expect(api.openIssue).toHaveBeenCalledWith(ticket.key, "71");
   const image = article.querySelector("img")!;
   expect(image).toHaveAttribute("src", photo);
   fireEvent.error(image);
@@ -552,6 +785,9 @@ it("pages linked work from the keyboard and opens only the chosen Jira key", asy
     photo,
   );
   expect(within(table.getAllByRole("row")[2]).getByText("AK")).toBeVisible();
+  expect(
+    row.getByText("In Progress").closest("td")?.querySelector("svg"),
+  ).toBeInTheDocument();
   for (const value of ["Blocked by", "High", "Alex Kim", "In Progress"]) {
     expect(row.getByText(value)).toBeVisible();
   }

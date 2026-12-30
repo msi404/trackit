@@ -5,6 +5,8 @@ export type TicketTab = "history" | "comments" | "links";
 
 type DashboardState = {
   snapshot?: Snapshot;
+  snapshots?: Snapshot[];
+  chooseScope?: () => void;
   editing: boolean;
   setEditing: (value: boolean) => void;
   refreshing: boolean;

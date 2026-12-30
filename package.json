@@ -17,6 +17,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@atlaskit/adf-schema": "^57.10.1",
     "@atlaskit/app-provider": "^8.3.1",
     "@atlaskit/avatar": "^31.0.10",
     "@atlaskit/badge": "^22.0.1",
@@ -26,6 +27,7 @@
     "@atlaskit/css-reset": "^8.4.11",
     "@atlaskit/dropdown-menu": "^22.2.16",
     "@atlaskit/dynamic-table": "^19.3.11",
+    "@atlaskit/editor-prosemirror": "^9.1.1",
     "@atlaskit/empty-state": "^12.2.5",
     "@atlaskit/form": "^18.3.9",
     "@atlaskit/heading": "^8.0.1",
@@ -39,9 +41,11 @@
     "@atlaskit/progress-bar": "^5.4.0",
     "@atlaskit/section-message": "^10.3.1",
     "@atlaskit/select": "^23.4.0",
+    "@atlaskit/side-nav-items": "^2.9.4",
     "@atlaskit/spinner": "^20.4.5",
     "@atlaskit/tabs": "^21.3.2",
     "@atlaskit/textfield": "^11.0.1",
+    "@atlaskit/tile": "^5.0.0",
     "@atlaskit/tokens": "^20.17.0",
     "@atlaskit/tooltip": "^24.4.11",
     "@dagrejs/dagre": "^3.1.5",

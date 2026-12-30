@@ -4,13 +4,14 @@ import ModalDialog, {
   ModalHeader,
   ModalTitle,
 } from "@atlaskit/modal-dialog";
+import { EmptyView } from "@/components/EmptyView";
 import { DataFlowIcon } from "@/lib/icons";
 import type { Ticket } from "@/types/workspace";
 import { ticketActivity } from "../activity";
 import { DashboardContext, useDashboard } from "../context";
 import { Discussion } from "../Discussion";
 import { Duration } from "../Duration";
-import { StatusBadge } from "../Status";
+import { StatusBadge, VisitBadge } from "../Status";
 import { JiraLink } from "../TicketContext";
 import type { Leaf } from "./layout";
 
@@ -23,7 +24,7 @@ const VisitDetails = ({ ticket, index }: { ticket: Ticket; index: number }) => {
   return (
     <>
       <div className="flex items-center gap-2">
-        <StatusBadge status={visit.status} />
+        <VisitBadge ticket={ticket} visit={visit} />
         {!visit.completed && <Duration ms={visit.elapsedMs} />}
         {!next && <span className="text-muted-foreground">Current</span>}
       </div>
@@ -32,11 +33,15 @@ const VisitDetails = ({ ticket, index }: { ticket: Ticket; index: number }) => {
         {next && ` → ${activityDate(next.visit.at)}`}
       </p>
       {!visit.reason && !group.comments.length && (
-        <p className="mt-4">
-          {missingComments.includes(ticket.key)
-            ? "Comments unavailable in this snapshot."
-            : "No comments during this visit."}
-        </p>
+        <EmptyView
+          compact
+          kind="comments"
+          header={
+            missingComments.includes(ticket.key)
+              ? "Comments unavailable in this snapshot."
+              : "No comments during this visit."
+          }
+        />
       )}
       <Discussion group={group} ticket={ticket} sources={sources} />
     </>
@@ -93,7 +98,10 @@ export const TreeDetails = ({
               <div className="flex flex-wrap items-center gap-3">
                 <JiraLink issue={item.key} label={item.key} />
                 {item.status ? (
-                  <StatusBadge status={item.status} />
+                  <StatusBadge
+                    status={item.status}
+                    category={item.statusCategory}
+                  />
                 ) : (
                   "Status unavailable"
                 )}

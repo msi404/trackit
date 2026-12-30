@@ -9,13 +9,14 @@ export const ProfileAvatar = ({
   size,
 }: {
   name: string;
-  kind: "comments" | "assignees";
+  kind: "comments" | "assignees" | "reporters" | "uploaders";
   id: string;
   size: "small" | "medium";
 }) => {
   const { snapshot } = useDashboard();
   const profiles = snapshot?.avatars;
-  const src = profiles?.images[profiles[kind][id]];
+  const index = profiles?.[kind]?.[id];
+  const src = index == null ? undefined : profiles?.images[index];
   const [failed, setFailed] = useState<string>();
   const photo = src && src !== failed ? src : undefined;
   const initials = name

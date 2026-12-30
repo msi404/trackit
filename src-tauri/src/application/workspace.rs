@@ -99,6 +99,8 @@ impl Cache {
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Snapshot {
+    #[serde(default)]
+    pub velocity: Option<super::reports::Velocity>,
     // Missing in snapshots saved before profile images were supported.
     #[serde(default)]
     pub avatars: Option<BTreeMap<String, String>>,
@@ -114,7 +116,9 @@ pub struct Snapshot {
 
 impl Snapshot {
     pub fn scorecard(&self) -> Result<super::kpi::Scorecard, crate::domain::kpi::Invalid> {
-        let mut card = self.kpi.scorecard()?;
+        let mut card = self
+            .kpi
+            .scorecard(self.scope.sprint.as_ref().and_then(|s| s.details))?;
         // Older snapshots cached only the in-sprint list. Rebuild the display
         // from the saved histories without changing any saved values or scores.
         if let Some(observed) = &mut card.observed
@@ -133,10 +137,56 @@ impl Snapshot {
 pub struct ProfileRefs {
     pub comments: BTreeMap<String, String>,
     pub assignees: BTreeMap<String, String>,
+    #[serde(default)]
+    pub reporters: BTreeMap<String, String>,
+    #[serde(default)]
+    pub uploaders: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Attachment {
+    pub id: String,
+    pub name: String,
+    pub image: bool,
+    pub created: Option<DateTime<Utc>>,
+    pub author: Option<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TicketDetails {
+    pub status_category: Option<super::StatusCategory>,
+    pub document: Option<serde_json::Value>,
+    pub attachments: Option<Vec<Attachment>>,
+    pub priority: Option<String>,
+    pub points: Option<f64>,
+    pub labels: Option<Vec<String>>,
+    pub versions: Option<Vec<String>>,
+    pub due: Option<chrono::NaiveDate>,
+    pub description: Option<String>,
+    pub assignee: Option<String>,
+    pub reporter: Option<String>,
+    pub components: Option<Vec<String>>,
+    pub sprints: Option<Vec<String>>,
+    pub original_seconds: Option<u64>,
+    pub spent_seconds: Option<u64>,
+    pub remaining_seconds: Option<u64>,
+    pub parent: Option<Parent>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+pub struct Parent {
+    pub key: String,
+    pub title: Option<String>,
+    pub kind: Option<String>,
+    pub status: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct WorkItem {
+    #[serde(default)]
+    pub details: Option<TicketDetails>,
     #[serde(default)]
     pub profiles: ProfileRefs,
     #[serde(default)]
@@ -195,6 +245,7 @@ pub struct Change {
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct Note {
+    pub document: Option<serde_json::Value>,
     pub id: String,
     pub at: DateTime<Utc>,
     pub actor: Option<String>,
@@ -249,6 +300,7 @@ fn comments(mut notes: Vec<Note>) -> Vec<Comment> {
 }
 
 pub struct Analysis {
+    pub reports: super::reports::Reports,
     pub insights: Option<super::insights::Insights>,
     pub report: Report,
     pub excluded: Vec<String>,
@@ -282,11 +334,18 @@ pub fn analyze(snapshot: Snapshot) -> Result<Analysis, HistoryError> {
         my_tickets,
     };
     let report = report(sprint, &ConversationEngine)?;
+    let window = snapshot
+        .scope
+        .sprint
+        .as_ref()
+        .and_then(|s| s.details?.window(report.as_of));
+    let reports = super::reports::build(&report, window, snapshot.velocity);
     let insights = snapshot
         .scope
         .sprint
         .map(|s| super::insights::build(&report, s.details, &indicators));
     Ok(Analysis {
+        reports,
         insights,
         report,
         excluded,
@@ -301,7 +360,7 @@ pub fn linked_history(
     super::ticket_report(normalize(item, at)?, at, &ConversationEngine)
 }
 
-fn status(label: &str, completed: bool) -> Status {
+pub(super) fn status(label: &str, completed: bool) -> Status {
     let name = label.trim();
     match name.to_ascii_lowercase().as_str() {
         "done" => Status::Done,
@@ -320,46 +379,71 @@ pub(super) fn ordered_history(
     item: &WorkItem,
     as_of: DateTime<Utc>,
 ) -> Result<Vec<&Change>, HistoryError> {
+    ordered_changes(
+        item.history.as_deref().ok_or(HistoryError::Incomplete)?,
+        item.created,
+        &item.current,
+        as_of,
+    )
+}
+
+fn ordered_changes<'a>(
+    changes: &'a [Change],
+    created: DateTime<Utc>,
+    current: &str,
+    as_of: DateTime<Utc>,
+) -> Result<Vec<&'a Change>, HistoryError> {
     let mut seen = HashSet::new();
-    let mut history: Vec<_> = item
-        .history
-        .as_ref()
-        .ok_or(HistoryError::Incomplete)?
-        .iter()
-        .filter(|h| seen.insert(&h.id))
-        .collect();
+    let mut history: Vec<_> = changes.iter().filter(|h| seen.insert(&h.id)).collect();
     history.sort_by_key(|h| h.at);
-    let initial = history.first().map(|h| &h.from).unwrap_or(&item.current);
-    if initial.is_empty() || item.created > as_of {
+    let initial = history.first().map(|h| h.from.as_str()).unwrap_or(current);
+    if initial.is_empty() || created > as_of {
         return Err(HistoryError::InvalidTime);
     }
     let mut previous = initial;
     for h in &history {
-        if h.from != *previous || h.to.is_empty() || h.at < item.created || h.at > as_of {
+        if h.from != previous || h.to.is_empty() || h.at < created || h.at > as_of {
             return Err(HistoryError::Incomplete);
         }
         previous = &h.to;
     }
-    if *previous != item.current {
+    if previous != current {
         return Err(HistoryError::Incomplete);
     }
     Ok(history)
 }
 
-fn normalize(item: WorkItem, as_of: DateTime<Utc>) -> Result<Ticket, HistoryError> {
-    let history = ordered_history(&item, as_of)?;
-    let initial = history.first().map(|h| &h.from).unwrap_or(&item.current);
+pub(super) fn status_events(
+    changes: &[Change],
+    created: DateTime<Utc>,
+    current: &str,
+    completed: bool,
+    as_of: DateTime<Utc>,
+) -> Result<Vec<Event>, HistoryError> {
+    let history = ordered_changes(changes, created, current, as_of)?;
+    let initial = history.first().map(|h| h.from.as_str()).unwrap_or(current);
     let mut events = vec![Event {
-        status: status(initial, history.is_empty() && item.completed),
-        at: item.created,
+        status: status(initial, history.is_empty() && completed),
+        at: created,
     }];
     for (index, h) in history.iter().enumerate() {
-        let current = status(&h.to, item.completed && index + 1 == history.len());
+        let current = status(&h.to, completed && index + 1 == history.len());
         events.push(Event {
             status: current,
             at: h.at,
         });
     }
+    Ok(events)
+}
+
+fn normalize(item: WorkItem, as_of: DateTime<Utc>) -> Result<Ticket, HistoryError> {
+    let events = status_events(
+        item.history.as_deref().ok_or(HistoryError::Incomplete)?,
+        item.created,
+        &item.current,
+        item.completed,
+        as_of,
+    )?;
     Ok(Ticket {
         kind: item.kind,
         key: item.key,
@@ -407,6 +491,7 @@ mod tests {
             to: to.into(),
         };
         let note = |seconds, actor: &str, text: &str| Note {
+            document: None,
             id: format!("note-{seconds}"),
             at: start + Duration::seconds(seconds),
             actor: Some(actor.into()),
@@ -417,6 +502,7 @@ mod tests {
             addressed_to: None,
         };
         let item = WorkItem {
+            details: None,
             profiles: Default::default(),
             kind: Default::default(),
             indicators: Default::default(),
@@ -480,6 +566,7 @@ mod tests {
             to: "Pending".into(),
         };
         let make_note = |at, actor: &str| Note {
+            document: None,
             id: actor.into(),
             at,
             actor: Some(actor.into()),
@@ -490,6 +577,7 @@ mod tests {
             addressed_to: None,
         };
         let mut work = WorkItem {
+            details: None,
             profiles: Default::default(),
             kind: Default::default(),
             indicators: Default::default(),
@@ -510,6 +598,7 @@ mod tests {
         assert!(
             normalize(
                 WorkItem {
+                    details: None,
                     profiles: Default::default(),
                     kind: Default::default(),
                     indicators: Default::default(),

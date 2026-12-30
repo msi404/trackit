@@ -49,6 +49,143 @@ fn answer(value: Value) -> ResponseTemplate {
 }
 
 #[test]
+fn issue_and_link_badges_keep_jira_categories_for_custom_status_names() {
+    let mut raw = issue();
+    for (key, category) in [
+        ("new", "toDo"),
+        ("indeterminate", "inProgress"),
+        ("done", "done"),
+    ] {
+        let status = json!({"name":"Custom stage", "statusCategory":{"key":key}});
+        raw["fields"]["status"] = status.clone();
+        raw["fields"]["issuelinks"][0]["inwardIssue"]["fields"]["status"] = status;
+        let details = convert::ticket_details(&raw["fields"], None);
+        let item = convert::issue(&raw).unwrap();
+        assert_eq!(
+            serde_json::to_value(details).unwrap()["statusCategory"],
+            category
+        );
+        assert_eq!(
+            serde_json::to_value(&item.links[0]).unwrap()["statusCategory"],
+            category
+        );
+    }
+}
+
+#[test]
+fn ticket_details_keep_visible_jira_fields_and_distinguish_missing_time() {
+    let f = json!({
+        "description":{"type":"doc","content":[
+            {"type":"paragraph","content":[{"type":"text","text":"First"}]},
+            {"type":"heading","attrs":{"level":2,"localId":"private-id"},"content":[{"type":"text","text":"Second","marks":[{"type":"strong"},{"type":"link","attrs":{"href":"private-url"}}]}]},
+            {"type":"orderedList","attrs":{"order":2},"content":[{"type":"listItem","content":[
+                {"type":"paragraph","content":[{"type":"text","text":"Check"}]}]}]}
+        ]},
+        "attachment":[{"id":"3","filename":"Sample.png","mimeType":"image/png","content":"private-url",
+            "author":{"displayName":"Tester","emailAddress":"hidden@example.invalid"}}],
+        "priority":{"name":"Medium"},
+        "assignee":{"displayName":"Dev","accountId":"private-id"},
+        "reporter":{"displayName":"Tester","emailAddress":"hidden@example.invalid"},
+        "customfield_90":[{"name":"Sprint A"},{"name":"Sprint B"}],
+        "components":[{"name":"Web"}],
+        "parent":{"key":"WEB-12","fields":{"summary":"Search","issuetype":{"name":"Story"},"status":{"name":"Open"}}},
+        "timeoriginalestimate":7200, "timespent":0, "timetracking":{"remainingEstimateSeconds":3600}
+    });
+    let details = convert::ticket_details(&f, Some("customfield_90"));
+    let output = serde_json::to_value(&details).unwrap();
+    let nodes = &output["document"]["content"];
+    assert_eq!(nodes[1]["attrs"], json!({"level":2}));
+    assert_eq!(nodes[1]["content"][0]["marks"][0]["type"], "strong");
+    assert_eq!(nodes[2]["attrs"]["order"], 2);
+    assert_eq!(
+        nodes[2]["content"][0]["content"][0]["content"][0]["text"],
+        "Check"
+    );
+    assert_eq!(output["priority"], "Medium");
+    assert_eq!(output["attachments"][0]["name"], "Sample.png");
+    assert_eq!(output["attachments"][0]["image"], true);
+    assert!(!output.to_string().contains("private-url"));
+    assert_eq!(details.assignee.as_deref(), Some("Dev"));
+    assert_eq!(details.reporter.as_deref(), Some("Tester"));
+    assert_eq!(details.sprints.as_ref().unwrap(), &["Sprint A", "Sprint B"]);
+    assert_eq!(details.components.as_ref().unwrap(), &["Web"]);
+    assert_eq!(details.parent.as_ref().unwrap().key, "WEB-12");
+    assert_eq!(
+        (
+            details.original_seconds,
+            details.spent_seconds,
+            details.remaining_seconds
+        ),
+        (Some(7200), Some(0), Some(3600))
+    );
+    let encoded = serde_json::to_string(&details).unwrap();
+    assert!(!encoded.contains("private-id") && !encoded.contains("hidden@"));
+    let missing = convert::ticket_details(&json!({"assignee":null}), None);
+    assert_eq!(missing.assignee.as_deref(), Some("Unassigned"));
+    assert!(missing.spent_seconds.is_none() && missing.parent.is_none());
+}
+
+#[tokio::test]
+async fn velocity_counts_all_project_stories_once_without_assignee_filter() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    client.custom_fields.get_or_init(|| {
+        CustomFields::discover(&[json!({"id":"customfield_233","name":"Story Points"})])
+    });
+    let mut sprint = scope().sprint.unwrap();
+    sprint.details =
+        convert::sprint_details(&json!({"state":"active","startDate":"2020-01-01T00:00:00Z"}));
+    let story = |id: &str, points: Value, state: &str| {
+        json!({"id":id,"fields":{
+            "issuetype":{"name":"Story"},"project":{"id":"101"},"created":"2020-01-01T12:00:00Z",
+            "assignee":null,"status":{"name":state},"customfield_233":points
+        }})
+    };
+    let first = story("1", json!(5), "Open");
+    let mut other = story("2", json!(2), "To Do");
+    other["fields"]["assignee"] = json!({"accountId":"teammate"});
+    let mut carried = story("3", json!(1), "Done");
+    carried["fields"]["created"] = json!("2019-12-01T00:00:00Z");
+    Mock::given(method("GET"))
+        .and(path("/issue/3/changelog"))
+        .respond_with(answer(
+            json!({"total":1,"values":[{"id":"1","created":"2020-01-02T12:00:00Z",
+            "items":[{"field":"status","fromString":"To Do","toString":"Done"}]}]}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mut subtask = story("4", json!(20), "Done");
+    subtask["fields"]["issuetype"]["name"] = json!("Sub-task");
+    let mut elsewhere = story("5", json!(12), "Done");
+    elsewhere["fields"]["project"]["id"] = json!("202");
+    let query = "project = 101 AND sprint = 7 AND issuetype = Story";
+    Mock::given(method("GET")).and(path("/search/jql")).and(query_param("jql",query))
+        .and(query_param("nextPageToken","more"))
+        .respond_with(answer(json!({"isLast":true,"issues":[first,carried,subtask,elsewhere,story("6",Value::Null,"Done")]})))
+        .expect(1).mount(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("jql", query))
+        .respond_with(answer(
+            json!({"isLast":false,"nextPageToken":"more","issues":[first,other]}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let totals = client.story_velocity(101, &sprint).await.unwrap().unwrap();
+    assert_eq!(
+        (totals.estimated_points, totals.completed_points),
+        (8., Some(1.))
+    );
+    assert_eq!(
+        (totals.estimated_stories, totals.unestimated_stories),
+        (3, 1)
+    );
+    assert!(!serde_json::to_string(&totals).unwrap().contains("teammate"));
+}
+
+#[test]
 fn discovers_optional_estimates_and_flags_without_treating_missing_fields_as_zero() {
     let custom = CustomFields::discover(&[
         json!({"id":"customfield_233", "name":"Story Points"}),
@@ -116,6 +253,7 @@ async fn detects_sprint_closure_without_ticket_changes_and_preserves_the_planned
     closed["completeDate"] = json!("2026-12-23T11:00:00+03:00");
     raw["fields"]["customfield_999"] = json!([{"id":9,"state":"active"},closed]);
     let mut saved = Snapshot {
+        velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
         scope: scope(),
@@ -170,6 +308,7 @@ async fn automatic_checks_compare_all_personal_keys_and_revisions_without_fetchi
     second["id"] = json!("11");
     second["key"] = json!("WEB-2");
     let mut saved = Snapshot {
+        velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
         kpi: Default::default(),
@@ -249,6 +388,7 @@ async fn opening_a_ticket_updates_only_changed_histories_and_recalculates_the_sp
     let mut removed = other.clone();
     removed.key = "WEB-3".into();
     let mut saved = Snapshot {
+        velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
         kpi: Default::default(),
@@ -320,6 +460,7 @@ async fn only_expands_known_links_and_keeps_nested_items_out_of_snapshots() {
         site: client.auth.site.clone(),
         account_id: client.account_id.clone(),
         snapshots: vec![Snapshot {
+            velocity: None,
             avatars: Some(Default::default()),
             worklogs: None,
             kpi: Default::default(),
@@ -487,11 +628,16 @@ async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
     let mut coworker = issue();
     coworker["fields"]["assignee"]["accountId"] = json!("other");
     coworker["fields"]["status"]["name"] = json!("Pending");
+    coworker["fields"]["assignee"]["displayName"] = json!("Private Teammate");
+    coworker["fields"]["timetracking"] = json!({"originalEstimateSeconds": 324000});
     team.push(coworker);
     Mock::given(method("GET"))
         .and(path("/search/jql"))
         .and(query_param("jql", "sprint = 7"))
-        .and(query_param("fields", "issuetype,status"))
+        .and(query_param(
+            "fields",
+            "issuetype,status,assignee,project,timeoriginalestimate,timetracking",
+        ))
         .respond_with(answer(json!({"isLast":true,"issues":team})))
         .expect(1)
         .mount(&server)
@@ -542,7 +688,7 @@ async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
         observed: Some(observed),
         ..Default::default()
     };
-    let card = data.scorecard().unwrap();
+    let card = data.scorecard(sprint.details).unwrap();
     let i = &card.inputs;
     assert_eq!((i.assigned, i.done), (Some(5), Some(5)));
     assert_eq!((i.team_done, i.team_total), (Some(5), Some(6)));
@@ -551,10 +697,27 @@ async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
     assert_eq!((i.days_logged, i.working_days), (Some(2), Some(5)));
     assert!(card.measured.is_some() && card.overall.is_none());
     let auto = card.observed.as_ref().unwrap().automatic.as_ref().unwrap();
+    let load = auto.workload.as_ref().unwrap();
+    assert_eq!(load.mine.total, 5);
+    assert_eq!(load.peers[0].total, 1);
+    assert_eq!(load.mine.estimated_seconds, 7200);
+    assert_eq!(load.mine.estimated_count, 1);
+    assert!(load.mine.utilization.is_none());
+    assert_eq!(load.peers[0].estimated_seconds, 324000);
+    assert_eq!(
+        load.peers[0].utilization.as_ref().unwrap().percent.round(),
+        129.
+    );
+    assert!(
+        !serde_json::to_string(&data)
+            .unwrap()
+            .contains("Private Teammate")
+    );
     assert_eq!(auto.returns.as_ref().unwrap().len(), 3);
     assert_eq!(auto.outside.as_ref().unwrap().before.len(), 1);
     assert!(auto.outside.as_ref().unwrap().after.is_empty());
     let mut cached = Snapshot {
+        velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
         scope: scope(),
@@ -625,7 +788,7 @@ async fn restricted_team_and_failed_worklog_page_do_not_score_as_zero() {
         observed: Some(o),
         ..Default::default()
     }
-    .scorecard()
+    .scorecard(sprint.details)
     .unwrap();
     let i = card.inputs;
     assert!(
@@ -735,7 +898,7 @@ async fn complete_read_only_sync_paginates_and_limits_scope() {
         .snapshot(scope(), |_, total| assert_eq!(total, 1))
         .await
         .unwrap();
-    let card = snapshot.kpi.scorecard().unwrap();
+    let card = snapshot.scorecard().unwrap();
     assert_eq!(card.inputs.assigned, Some(1));
     assert_eq!(card.inputs.done, Some(1));
     assert_eq!(card.inputs.bugs, None); // no sprint dates in this fixture
@@ -794,7 +957,9 @@ async fn author_and_assignee_share_a_cached_photo_and_status_does_not_require_pe
         (
             "comment",
             json!({"total":1,"comments":[{"id":"123","author":user,
-            "created":"2026-12-21T09:00:00Z","body":"QA Result: Passed on DEV."}]}),
+            "created":"2026-12-21T09:00:00Z","body":{"type":"doc","content":[
+              {"type":"paragraph","content":[{"type":"text","text":"QA Result: Passed on DEV.","marks":[{"type":"strong"}]}]}
+            ]}}]}),
         ),
     ] {
         Mock::given(path(format!("/issue/10/{suffix}")))
@@ -830,6 +995,7 @@ async fn author_and_assignee_share_a_cached_photo_and_status_does_not_require_pe
     )
     .await;
     let snapshot = Snapshot {
+        velocity: None,
         avatars: Some(images),
         worklogs: None,
         kpi: Default::default(),
@@ -844,6 +1010,14 @@ async fn author_and_assignee_share_a_cached_photo_and_status_does_not_require_pe
     let output = serde_json::to_value(view).unwrap();
     assert_eq!(output["avatars"]["images"].as_array().unwrap().len(), 1);
     assert_eq!(output["avatars"]["comments"]["123"], 0);
+    assert_eq!(
+        output["commentDocuments"]["123"]["content"][0]["content"][0]["marks"][0]["type"],
+        "strong"
+    );
+    assert_eq!(
+        output["report"]["tickets"][0]["comments"][0]["text"],
+        "QA Result: Passed on DEV."
+    );
     assert_eq!(output["avatars"]["assignees"]["API-1"], 0);
     assert!(!output.to_string().contains(url));
     assert_eq!(output["report"]["pendingCount"], 0);
@@ -914,6 +1088,7 @@ async fn failed_comment_page_reports_unavailable_instead_of_a_partial_conversati
         .await;
     let item = fixture(&server).work_item(issue(), None).await.unwrap();
     let analysis = analyze(Snapshot {
+        velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
         kpi: Default::default(),
@@ -1030,6 +1205,7 @@ async fn a_redirect_is_never_followed_and_rate_limits_are_bounded() {
 fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
     let invalid = convert::issue(&issue()).unwrap();
     let s = Snapshot {
+        velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
         kpi: Default::default(),
@@ -1050,6 +1226,7 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
         let mut s = scope();
         s.sprint.as_mut().unwrap().id = id;
         cache.update(Snapshot {
+            velocity: None,
             avatars: Some(Default::default()),
             worklogs: None,
             kpi: Default::default(),
@@ -1068,6 +1245,7 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
     let mut next_scope = scope();
     next_scope.sprint.as_mut().unwrap().id = 1;
     cache.update(Snapshot {
+        velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
         kpi: Default::default(),
@@ -1076,7 +1254,7 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
         minute_precision: false,
         issues: vec![],
     });
-    let card = cache.snapshots[0].kpi.scorecard().unwrap();
+    let card = cache.snapshots[0].scorecard().unwrap();
     assert!(card.needs_review);
     assert_eq!(card.inputs.assigned, Some(12));
     assert!(cache.snapshots[1].kpi.draft.is_none());
@@ -1098,6 +1276,7 @@ fn comment_mentions_preserve_text_and_only_expose_display_ranges() {
         json!({"id":"43","created":"2026-12-21T09:02:00Z","parentId":41,"body":"a@b.test"})
     ]).unwrap());
     let analysis = analyze(Snapshot {
+        velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
         kpi: Default::default(),
@@ -1137,6 +1316,7 @@ fn quoted_reports_and_code_stay_readable_without_overriding_the_actual_request()
         ]}
     })]).unwrap());
     let a = analyze(Snapshot {
+        velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
         kpi: Default::default(),

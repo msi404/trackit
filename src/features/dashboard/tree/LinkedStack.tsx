@@ -36,7 +36,7 @@ const TicketRow = ({ row, index }: { row: LinkRow; index: number }) => {
             <strong className="text-link">{item.key}</strong>
           </span>
           {item.status ? (
-            <StatusBadge status={item.status} />
+            <StatusBadge status={item.status} category={item.statusCategory} />
           ) : (
             <span className="text-xs">Status unavailable</span>
           )}

@@ -6,6 +6,7 @@ use crate::{
     application::kpi::{
         Observed,
         automatic::{Automatic, Team, Window, finding_marker},
+        workload::{Load, Workload},
     },
     application::workspace::{SprintDetails, SprintRef},
     error::{AppError, Result},
@@ -53,11 +54,16 @@ fn record(o: &mut Observed, auto: &mut Automatic, item: &Value, untagged: bool) 
 impl Jira {
     async fn team_counts(
         &self,
+        project: u64,
         sprint: u64,
         missing_dates: Option<&str>,
-    ) -> Result<(Team, Option<SprintDetails>)> {
+    ) -> Result<(Team, Option<SprintDetails>, Option<Workload>)> {
         let mut team = Team::default();
-        let mut fields = String::from("issuetype,status");
+        let mut fields =
+            String::from("issuetype,status,assignee,project,timeoriginalestimate,timetracking");
+        let mut workload = Workload::default();
+        let mut peers = std::collections::BTreeMap::<String, Load>::new();
+        let mut complete = true;
         if let Some(field) = missing_dates {
             fields.push(',');
             fields.push_str(field);
@@ -70,10 +76,35 @@ impl Jira {
                 .as_bool()
                 .ok_or(AppError::InvalidResponse)?
             {
-                team.add(convert::required(&fields["status"]["name"])?);
+                let status = convert::required(&fields["status"]["name"])?;
+                team.add(status);
+                let Some(id) = fields["project"]["id"]
+                    .as_str()
+                    .and_then(|s| s.parse::<u64>().ok())
+                else {
+                    complete = false;
+                    continue;
+                };
+                if id != project {
+                    continue;
+                }
+                let group = match fields.get("assignee") {
+                    Some(Value::Null) => &mut workload.unassigned,
+                    Some(person) => match convert::required(&person["accountId"]) {
+                        Ok(id) if id == self.account_id => &mut workload.mine,
+                        Ok(id) => peers.entry(id.to_owned()).or_default(),
+                        Err(_) => &mut workload.unknown,
+                    },
+                    None => &mut workload.unknown,
+                };
+                group.add(status, convert::original_estimate(fields));
             }
         }
-        Ok((team, dates))
+        workload.peers = peers.into_values().collect();
+        workload
+            .peers
+            .sort_by_key(|group| std::cmp::Reverse(group.total));
+        Ok((team, dates, complete.then_some(workload)))
     }
 
     async fn untagged(
@@ -121,10 +152,11 @@ impl Jira {
         sprint.details = field.and_then(|f| convert::selected_sprint(items, f, sprint.id));
         let needs_dates = sprint.details.and_then(|s| s.window(at)).is_none();
         match self
-            .team_counts(sprint.id, field.filter(|_| needs_dates))
+            .team_counts(project, sprint.id, field.filter(|_| needs_dates))
             .await
         {
-            Ok((team, dates)) => {
+            Ok((team, dates, workload)) => {
+                auto.workload = workload;
                 sprint.details = dates.or(sprint.details);
                 if team.total > 0
                     && team.total >= o.subtasks.len() as u32

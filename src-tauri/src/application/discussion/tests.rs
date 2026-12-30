@@ -92,6 +92,7 @@ fn blocker(relation: &str) -> Link {
         key: "API-17".into(),
         title: "[BE] Repair empty lookups".into(),
         relation: relation.into(),
+        status_category: None,
         status: Some("Done".into()),
         kind: Default::default(),
         priority: None,

@@ -7,6 +7,7 @@ import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
 import { DynamicTableStateless } from "@atlaskit/dynamic-table";
 import Tooltip from "@atlaskit/tooltip";
 import { type ReactNode, useId, useState } from "react";
+import { EmptyView } from "@/components/EmptyView";
 import {
   ColumnsIcon,
   PriorityHighestIcon,
@@ -49,7 +50,7 @@ const Work = ({ item }: { item: Item }) => {
   );
 };
 
-const Priority = ({ value }: { value: Item["priority"] }) => {
+export const Priority = ({ value }: { value: Item["priority"] }) => {
   if (!value) return unavailable;
   const name = value.toLowerCase();
   const Icon = priorities.get(name);
@@ -104,12 +105,10 @@ const columns: {
   },
   {
     name: "Status",
-    width: 13,
-    render: ({ status }) =>
+    width: 15,
+    render: ({ status, statusCategory }) =>
       status ? (
-        <Tooltip content={status} tag="span">
-          <StatusBadge status={status} />
-        </Tooltip>
+        <StatusBadge status={status} category={statusCategory} />
       ) : (
         unavailable
       ),
@@ -123,9 +122,11 @@ export const LinkedWorkItems = ({ ticket }: { ticket: Ticket }) => {
   const { links } = ticket;
   if (!links.length) {
     return (
-      <p className="text-muted-foreground">
-        No linked work items in this snapshot.
-      </p>
+      <EmptyView
+        compact
+        kind="links"
+        header="No linked work items in this snapshot."
+      />
     );
   }
   const visible = columns.filter(({ name }) => !hidden.includes(name));

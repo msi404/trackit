@@ -255,8 +255,19 @@ it("shows the full conversation once, including later replies and comments at co
 
 it("switches ticket tabs with the arrow keys and preserves the history filter", async () => {
   const user = showTicket();
+  expect(
+    screen.getByRole("tab", { name: "History", selected: true }),
+  ).toBeVisible();
   await user.click(screen.getByRole("button", { name: /^Pending/ }));
-  const history = screen.getByRole("tab", { name: "History" });
+  const history = screen.getByRole("tab", { name: "History", selected: true });
+  const tabs = screen.getAllByRole("tab");
+  expect(tabs.map((tab) => tab.textContent)).toEqual([
+    "History",
+    "Comments (5)",
+    "Linked work items (1)",
+  ]);
+  expect(tabs[0]).toBe(history);
+  expect(screen.getByRole("heading", { name: "Status history" })).toBeVisible();
   history.focus();
   await user.keyboard("{ArrowRight}");
   expect(
@@ -268,6 +279,25 @@ it("switches ticket tabs with the arrow keys and preserves the history filter", 
     await screen.findByRole("tabpanel", { name: "History" }),
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "Show all visits" })).toBeVisible();
+});
+
+it("opens the current status history from the pinned details bar", async () => {
+  const user = showTicket();
+  await user.click(screen.getByRole("tab", { name: "Comments (5)" }));
+  await user.click(
+    screen.getByRole("button", { name: "View history for Done" }),
+  );
+  await user.click(
+    await screen.findByRole("menuitem", { name: "View visits to Done" }),
+  );
+  expect(
+    screen.getByRole("tab", { name: "History", selected: true }),
+  ).toBeVisible();
+  const history = within(screen.getByRole("list", { name: "Status history" }));
+  expect(history.getAllByRole("listitem")).toHaveLength(1);
+  expect(history.getByText("Done")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Show all visits" }));
+  expect(history.getAllByRole("listitem")).toHaveLength(5);
 });
 
 it("distinguishes unavailable comments from a complete empty conversation", async () => {

@@ -88,18 +88,7 @@ struct ReplyReference {
     inferred: bool,
 }
 
-pub(crate) fn status_label(status: Status) -> String {
-    match status {
-        Status::Development => "In development",
-        Status::CodeReview => "Code review",
-        Status::ReadyForQa => "Ready for QA",
-        Status::InQa => "In QA",
-        Status::Pending => "Pending",
-        Status::Done => "Done",
-        Status::Other(name) | Status::Completed(name) => return name,
-    }
-    .into()
-}
+pub(crate) use crate::application::status_label;
 
 fn reason_label(reason: Reason) -> &'static str {
     match reason {

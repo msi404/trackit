@@ -1,5 +1,6 @@
 //! Evidence for a single sprint preview. Team identities and raw worklogs
 //! never enter the saved snapshot.
+use super::workload::Workload;
 use super::{Inputs, Observed};
 use crate::application::workspace::{WorkItem, ordered_history};
 use chrono::{DateTime, Datelike, NaiveDate, Utc, Weekday};
@@ -14,6 +15,8 @@ pub struct Automatic {
     pub through: Option<DateTime<Utc>>,
     pub timezone: Option<String>,
     pub team: Option<Team>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workload: Option<Workload>,
     pub returns: Option<Vec<Return>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outside: Option<OutsideSprint>,

@@ -1,27 +1,30 @@
-import Button from "@atlaskit/button/default/button";
+import IconButton from "@atlaskit/button/icon/button";
 import Heading from "@atlaskit/heading";
-import ModalDialog, {
-  ModalBody,
-  ModalHeader,
-  ModalTitle,
-} from "@atlaskit/modal-dialog";
+import ModalDialog, { CloseButton } from "@atlaskit/modal-dialog";
+import { FullScreenModalDialog } from "@atlaskit/modal-dialog/full-screen";
+import Tooltip from "@atlaskit/tooltip";
+import { useState } from "react";
+import { Attachments, TicketDescription } from "./TicketDescription";
+import "./ticket.css";
 import { MetricText } from "@atlaskit/primitives/compiled";
 import SectionMessage from "@atlaskit/section-message";
-import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
-import { SegmentedTabList } from "@/components/SegmentedTabList";
-import { CloseIcon, DataFlowIcon } from "@/lib/icons";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DataFlowIcon,
+  ExitIcon,
+  FitIcon,
+} from "@/lib/icons";
 import { errorMessage } from "@/services/workspace";
 import type { Ticket } from "@/types/workspace";
-import { currentVisit } from "./activity";
 import type { TicketTab } from "./context";
-import { Discussion } from "./Discussion";
 import { Duration } from "./Duration";
-import { statusColor } from "./format";
 import { IssueTypeIcon } from "./IssueTypeIcon";
-import { LinkedWorkItems } from "./LinkedWorkItems";
-import { PageControls } from "./Pagination";
-import { StatusBadge, TimeBreakdown } from "./Status";
-import { CommentList, JiraLink } from "./TicketContext";
+import { TimeBreakdown } from "./Status";
+import { TicketActivity } from "./TicketActivity";
+import { JiraLink } from "./TicketContext";
+import { TicketFields } from "./TicketFields";
+import { TicketStatusBar } from "./TicketStatusBar";
 import { useTicketDetail } from "./useTicketDetail";
 
 const TicketDetail = ({
@@ -39,216 +42,148 @@ const TicketDetail = ({
   viewTree?: () => void;
   close: () => void;
 }) => {
-  const {
-    status,
-    select,
-    sample,
-    activityDate,
-    unavailable,
-    commentGroups,
-    sources,
-    history,
-    thread,
-
-    tab,
-    changeTab,
-  } = useTicketDetail(ticket, initialTab);
+  const model = useTicketDetail(ticket, initialTab);
+  const { details, sprintName, status, sample, expanded, expand } = model;
+  const [collapsed, collapse] = useState(false);
+  const Dialog = expanded ? FullScreenModalDialog : ModalDialog;
+  const parent = details?.parent;
   return (
-    <ModalDialog
-      width="min(1110px, calc(100vw - 80px))"
-      height="min(890px, calc(100dvh - 104px))"
+    <Dialog
+      width="min(1280px, calc(100vw - 80px))"
+      height="calc(100dvh - 120px)"
+      label={ticket.title}
       onClose={close}
       shouldReturnFocus
     >
-      <ModalHeader hasCloseButton closeButtonLabel="Close ticket">
-        <div className="min-w-0">
-          <div className="mb-2 flex flex-wrap items-center gap-3 font-medium text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <IssueTypeIcon item={ticket} />
-              <JiraLink issue={ticket.key} label={ticket.key} />
-            </span>
-            <StatusBadge status={currentVisit(ticket).status} />
+      <div className="ticket-window">
+        <header className="ticket-crumbs">
+          <CloseButton label="Close ticket" onClick={close} />
+          <IconButton
+            appearance="subtle"
+            icon={expanded ? ExitIcon : FitIcon}
+            label={expanded ? "Restore ticket window" : "Expand ticket window"}
+            onClick={() => expand(!expanded)}
+          />
+          <div className="mr-auto flex min-w-0 items-center gap-2">
+            {parent && (
+              <>
+                <IssueTypeIcon item={{ issueType: parent.kind ?? undefined }} />
+                <JiraLink issue={parent.key} label={parent.key} compact />
+                <span aria-hidden>/</span>
+              </>
+            )}
+            <IssueTypeIcon item={ticket} />
+            <JiraLink issue={ticket.key} label={ticket.key} compact />
             {checking && <span role="status">Checking Jira…</span>}
-            {viewTree && (
-              <Button
-                appearance="subtle"
-                spacing="compact"
-                iconBefore={DataFlowIcon}
-                onClick={viewTree}
-              >
-                Node view
-              </Button>
-            )}
           </div>
-          <div
-            dir="auto"
-            className="max-h-[15dvh] overflow-auto [overflow-wrap:anywhere]"
-          >
-            <ModalTitle>{ticket.title}</ModalTitle>
-          </div>
-        </div>
-      </ModalHeader>
-      <ModalBody>
-        {!!refreshError && (
-          <SectionMessage
-            appearance="warning"
-            title="Showing saved ticket details"
-          >
-            {errorMessage(refreshError)}
-          </SectionMessage>
-        )}
-        <div className={tab === 2 ? undefined : "ticket-layout"}>
+        </header>
+        <div className="ticket-layout" data-collapsed={collapsed}>
           <div className="ticket-activity">
-            {unavailable && tab !== 2 && (
-              <div role="status" className="mb-3">
-                <SectionMessage appearance="warning">
-                  Comments unavailable in this snapshot. Refresh from Jira to
-                  try again.
-                </SectionMessage>
+            <div className="ticket-title">
+              <div dir="auto" className="min-w-0 flex-1">
+                <Heading as="h1" size="medium">
+                  {ticket.title}
+                </Heading>
               </div>
-            )}
-            <Tabs
-              id="ticket-activity"
-              selected={tab}
-              onChange={changeTab}
-              shouldUnmountTabPanelOnChange
-            >
-              <SegmentedTabList>
-                <Tab>History</Tab>
-                <Tab>
-                  Comments{!unavailable && ` (${ticket.comments.length})`}
-                </Tab>
-                <Tab>Linked work items ({ticket.links.length})</Tab>
-              </SegmentedTabList>
-              <TabPanel>
-                <div className="w-full">
-                  <div className="mt-5 mb-5 flex items-center gap-3">
-                    <Heading size="small" as="h2">
-                      Status history
-                    </Heading>
-                    {status && (
-                      <Button
-                        spacing="compact"
-                        iconAfter={CloseIcon}
-                        aria-label="Show all visits"
-                        onClick={() => select(undefined)}
-                      >
-                        {status}
-                      </Button>
-                    )}
-                  </div>
-                  <ol className="ml-1.5" aria-label="Status history">
-                    {history.map((group) => {
-                      const { visit } = group;
-                      return (
-                        <li
-                          className="relative border-l-2 pb-6 pl-5 last:border-transparent"
-                          key={group.index}
-                        >
-                          <span
-                            className="absolute top-1 -left-[7px] size-3 rounded-full ring-4 ring-background"
-                            style={{ background: statusColor(visit.status) }}
-                          />
-                          <div className="flex items-center justify-between gap-4 text-sm font-semibold">
-                            {visit.status}
-                            {!visit.completed && (
-                              <span>
-                                {visit.ongoing && (
-                                  <span className="font-normal text-muted-foreground">
-                                    Current ·{" "}
-                                  </span>
-                                )}
-                                <Duration ms={visit.elapsedMs} />
-                              </span>
-                            )}
-                          </div>
-                          <time
-                            className="mt-1 text-xs text-muted-foreground"
-                            dateTime={visit.at}
-                          >
-                            {activityDate(visit.at)}
-                          </time>
-                          <Discussion
-                            group={group}
-                            ticket={ticket}
-                            sources={sources}
-                            fullHistory={!status}
-                          />
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
-              </TabPanel>
-              <TabPanel>
-                <section
-                  aria-label="All comments"
-                  className="w-full scroll-mt-16"
-                  ref={thread.start}
-                >
-                  {!unavailable && !ticket.comments.length && (
-                    <p className="my-5 text-muted-foreground">
-                      No visible comments on this ticket.
-                    </p>
-                  )}
-                  {commentGroups.map(({ visit, index, notes }) => {
-                    return (
-                      <div key={index} className="mt-5">
-                        <StatusBadge status={visit.status} />
-                        <CommentList
-                          notes={notes}
-                          issue={ticket.key}
-                          sources={sources}
-                        />
-                      </div>
-                    );
-                  })}
-                  <PageControls
-                    {...thread.controls}
-                    noun="comment"
-                    label="All comments"
+              {viewTree && (
+                <Tooltip content="Node view" tag="span">
+                  <IconButton
+                    appearance="default"
+                    label="Node view"
+                    icon={DataFlowIcon}
+                    onClick={viewTree}
                   />
-                </section>
-              </TabPanel>
-              <TabPanel>
-                <div className="mt-4 w-full min-w-0">
-                  <LinkedWorkItems ticket={ticket} />
-                </div>
-              </TabPanel>
-            </Tabs>
+                </Tooltip>
+              )}
+            </div>
+            <div className="ticket-scroll" ref={model.scroll}>
+              <div ref={model.intro}>
+                {!!refreshError && (
+                  <SectionMessage
+                    appearance="warning"
+                    title="Showing saved ticket details"
+                  >
+                    {errorMessage(refreshError)}
+                  </SectionMessage>
+                )}
+                {details && (
+                  <>
+                    <TicketDescription key={ticket.key} details={details} />
+                    {!!details.attachments?.length && (
+                      <Attachments
+                        issue={ticket.key}
+                        files={details.attachments}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+              <TicketActivity ticket={ticket} model={model} />
+            </div>
+          </div>
+          <div className="ticket-divider">
+            <span>
+              <IconButton
+                appearance="subtle"
+                shape="circle"
+                spacing="compact"
+                label={
+                  collapsed ? "Show ticket details" : "Hide ticket details"
+                }
+                icon={collapsed ? ChevronLeftIcon : ChevronRightIcon}
+                onClick={() => collapse(!collapsed)}
+              />
+            </span>
           </div>
           <aside
             aria-label="Ticket details"
-            className="ticket-info"
-            hidden={tab === 2}
+            className="ticket-side"
+            hidden={collapsed}
           >
-            <div className="panel p-4">
-              <Heading size="small" as="h2">
-                Time in status
-              </Heading>
-              <div className="my-3 flex items-baseline gap-2">
-                <MetricText size="medium">
-                  <Duration ms={ticket.totalMs} />
-                </MetricText>
-                <span className="text-xs text-muted-foreground">
-                  total · {sample ? "Sample" : "Jira"} history
-                </span>
+            <TicketStatusBar
+              ticket={ticket}
+              showHistory={model.showHistory}
+              jumpTo={model.jumpToDetails}
+            />
+            <div className="ticket-info" ref={model.detailsScroll}>
+              {details ? (
+                <TicketFields
+                  issue={ticket.key}
+                  details={details}
+                  sprintName={sprintName}
+                />
+              ) : (
+                !sample && (
+                  <p className="text-xs text-muted-foreground">
+                    Refresh from Jira to load additional ticket details.
+                  </p>
+                )
+              )}
+              <div className="panel p-4" ref={model.timePanel}>
+                <Heading size="small" as="h2">
+                  Time in status
+                </Heading>
+                <div className="my-3 flex items-baseline gap-2">
+                  <MetricText size="medium">
+                    <Duration ms={ticket.totalMs} />
+                  </MetricText>
+                  <span className="text-xs text-muted-foreground">
+                    total · {sample ? "Sample" : "Jira"} history
+                  </span>
+                </div>
+                <TimeBreakdown
+                  totals={ticket.totals}
+                  totalMs={ticket.totalMs}
+                  selected={status}
+                  select={model.showHistory}
+                  detail
+                />
               </div>
-              <TimeBreakdown
-                totals={ticket.totals}
-                totalMs={ticket.totalMs}
-                selected={status}
-                select={(next) => {
-                  select(next);
-                  changeTab(0);
-                }}
-                detail
-              />
             </div>
           </aside>
         </div>
-      </ModalBody>
-    </ModalDialog>
+      </div>
+    </Dialog>
   );
 };
 

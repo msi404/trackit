@@ -110,7 +110,8 @@ export const Discussion = ({
   ticket,
   sources,
   fullHistory = false,
-}: DiscussionProps & { fullHistory?: boolean }) => {
+  inTicket = false,
+}: DiscussionProps & { fullHistory?: boolean; inTicket?: boolean }) => {
   return (
     <>
       <Review issue={ticket.key} group={group} fullHistory={fullHistory} />
@@ -119,6 +120,7 @@ export const Discussion = ({
         issue={ticket.key}
         sources={sources}
         anchor={fullHistory}
+        inTicket={inTicket}
       />
     </>
   );

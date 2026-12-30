@@ -1,9 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { saveKpi, workspaceKey } from "@/services/workspace";
+import { saveKpi } from "@/services/workspace";
 import type { Inputs, Scorecard } from "@/types/kpi";
-import type { Snapshot, WorkspaceData } from "@/types/workspace";
+import type { Snapshot } from "@/types/workspace";
 import { useDashboard } from "../context";
+import { useSaveScorecard } from "./useSaveScorecard";
 
 export const groups = [
   {
@@ -62,26 +62,14 @@ export const useKpiInputs = (
   close: () => void,
 ) => {
   const { sample } = useDashboard();
-  const client = useQueryClient();
   const [confirmReset, setConfirmReset] = useState(false);
   const [useCounts, setUseCounts] = useState(false);
-  const mutation = useMutation({
-    mutationFn: (inputs: Inputs | null) =>
+  const mutation = useSaveScorecard(
+    snapshot,
+    (inputs: Inputs | null) =>
       saveKpi(snapshot.scope, snapshot.report.asOf, inputs),
-    onSuccess: (kpi) => {
-      client.setQueryData<WorkspaceData>(
-        workspaceKey,
-        (prev) =>
-          prev && {
-            ...prev,
-            snapshots: prev.snapshots.map((s) =>
-              s === snapshot ? { ...s, kpi } : s,
-            ),
-          },
-      );
-      close();
-    },
-  });
+    close,
+  );
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sample || mutation.isPending) return;

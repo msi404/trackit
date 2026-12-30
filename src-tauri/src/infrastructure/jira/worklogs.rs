@@ -52,19 +52,13 @@ impl Jira {
         for item in items {
             let key = required(&item["key"])?;
             let fields = &item["fields"];
-            if let Some(seconds) = fields["timeoriginalestimate"]
-                .as_u64()
-                .or_else(|| fields["timetracking"]["originalEstimateSeconds"].as_u64())
-            {
+            if let Some(seconds) = super::convert::original_estimate(fields) {
                 logs.original_estimates_seconds
                     .insert(key.to_owned(), seconds);
             }
             // Jira's ticket total includes other authors and work outside the selected window.
             // Never reconstruct it by summing the visible, potentially restricted entries.
-            if let Some(seconds) = fields["timetracking"]["timeSpentSeconds"]
-                .as_u64()
-                .or_else(|| fields["timespent"].as_u64())
-            {
+            if let Some(seconds) = super::convert::spent_seconds(fields) {
                 logs.jira_seconds.insert(key.to_owned(), seconds);
             }
             let embedded = &fields["worklog"];

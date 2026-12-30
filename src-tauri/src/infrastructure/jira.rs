@@ -4,6 +4,7 @@ mod convert;
 mod metrics;
 #[cfg(test)]
 mod tests;
+mod velocity;
 mod worklogs;
 
 use super::credentials::Credentials;
@@ -127,7 +128,7 @@ pub enum Refresh {
     Ticket(String),
 }
 
-const ISSUE_FIELDS: &str = "summary,created,updated,project,status,assignee,issuelinks,issuetype";
+const ISSUE_FIELDS: &str = "summary,created,updated,project,status,assignee,issuelinks,issuetype,description,reporter,components,parent,timeoriginalestimate,timetracking,timespent,timeestimate,attachment,priority,labels,fixVersions,duedate";
 
 impl Jira {
     pub async fn connect(auth: Credentials) -> Result<Self> {
@@ -329,10 +330,7 @@ impl Jira {
             .clone())
     }
 
-    async fn scope_fields(&self, scope: &Scope, fields: &mut String) -> Result<Option<String>> {
-        if scope.sprint.is_none() {
-            return Ok(None);
-        }
+    async fn append_sprint_field(&self, fields: &mut String) -> Result<Option<String>> {
         match self.sprint_field().await {
             Ok(Some(id)) => {
                 fields.push(',');
@@ -379,6 +377,12 @@ impl Jira {
         if let Some(custom) = self.custom_fields.get() {
             item.indicators = custom.indicators(&issue["fields"]);
         }
+        let mut details = convert::ticket_details(
+            &issue["fields"],
+            self.custom_fields.get().and_then(|c| c.sprint.as_deref()),
+        );
+        details.points = item.indicators.points;
+        item.details = Some(details);
         // Always use fresh summary and link fields. Only reuse the expensive
         // paginated evidence when the same revision was read completely.
         if prior.is_some_and(|old| item.reuse_evidence(old, Utc::now())) {
@@ -520,7 +524,11 @@ impl Jira {
         }
         let (_, jql) = Self::scope_query(&saved.scope)?;
         let mut fields = String::from("assignee,updated");
-        let sprint_field = self.scope_fields(&saved.scope, &mut fields).await?;
+        let sprint_field = if saved.scope.sprint.is_some() {
+            self.append_sprint_field(&mut fields).await?
+        } else {
+            None
+        };
         let items = self
             .my_issues(&format!("{jql} ORDER BY updated DESC"), &fields)
             .await?;
@@ -574,6 +582,7 @@ impl Jira {
                     .ok_or(AppError::Scope)?;
                 let (_, jql) = Self::scope_query(&saved.scope)?;
                 let mut fields = ISSUE_FIELDS.to_owned();
+                self.append_sprint_field(&mut fields).await?;
                 if saved.scope.sprint.is_some()
                     && let Some(custom) = self.custom_fields.get()
                 {
@@ -633,11 +642,8 @@ impl Jira {
     ) -> Result<Snapshot> {
         let (project, jql) = Self::scope_query(&scope)?;
         let mut fields = ISSUE_FIELDS.to_owned();
-        if scope.sprint.is_some() {
-            fields.push_str(",labels");
-        }
-        fields.push_str(",worklog,timeoriginalestimate,timetracking,timespent");
-        let sprint_field = self.scope_fields(&scope, &mut fields).await?;
+        fields.push_str(",worklog");
+        let sprint_field = self.append_sprint_field(&mut fields).await?;
         if scope.sprint.is_some()
             && let Some(custom) = self.custom_fields.get()
         {
@@ -669,6 +675,15 @@ impl Jira {
                 .await?,
             );
         }
+        let velocity = if let Some(sprint) = &scope.sprint {
+            match self.story_velocity(project, sprint).await {
+                Ok(result) => result,
+                Err(AppError::Unauthorized) => return Err(AppError::Unauthorized),
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
         let mut work = stream::iter(items)
             .map(|item| {
                 let previous = item["key"].as_str().and_then(|key| prior.remove(key));
@@ -690,6 +705,7 @@ impl Jira {
         }
         let avatars = avatars::load(&self.http, &issues, cached_photos).await;
         Ok(Snapshot {
+            velocity,
             avatars: Some(avatars),
             worklogs: Some(worklogs),
             kpi,

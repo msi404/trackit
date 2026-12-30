@@ -1,10 +1,10 @@
 import Button from "@atlaskit/button/default/button";
-import EmptyState from "@atlaskit/empty-state";
 import { Pressable } from "@atlaskit/primitives/compiled";
 import Textfield from "@atlaskit/textfield";
 import Tooltip from "@atlaskit/tooltip";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { EmptyView } from "@/components/EmptyView";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -156,7 +156,8 @@ const PendingReview = () => {
           <span>Evidence</span>
         </div>
         {!rows.length && (
-          <EmptyState
+          <EmptyView
+            kind={filtered ? "search" : "comments"}
             header={
               filtered
                 ? "No matching tickets in this scope."

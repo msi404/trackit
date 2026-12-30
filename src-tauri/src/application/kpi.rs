@@ -2,10 +2,13 @@ use crate::domain::kpi::{Count, Invalid, Sprint, WEIGHTS, level};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 pub mod automatic;
+pub mod workload;
 
 // Only the already scoped, personally assigned issues are passed here.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct SprintData {
+    #[serde(default)]
+    pub capacity_hours: Option<f64>,
     pub observed: Option<Observed>,
     pub draft: Option<Inputs>,
     pub needs_review: bool,
@@ -119,6 +122,7 @@ impl SprintData {
     // Refresh unchanged inputs and fill old gaps. Keep explicit corrections
     // together with their denominators, so a refresh cannot invalidate a draft.
     pub fn refresh_draft(&mut self, previous: Self) {
+        self.capacity_hours = previous.capacity_hours;
         let old = previous.baseline();
         let Some(mut draft) = previous.draft else {
             return;
@@ -145,14 +149,25 @@ impl SprintData {
         self.draft = Some(draft);
     }
 
-    pub fn scorecard(&self) -> Result<Scorecard, Invalid> {
+    pub fn scorecard(
+        &self,
+        sprint: Option<super::workspace::SprintDetails>,
+    ) -> Result<Scorecard, Invalid> {
         let baseline = self.baseline();
         let inputs = self.draft.clone().unwrap_or_else(|| baseline.clone());
         let s = inputs.sprint().score()?;
+        let mut observed = self.observed.clone();
+        if let Some(auto) = observed.as_mut().and_then(|o| o.automatic.as_mut())
+            && let Some(load) = auto.workload.as_mut()
+        {
+            let plan = sprint
+                .and_then(|s| workload::CapacityPlan::from_sprint(s, auto.timezone.as_deref()?));
+            load.calculate(self.capacity_hours, plan);
+        }
         Ok(Scorecard {
             baseline,
             needs_review: self.needs_review,
-            observed: self.observed.clone(),
+            observed,
             edited: self.draft.is_some(),
             inputs,
             metrics: std::array::from_fn(|i| {
@@ -177,6 +192,17 @@ impl SprintData {
 mod tests {
     use super::*;
     #[test]
+    fn capacity_survives_refresh_without_a_score_override() {
+        let prior = SprintData {
+            capacity_hours: Some(62.5),
+            ..Default::default()
+        };
+        let mut fresh = SprintData::default();
+        fresh.refresh_draft(prior);
+        assert_eq!(fresh.capacity_hours, Some(62.5));
+        assert!(!fresh.scorecard(None).unwrap().edited);
+    }
+    #[test]
     fn refresh_updates_automatic_counts_and_keeps_corrections_and_assessments() {
         let mut old = Observed::default();
         old.record("WEB-1", Some(true), Some("Sub-task"), "Open");
@@ -200,7 +226,7 @@ mod tests {
             ..Default::default()
         };
         new.refresh_draft(prior);
-        let c = new.scorecard().unwrap();
+        let c = new.scorecard(None).unwrap();
         assert!(c.needs_review);
         assert_eq!((c.inputs.assigned, c.inputs.done), (Some(2), Some(1)));
         assert_eq!(c.inputs.team_total, Some(5));
@@ -222,7 +248,7 @@ mod tests {
             observed: Some(o),
             ..Default::default()
         };
-        let c = data.scorecard().unwrap();
+        let c = data.scorecard(None).unwrap();
         assert_eq!(c.inputs.assigned, Some(2));
         assert_eq!(c.inputs.done, Some(1));
         assert_eq!(c.metrics[0].level, Some("Below minimum"));
@@ -234,10 +260,10 @@ mod tests {
             .as_mut()
             .unwrap()
             .record("WEB-5", None, None, "Done");
-        assert!(data.scorecard().unwrap().inputs.assigned.is_none());
+        assert!(data.scorecard(None).unwrap().inputs.assigned.is_none());
         assert!(
             SprintData::default()
-                .scorecard()
+                .scorecard(None)
                 .unwrap()
                 .inputs
                 .bugs

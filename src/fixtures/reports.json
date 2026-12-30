@@ -1,0 +1,827 @@
+[
+  {
+    "datedSprint": true,
+    "through": "2026-12-23T15:00:00Z",
+    "stages": [
+      "In development",
+      "Code review",
+      "Ready for QA",
+      "In QA",
+      "Pending",
+      "Done"
+    ],
+    "series": [
+      {
+        "at": 1797087600000,
+        "stages": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 0,
+        "done": 0,
+        "remaining": 0,
+        "created": 0,
+        "resolved": 0
+      },
+      {
+        "at": 1797955200000,
+        "stages": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 1,
+        "done": 0,
+        "remaining": 1,
+        "created": 1,
+        "resolved": 0
+      },
+      {
+        "at": 1797967800000,
+        "stages": [
+          2,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 2,
+        "done": 0,
+        "remaining": 2,
+        "created": 2,
+        "resolved": 0
+      },
+      {
+        "at": 1797969600000,
+        "stages": [
+          4,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 4,
+        "done": 0,
+        "remaining": 4,
+        "created": 4,
+        "resolved": 0
+      },
+      {
+        "at": 1797974100000,
+        "stages": [
+          5,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 5,
+        "done": 0,
+        "remaining": 5,
+        "created": 5,
+        "resolved": 0
+      },
+      {
+        "at": 1797978600000,
+        "stages": [
+          4,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 5,
+        "done": 0,
+        "remaining": 5,
+        "created": 5,
+        "resolved": 0
+      },
+      {
+        "at": 1797980400000,
+        "stages": [
+          3,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 5,
+        "done": 0,
+        "remaining": 5,
+        "created": 5,
+        "resolved": 0
+      },
+      {
+        "at": 1797983100000,
+        "stages": [
+          3,
+          1,
+          1,
+          0,
+          0,
+          0
+        ],
+        "scope": 5,
+        "done": 0,
+        "remaining": 5,
+        "created": 5,
+        "resolved": 0
+      },
+      {
+        "at": 1797984900000,
+        "stages": [
+          4,
+          1,
+          1,
+          0,
+          0,
+          0
+        ],
+        "scope": 6,
+        "done": 0,
+        "remaining": 6,
+        "created": 6,
+        "resolved": 0
+      },
+      {
+        "at": 1797985800000,
+        "stages": [
+          4,
+          0,
+          1,
+          1,
+          0,
+          0
+        ],
+        "scope": 6,
+        "done": 0,
+        "remaining": 6,
+        "created": 6,
+        "resolved": 0
+      },
+      {
+        "at": 1797991200000,
+        "stages": [
+          4,
+          0,
+          0,
+          1,
+          0,
+          1
+        ],
+        "scope": 6,
+        "done": 1,
+        "remaining": 5,
+        "created": 6,
+        "resolved": 1
+      },
+      {
+        "at": 1797995700000,
+        "stages": [
+          4,
+          0,
+          0,
+          0,
+          1,
+          1
+        ],
+        "scope": 6,
+        "done": 1,
+        "remaining": 5,
+        "created": 6,
+        "resolved": 1
+      },
+      {
+        "at": 1798000200000,
+        "stages": [
+          3,
+          2,
+          0,
+          0,
+          1,
+          1
+        ],
+        "scope": 7,
+        "done": 1,
+        "remaining": 6,
+        "created": 7,
+        "resolved": 1
+      },
+      {
+        "at": 1798006500000,
+        "stages": [
+          2,
+          3,
+          0,
+          1,
+          0,
+          1
+        ],
+        "scope": 7,
+        "done": 1,
+        "remaining": 6,
+        "created": 7,
+        "resolved": 1
+      },
+      {
+        "at": 1798009200000,
+        "stages": [
+          2,
+          2,
+          1,
+          0,
+          0,
+          2
+        ],
+        "scope": 7,
+        "done": 2,
+        "remaining": 5,
+        "created": 7,
+        "resolved": 2
+      },
+      {
+        "at": 1798011000000,
+        "stages": [
+          3,
+          2,
+          1,
+          0,
+          0,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798011900000,
+        "stages": [
+          3,
+          1,
+          2,
+          0,
+          0,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798014600000,
+        "stages": [
+          3,
+          0,
+          3,
+          0,
+          0,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798015500000,
+        "stages": [
+          3,
+          0,
+          1,
+          2,
+          0,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798019100000,
+        "stages": [
+          2,
+          1,
+          1,
+          2,
+          0,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798020900000,
+        "stages": [
+          2,
+          1,
+          1,
+          1,
+          1,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798022700000,
+        "stages": [
+          2,
+          1,
+          1,
+          0,
+          2,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798023600000,
+        "stages": [
+          1,
+          2,
+          1,
+          0,
+          2,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798027200000,
+        "stages": [
+          1,
+          1,
+          2,
+          0,
+          2,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798028100000,
+        "stages": [
+          1,
+          1,
+          2,
+          1,
+          1,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798029000000,
+        "stages": [
+          1,
+          1,
+          1,
+          2,
+          1,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798032600000,
+        "stages": [
+          1,
+          1,
+          1,
+          1,
+          2,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      },
+      {
+        "at": 1798038000000,
+        "stages": [
+          1,
+          1,
+          1,
+          1,
+          2,
+          2
+        ],
+        "scope": 8,
+        "done": 2,
+        "remaining": 6,
+        "created": 8,
+        "resolved": 2
+      }
+    ],
+    "cycles": [
+      {
+        "key": "WEB-229",
+        "at": 1797991200000,
+        "cycleMs": 21600000
+      },
+      {
+        "key": "WEB-232",
+        "at": 1798009200000,
+        "cycleMs": 54000000
+      }
+    ],
+    "missingCycleStarts": 0,
+    "meanMs": 37800000.0,
+    "deviationMs": 16200000.0,
+    "velocity": {
+      "estimatedPoints": 9.0,
+      "completedPoints": 4.0,
+      "estimatedStories": 3,
+      "unestimatedStories": 0
+    },
+    "aging": [
+      {
+        "key": "WEB-241",
+        "visitIndex": 0,
+        "ageMs": 37800000,
+        "inStatusMs": 37800000,
+        "risk": "Low"
+      },
+      {
+        "key": "WEB-239",
+        "visitIndex": 2,
+        "ageMs": 68400000,
+        "inStatusMs": 23400000,
+        "risk": "Low"
+      },
+      {
+        "key": "WEB-246",
+        "visitIndex": 1,
+        "ageMs": 63900000,
+        "inStatusMs": 18900000,
+        "risk": "Low"
+      },
+      {
+        "key": "WEB-248",
+        "visitIndex": 4,
+        "ageMs": 70200000,
+        "inStatusMs": 15300000,
+        "risk": "Low"
+      },
+      {
+        "key": "WEB-243",
+        "visitIndex": 5,
+        "ageMs": 53100000,
+        "inStatusMs": 9900000,
+        "risk": "Low"
+      },
+      {
+        "key": "WEB-236",
+        "visitIndex": 4,
+        "ageMs": 27000000,
+        "inStatusMs": 5400000,
+        "risk": "Low"
+      }
+    ],
+    "wipThresholds": [
+      {
+        "status": "In Progress / In development",
+        "healthyDays": 2,
+        "warningDays": 4
+      },
+      {
+        "status": "Code review / Progress review",
+        "healthyDays": 1,
+        "warningDays": 2
+      },
+      {
+        "status": "Ready for QA",
+        "healthyDays": 1,
+        "warningDays": 2
+      },
+      {
+        "status": "In QA",
+        "healthyDays": 2,
+        "warningDays": 3
+      },
+      {
+        "status": "Pending",
+        "healthyDays": 1,
+        "warningDays": 2
+      }
+    ]
+  },
+  {
+    "datedSprint": true,
+    "through": "2026-12-09T15:00:00Z",
+    "stages": [
+      "In development",
+      "Code review",
+      "Ready for QA",
+      "In QA",
+      "Pending",
+      "Done"
+    ],
+    "series": [
+      {
+        "at": 1795878000000,
+        "stages": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 0,
+        "done": 0,
+        "remaining": 0,
+        "created": 0,
+        "resolved": 0
+      },
+      {
+        "at": 1796754600000,
+        "stages": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 1,
+        "done": 0,
+        "remaining": 1,
+        "created": 1,
+        "resolved": 0
+      },
+      {
+        "at": 1796758200000,
+        "stages": [
+          2,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 2,
+        "done": 0,
+        "remaining": 2,
+        "created": 2,
+        "resolved": 0
+      },
+      {
+        "at": 1796787000000,
+        "stages": [
+          1,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scope": 2,
+        "done": 0,
+        "remaining": 2,
+        "created": 2,
+        "resolved": 0
+      },
+      {
+        "at": 1796792400000,
+        "stages": [
+          1,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        "scope": 2,
+        "done": 0,
+        "remaining": 2,
+        "created": 2,
+        "resolved": 0
+      },
+      {
+        "at": 1796797800000,
+        "stages": [
+          0,
+          1,
+          1,
+          0,
+          0,
+          0
+        ],
+        "scope": 2,
+        "done": 0,
+        "remaining": 2,
+        "created": 2,
+        "resolved": 0
+      },
+      {
+        "at": 1796805000000,
+        "stages": [
+          0,
+          0,
+          2,
+          0,
+          0,
+          0
+        ],
+        "scope": 2,
+        "done": 0,
+        "remaining": 2,
+        "created": 2,
+        "resolved": 0
+      },
+      {
+        "at": 1796806800000,
+        "stages": [
+          0,
+          0,
+          1,
+          1,
+          0,
+          0
+        ],
+        "scope": 2,
+        "done": 0,
+        "remaining": 2,
+        "created": 2,
+        "resolved": 0
+      },
+      {
+        "at": 1796808600000,
+        "stages": [
+          0,
+          0,
+          0,
+          2,
+          0,
+          0
+        ],
+        "scope": 2,
+        "done": 0,
+        "remaining": 2,
+        "created": 2,
+        "resolved": 0
+      },
+      {
+        "at": 1796810400000,
+        "stages": [
+          0,
+          0,
+          0,
+          0,
+          1,
+          1
+        ],
+        "scope": 2,
+        "done": 1,
+        "remaining": 1,
+        "created": 2,
+        "resolved": 1
+      },
+      {
+        "at": 1796815800000,
+        "stages": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          1
+        ],
+        "scope": 2,
+        "done": 1,
+        "remaining": 1,
+        "created": 2,
+        "resolved": 1
+      },
+      {
+        "at": 1796817600000,
+        "stages": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          2
+        ],
+        "scope": 2,
+        "done": 2,
+        "remaining": 0,
+        "created": 2,
+        "resolved": 2
+      },
+      {
+        "at": 1796828400000,
+        "stages": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          2
+        ],
+        "scope": 2,
+        "done": 2,
+        "remaining": 0,
+        "created": 2,
+        "resolved": 2
+      }
+    ],
+    "cycles": [
+      {
+        "key": "WEB-219",
+        "at": 1796810400000,
+        "cycleMs": 52200000
+      },
+      {
+        "key": "WEB-222",
+        "at": 1796817600000,
+        "cycleMs": 63000000
+      }
+    ],
+    "missingCycleStarts": 0,
+    "meanMs": 57600000.0,
+    "deviationMs": 5400000.0,
+    "velocity": {
+      "estimatedPoints": 9.0,
+      "completedPoints": 9.0,
+      "estimatedStories": 3,
+      "unestimatedStories": 0
+    },
+    "aging": [],
+    "wipThresholds": [
+      {
+        "status": "In Progress / In development",
+        "healthyDays": 2,
+        "warningDays": 4
+      },
+      {
+        "status": "Code review / Progress review",
+        "healthyDays": 1,
+        "warningDays": 2
+      },
+      {
+        "status": "Ready for QA",
+        "healthyDays": 1,
+        "warningDays": 2
+      },
+      {
+        "status": "In QA",
+        "healthyDays": 2,
+        "warningDays": 3
+      },
+      {
+        "status": "Pending",
+        "healthyDays": 1,
+        "warningDays": 2
+      }
+    ]
+  }
+]

@@ -8,10 +8,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         file.with_file_name("worklogs.json"),
         trackit::sample_worklogs_json()? + "\n",
     )?;
-    std::fs::write(
-        file.with_file_name("insights.json"),
-        trackit::sample_insights_json()? + "\n",
-    )?;
+    let (insights, reports) = trackit::sample_insights_json()?;
+    std::fs::write(file.with_file_name("insights.json"), insights + "\n")?;
+    std::fs::write(file.with_file_name("reports.json"), reports + "\n")?;
     std::fs::write(
         file.with_file_name("kpi.json"),
         trackit::sample_kpi_json()? + "\n",

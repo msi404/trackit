@@ -1,6 +1,7 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { z } from "zod";
 import { type Inputs, scorecardSchema } from "@/types/kpi";
+import { reportsSchema } from "@/types/reports";
 import {
   insightsSchema,
   jiraWorkspaceSchema,
@@ -28,6 +29,16 @@ export async function refreshJira(
     request,
   });
   return snapshotSchema.nullable().parse(result);
+}
+
+export async function saveCapacity(
+  scope: Scope,
+  asOf: string,
+  hours: number | null,
+) {
+  return scorecardSchema.parse(
+    await invoke("save_capacity", { scope, asOf, hours }),
+  );
 }
 
 export async function saveKpi(
@@ -70,6 +81,9 @@ export async function loadWorkspace(): Promise<WorkspaceData> {
   const worklogs = worklogSchema
     .array()
     .parse((await import("@/fixtures/worklogs.json")).default);
+  const reports = reportsSchema
+    .array()
+    .parse((await import("@/fixtures/reports.json")).default);
   const insights = insightsSchema
     .array()
     .parse((await import("@/fixtures/insights.json")).default);
@@ -83,6 +97,7 @@ export async function loadWorkspace(): Promise<WorkspaceData> {
     snapshots: samples.map((report, index) => ({
       worklogs: worklogs[index],
       insights: insights[index],
+      reports: reports[index],
       kpi: cards[index],
       report,
       minutePrecision: false,

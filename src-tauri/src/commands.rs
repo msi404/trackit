@@ -48,6 +48,9 @@ pub struct Workspace {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotView {
+    comment_documents: BTreeMap<String, serde_json::Value>,
+    ticket_details: BTreeMap<String, workspace::TicketDetails>,
+    reports: crate::application::reports::Reports,
     avatars: Avatars,
     worklogs: Option<crate::application::worklog::Report>,
     insights: Option<crate::application::insights::Insights>,
@@ -64,6 +67,8 @@ struct Avatars {
     images: Vec<String>,
     comments: BTreeMap<String, usize>,
     assignees: BTreeMap<String, usize>,
+    reporters: BTreeMap<String, usize>,
+    uploaders: BTreeMap<String, usize>,
 }
 
 // Keep remote addresses in Rust and send each image to the webview once.
@@ -83,6 +88,8 @@ impl Avatars {
             for (refs, entries) in [
                 (profiles.comments, &mut result.comments),
                 (profiles.assignees, &mut result.assignees),
+                (profiles.reporters, &mut result.reporters),
+                (profiles.uploaders, &mut result.uploaders),
             ] {
                 for (key, url) in refs {
                     if let Some(&index) = indices.get(&url) {
@@ -141,10 +148,30 @@ pub(crate) fn snapshot_view(mut snapshot: workspace::Snapshot) -> Result<Snapsho
         .map_err(|_| AppError::Analysis)?;
     let minute_precision = snapshot.minute_precision;
     let avatars = Avatars::take(&mut snapshot);
+    // Keep formatted display content separate from the plain text used as evidence.
+    let comment_documents = snapshot
+        .issues
+        .iter_mut()
+        .flat_map(|item| item.comments.iter_mut().flatten())
+        .filter_map(|note| note.document.take().map(|doc| (note.id.clone(), doc)))
+        .collect();
+    let ticket_details = snapshot
+        .issues
+        .iter_mut()
+        .filter_map(|issue| {
+            issue
+                .details
+                .take()
+                .map(|details| (issue.key.clone(), details))
+        })
+        .collect();
     let analysis = workspace::analyze(snapshot).map_err(|_| AppError::InvalidResponse)?;
     Ok(SnapshotView {
+        comment_documents,
+        ticket_details,
         avatars,
         worklogs,
+        reports: analysis.reports,
         insights: analysis.insights,
         kpi,
         scope,
@@ -288,6 +315,31 @@ pub async fn sync_jira(
     cache.update(snapshot);
     db.save(&cache).await?;
     view(Some(cache), Some(client.auth.site.clone())).await
+}
+
+#[tauri::command]
+pub async fn save_capacity(
+    app: AppHandle,
+    state: State<'_, Connection>,
+    scope: Scope,
+    as_of: chrono::DateTime<chrono::Utc>,
+    hours: Option<f64>,
+) -> Result<Scorecard> {
+    if hours.is_some_and(|h| !h.is_finite() || h < 0.01) {
+        return Err(AppError::Scope);
+    }
+    let _guard = state.0.lock().await;
+    let mut db = store(&app).await?;
+    let mut cache = db.read().await?.ok_or(AppError::Scope)?;
+    let snapshot = cache
+        .snapshots
+        .iter_mut()
+        .find(|s| s.scope.sprint.is_some() && s.scope.same_as(&scope) && s.as_of == as_of)
+        .ok_or(AppError::Scope)?;
+    snapshot.kpi.capacity_hours = hours;
+    let card = snapshot.scorecard().map_err(AppError::Kpi)?;
+    db.save(&cache).await?;
+    Ok(card)
 }
 
 #[tauri::command]

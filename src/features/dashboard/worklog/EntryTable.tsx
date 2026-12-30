@@ -1,5 +1,7 @@
+import Button from "@atlaskit/button/default/button";
 import { DynamicTableStateless } from "@atlaskit/dynamic-table";
 import { Pressable } from "@atlaskit/primitives/compiled";
+import { EmptyView } from "@/components/EmptyView";
 import type { WorklogReport } from "@/types/workspace";
 import { useDashboard } from "../context";
 import { IssueTypeIcon } from "../IssueTypeIcon";
@@ -11,9 +13,11 @@ export type WorklogEntry = WorklogReport["entries"][number];
 
 export const EntryTable = ({
   entries,
+  clearSearch,
   zone,
 }: {
   entries: WorklogEntry[];
+  clearSearch?: () => void;
   zone: string | null;
 }) => {
   const { report, open } = useDashboard();
@@ -46,7 +50,22 @@ export const EntryTable = ({
           label="Worklog entries"
           isFixedSize
           totalRows={entries.length}
-          emptyView={<p className="py-5">No worklogs match your search.</p>}
+          emptyView={
+            <EmptyView
+              compact
+              kind={clearSearch ? "search" : "time"}
+              header={
+                clearSearch
+                  ? "No worklogs match your search."
+                  : "No worklog entries"
+              }
+              primaryAction={
+                clearSearch && (
+                  <Button onClick={clearSearch}>Clear search</Button>
+                )
+              }
+            />
+          }
           head={{
             cells: [
               { key: "ticket", content: "Ticket" },

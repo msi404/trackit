@@ -1,5 +1,4 @@
 import Button from "@atlaskit/button/default/button";
-import EmptyState from "@atlaskit/empty-state";
 import Heading from "@atlaskit/heading";
 import Lozenge from "@atlaskit/lozenge";
 import { Pressable } from "@atlaskit/primitives/compiled";
@@ -9,6 +8,7 @@ import { token } from "@atlaskit/tokens";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Pie, PieChart } from "recharts";
+import { EmptyView } from "@/components/EmptyView";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
 import { ScorecardIcon } from "@/lib/icons";
 import type { Scorecard } from "@/types/kpi";
@@ -220,9 +220,11 @@ const Evidence = ({
               {(keys) => (
                 <div className="flex flex-wrap gap-2 pt-3">
                   {g.keys.length === 0 && (
-                    <span className="text-[13px] text-muted-foreground">
-                      No matching Jira items in this snapshot.
-                    </span>
+                    <EmptyView
+                      compact
+                      kind="tickets"
+                      header="No matching Jira items in this snapshot."
+                    />
                   )}
                   {keys.map((key) => {
                     const ticket = tickets.get(key);
@@ -308,14 +310,16 @@ const KpiCenter = () => {
   const auto = card?.observed?.automatic;
   if (!snapshot?.scope.sprint)
     return (
-      <EmptyState
+      <EmptyView
+        kind="kpi"
         header="Select a sprint to view your KPI"
         description="Use the sprint menu above or add an active sprint. Project-wide tickets span multiple sprints."
       />
     );
   if (!card)
     return (
-      <EmptyState
+      <EmptyView
+        kind="kpi"
         header="KPI data is unavailable"
         description="Refresh this sprint from Jira to load its inputs."
       />

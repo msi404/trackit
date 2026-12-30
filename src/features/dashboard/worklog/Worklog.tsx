@@ -1,11 +1,11 @@
 import Button from "@atlaskit/button/default/button";
-import EmptyState from "@atlaskit/empty-state";
 import Lozenge from "@atlaskit/lozenge";
 import { MetricText } from "@atlaskit/primitives/compiled";
 import SectionMessage from "@atlaskit/section-message";
 import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
 import Textfield from "@atlaskit/textfield";
 import { token } from "@atlaskit/tokens";
+import { EmptyView } from "@/components/EmptyView";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
 import { ClockIcon, SearchIcon } from "@/lib/icons";
 import type { WorklogReport } from "@/types/workspace";
@@ -59,7 +59,12 @@ const Entries = ({ logs }: { logs: WorklogReport }) => {
           onChange={setSort}
         />
       </div>
-      <EntryTable key={sort + query} entries={rows} zone={logs.timezone} />
+      <EntryTable
+        key={sort + query}
+        entries={rows}
+        clearSearch={query ? () => setSearch("") : undefined}
+        zone={logs.timezone}
+      />
     </div>
   );
 };
@@ -257,13 +262,19 @@ const Worklog = () => {
   const logs = snapshot?.worklogs;
   if (!logs)
     return (
-      <EmptyState
+      <EmptyView
+        kind="time"
         header={
           refreshing
             ? "Checking Jira for worklogs…"
             : "No worklog details in this snapshot"
         }
-        description="Refresh from Jira to load individual time entries."
+        isLoading={refreshing}
+        description={
+          refreshing
+            ? undefined
+            : "Refresh from Jira to load individual time entries."
+        }
       />
     );
   const partial = logs.unavailable.length > 0;
@@ -341,7 +352,8 @@ const Worklog = () => {
           </Tabs>
         </section>
       ) : (
-        <EmptyState
+        <EmptyView
+          kind="time"
           header={
             partial
               ? "No entries available from the readable tickets"

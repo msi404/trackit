@@ -1,39 +1,89 @@
-import Lozenge, { type SemanticColor } from "@atlaskit/lozenge";
+import Lozenge from "@atlaskit/lozenge";
 import { Pressable } from "@atlaskit/primitives/compiled";
+import Tooltip from "@atlaskit/tooltip";
 import { cn } from "cn";
 import { memo } from "react";
 import { Bar, BarChart, XAxis, YAxis } from "recharts";
+import { EmptyView } from "@/components/EmptyView";
 import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import type { Status, Ticket } from "@/types/workspace";
+import { DoneIcon, ThemeIcon, ToDoIcon } from "@/lib/icons";
+import type { Status, StatusCategory, Ticket } from "@/types/workspace";
+import { currentVisit } from "./activity";
 import { share, statusSeries, useHighlight } from "./chart";
+import { useDashboard } from "./context";
 import { Duration, useTimeUnit } from "./Duration";
 import { duration, statusColor } from "./format";
 
-const tones: Record<Status, SemanticColor> = {
-  "In development": "information",
-  "Code review": "discovery",
-  "Ready for QA": "information",
-  "In QA": "information",
-  Pending: "warning",
-  Done: "success",
-  Closed: "success",
-  Blocked: "danger",
-  "Progress review": "discovery",
-  "In Progress": "information",
+// Jira's in-progress glyph is a half-filled circle. The Atlaskit icon
+// named task-in-progress draws an arrow instead.
+export const statusStyles = {
+  toDo: { appearance: "neutral", Icon: ToDoIcon },
+  inProgress: { appearance: "information", Icon: ThemeIcon },
+  done: { appearance: "success", Icon: DoneIcon },
+} as const;
+
+// Old snapshots and the changelog only supply the status label.
+export function statusCategoryForLabel(status: string): StatusCategory {
+  switch (status.trim().toLowerCase()) {
+    case "done":
+    case "closed":
+    case "resolved":
+      return "done";
+    case "to do":
+    case "todo":
+    case "open":
+    case "new":
+    case "backlog":
+    case "pending":
+    case "ready for development":
+      return "toDo";
+    default:
+      return "inProgress";
+  }
+}
+
+type Visit = Ticket["visits"][number];
+
+export const useVisitCategory = (
+  ticket: Ticket,
+  visit: Visit = currentVisit(ticket),
+) => {
+  const { snapshot } = useDashboard();
+  const saved = snapshot?.ticketDetails?.[ticket.key]?.statusCategory;
+  if (saved && currentVisit(ticket).status === visit.status) return saved;
+  return visit.completed ? "done" : statusCategoryForLabel(visit.status);
 };
 
-export const StatusBadge = ({ status }: { status: Status }) => {
+export const VisitBadge = ({
+  ticket,
+  visit = currentVisit(ticket),
+}: {
+  ticket: Ticket;
+  visit?: Visit;
+}) => {
+  const category = useVisitCategory(ticket, visit);
+  return <StatusBadge status={visit.status} category={category} />;
+};
+
+export const StatusBadge = ({
+  status,
+  category,
+}: {
+  status: Status;
+  category?: StatusCategory | null;
+}) => {
+  const { appearance, Icon } =
+    statusStyles[category ?? statusCategoryForLabel(status)];
   return (
-    <Lozenge
-      appearance={Object.hasOwn(tones, status) ? tones[status] : "neutral"}
-      maxWidth="100%"
-    >
-      {status}
-    </Lozenge>
+    <Tooltip tag="span" content={status}>
+      <Lozenge appearance={appearance} iconBefore={Icon} maxWidth="100%">
+        {status}
+      </Lozenge>
+    </Tooltip>
   );
 };
 
@@ -150,7 +200,7 @@ export const TimeBreakdown = ({
   const current = totals.find((item) => item.status === highlight.active);
   const { unit } = useTimeUnit();
   if (totalMs === 0)
-    return <p className="text-sm text-muted-foreground">No elapsed time yet</p>;
+    return <EmptyView compact kind="time" header="No elapsed time yet" />;
   return (
     <>
       <StatusBar totals={totals} highlight={highlight} />

@@ -69,6 +69,7 @@ fn linked(mut ticket: Ticket, key: &str, title: &str, blocks: bool) -> Ticket {
         key: key.into(),
         title: title.into(),
         relation: if blocks { "Blocked by" } else { "Related to" }.into(),
+        status_category: None,
         status: Some(if blocks { "In Progress" } else { "Done" }.into()),
         kind: IssueType {
             issue_type: Some(if blocks { "Bug" } else { "Task" }.into()),

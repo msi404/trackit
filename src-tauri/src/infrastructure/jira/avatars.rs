@@ -96,6 +96,8 @@ pub(super) async fn load(
                 .comments
                 .values()
                 .chain(item.profiles.assignees.values())
+                .chain(item.profiles.reporters.values())
+                .chain(item.profiles.uploaders.values())
         })
         .collect();
     cached.retain(|key, _| urls.contains(key));

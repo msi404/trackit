@@ -25,6 +25,65 @@
           "done": 23,
           "total": 30
         },
+        "workload": {
+          "mine": {
+            "total": 8,
+            "done": 2,
+            "estimatedCount": 8,
+            "estimatedSeconds": 234000,
+            "capacityHours": 70.0,
+            "utilization": {
+              "percent": 92.85714285714286,
+              "band": "Balanced"
+            }
+          },
+          "peers": [
+            {
+              "total": 12,
+              "done": 11,
+              "estimatedCount": 12,
+              "estimatedSeconds": 324000,
+              "capacityHours": 70.0,
+              "utilization": {
+                "percent": 128.57142857142858,
+                "band": "Over"
+              }
+            },
+            {
+              "total": 10,
+              "done": 10,
+              "estimatedCount": 10,
+              "estimatedSeconds": 126000,
+              "capacityHours": 70.0,
+              "utilization": {
+                "percent": 50.0,
+                "band": "Under"
+              }
+            }
+          ],
+          "unassigned": {
+            "total": 0,
+            "done": 0,
+            "estimatedCount": 0,
+            "estimatedSeconds": 0,
+            "capacityHours": null,
+            "utilization": null
+          },
+          "unknown": {
+            "total": 0,
+            "done": 0,
+            "estimatedCount": 0,
+            "estimatedSeconds": 0,
+            "capacityHours": null,
+            "utilization": null
+          },
+          "plan": {
+            "workdays": 10,
+            "hoursPerDay": 7.0,
+            "hours": 70.0
+          },
+          "overridden": false
+        },
         "returns": [
           {
             "key": "WEB-248",
@@ -178,6 +237,65 @@
         "team": {
           "done": 23,
           "total": 30
+        },
+        "workload": {
+          "mine": {
+            "total": 2,
+            "done": 2,
+            "estimatedCount": 2,
+            "estimatedSeconds": 234000,
+            "capacityHours": 63.0,
+            "utilization": {
+              "percent": 103.17460317460319,
+              "band": "Over"
+            }
+          },
+          "peers": [
+            {
+              "total": 12,
+              "done": 11,
+              "estimatedCount": 12,
+              "estimatedSeconds": 324000,
+              "capacityHours": 63.0,
+              "utilization": {
+                "percent": 142.85714285714286,
+                "band": "Over"
+              }
+            },
+            {
+              "total": 16,
+              "done": 10,
+              "estimatedCount": 16,
+              "estimatedSeconds": 126000,
+              "capacityHours": 63.0,
+              "utilization": {
+                "percent": 55.55555555555556,
+                "band": "Under"
+              }
+            }
+          ],
+          "unassigned": {
+            "total": 0,
+            "done": 0,
+            "estimatedCount": 0,
+            "estimatedSeconds": 0,
+            "capacityHours": null,
+            "utilization": null
+          },
+          "unknown": {
+            "total": 0,
+            "done": 0,
+            "estimatedCount": 0,
+            "estimatedSeconds": 0,
+            "capacityHours": null,
+            "utilization": null
+          },
+          "plan": {
+            "workdays": 9,
+            "hoursPerDay": 7.0,
+            "hours": 63.0
+          },
+          "overridden": false
         },
         "returns": [
           {

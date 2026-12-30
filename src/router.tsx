@@ -4,7 +4,9 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  redirect,
 } from "@tanstack/react-router";
+import { overviewSearch } from "@/features/dashboard/reports/menu";
 import { Workspace } from "@/features/dashboard/Workspace";
 import { type Reason, reason } from "@/types/workspace";
 
@@ -13,6 +15,7 @@ const routeTree = root.addChildren([
   createRoute({
     getParentRoute: () => root,
     path: "/",
+    validateSearch: overviewSearch,
     component: lazyRouteComponent(
       () => import("@/features/dashboard/Overview"),
     ),
@@ -20,9 +23,13 @@ const routeTree = root.addChildren([
   createRoute({
     getParentRoute: () => root,
     path: "/insights",
-    component: lazyRouteComponent(
-      () => import("@/features/dashboard/SprintInsights"),
-    ),
+    beforeLoad: () => {
+      throw redirect({
+        to: "/",
+        search: { report: "Sprint report" },
+        replace: true,
+      });
+    },
   }),
   createRoute({
     getParentRoute: () => root,

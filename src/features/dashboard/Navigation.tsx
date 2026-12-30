@@ -3,8 +3,19 @@ import Badge from "@atlaskit/badge";
 import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
 import Lozenge from "@atlaskit/lozenge";
-import { ButtonItem, CustomItem, MenuGroup, Section } from "@atlaskit/menu";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { ButtonMenuItem } from "@atlaskit/side-nav-items/button-menu-item";
+import { LinkMenuItem } from "@atlaskit/side-nav-items/link-menu-item";
+import { MenuList } from "@atlaskit/side-nav-items/menu-list";
+import {
+  MenuSection,
+  MenuSectionHeading,
+} from "@atlaskit/side-nav-items/menu-section";
+import {
+  createLink,
+  Link,
+  useNavigate,
+  useSearch,
+} from "@tanstack/react-router";
 import type { WorkspaceController } from "@/features/onboarding/useWorkspace";
 import {
   AddIcon,
@@ -13,7 +24,6 @@ import {
   CommentIcon,
   DataFlowIcon,
   InfoIcon,
-  InsightsIcon,
   ProjectIcon,
   ScorecardIcon,
   SettingsIcon,
@@ -33,7 +43,6 @@ import { scopeOptions } from "./scopeOptions";
 
 export const pages = [
   { to: "/", title: "Overview", icon: WorkItemsIcon },
-  { to: "/insights", title: "Sprint insights", icon: InsightsIcon },
   { to: "/worklog", title: "Worklog", icon: ClockIcon },
   { to: "/tree", title: "Node view", icon: DataFlowIcon },
   { to: "/pending", title: "Pending review", icon: CommentIcon },
@@ -192,6 +201,8 @@ export const Header = ({
   );
 };
 
+const SidebarLink = createLink(LinkMenuItem);
+
 export const Sidebar = ({
   path,
   report,
@@ -206,62 +217,67 @@ export const Sidebar = ({
   filter: (next: string) => void;
 }) => {
   const navigate = useNavigate();
+  const insights = useSearch({
+    strict: false,
+    select: (search) => search.report === "Sprint report",
+  });
   const counts = currentStatusCounts(report.tickets);
+  const selectedStatus =
+    expanded && path === "/" && !insights && counts.has(status) ? status : "";
   function goToStatus(next: string) {
     filter(next);
-    if (path !== "/") void navigate({ to: "/" });
+    if (path !== "/" || insights) void navigate({ to: "/" });
   }
   return (
     <nav className="sidebar" aria-label="Workspace" id="workspace-nav">
-      <MenuGroup>
-        <Section title={expanded ? "Workspace" : undefined}>
+      <MenuSection>
+        {expanded && <MenuSectionHeading>Workspace</MenuSectionHeading>}
+        <MenuList>
           {pages.map(({ to, title, icon: Icon }) => (
-            <CustomItem
+            <SidebarLink
               key={to}
-              component={Link}
               to={to}
-              activeOptions={{ exact: true }}
-              aria-label={title}
-              title={title}
-              isSelected={to === path}
-              iconBefore={<Icon label="" />}
+              activeOptions={{ exact: true, includeSearch: false }}
+              isSelected={to === path && !selectedStatus}
+              elemBefore={<Icon label="" />}
             >
-              {expanded ? title : <span className="sr-only">{title}</span>}
-            </CustomItem>
+              {title}
+            </SidebarLink>
           ))}
-        </Section>
-        {expanded && counts.size > 0 && (
-          <Section title="Current status" hasSeparator>
-            <ButtonItem
-              isSelected={path === "/" && !status}
-              iconBefore={<WorkItemsIcon label="" />}
-              iconAfter={<Badge max={false}>{report.tickets.length}</Badge>}
+        </MenuList>
+      </MenuSection>
+      {expanded && counts.size > 0 && (
+        <MenuSection>
+          <MenuSectionHeading>Current status</MenuSectionHeading>
+          <MenuList>
+            <ButtonMenuItem
+              elemBefore={<WorkItemsIcon label="" />}
+              elemAfter={<Badge max={false}>{report.tickets.length}</Badge>}
               onClick={() => goToStatus("")}
             >
-              All tickets
-            </ButtonItem>
+              All tickets{" "}
+              <span className="sr-only">{report.tickets.length}</span>
+            </ButtonMenuItem>
             {[...counts].map(([name, count]) => (
-              <ButtonItem
+              <ButtonMenuItem
                 key={name}
-                isSelected={path === "/" && name === status}
-                shouldTitleWrap
-                iconBefore={
+                type="location"
+                isSelected={name === selectedStatus}
+                elemBefore={
                   <span
                     className="status-key"
                     style={{ background: statusColor(name) }}
                   />
                 }
-                iconAfter={<Badge max={false}>{count}</Badge>}
-                onClick={() =>
-                  goToStatus(name === status && path === "/" ? "" : name)
-                }
+                elemAfter={<Badge max={false}>{count}</Badge>}
+                onClick={() => goToStatus(name === selectedStatus ? "" : name)}
               >
-                {name}
-              </ButtonItem>
+                {name} <span className="sr-only">{count}</span>
+              </ButtonMenuItem>
             ))}
-          </Section>
-        )}
-      </MenuGroup>
+          </MenuList>
+        </MenuSection>
+      )}
       {expanded && (
         <p className="mt-auto flex items-center gap-2 px-3 pt-6 text-xs text-muted-foreground">
           <ShieldIcon label="" />

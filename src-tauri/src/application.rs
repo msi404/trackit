@@ -6,8 +6,22 @@ use std::collections::{BTreeMap, HashSet};
 pub mod discussion;
 pub mod insights;
 pub mod kpi;
+pub mod reports;
 pub mod worklog;
 pub mod workspace;
+
+pub(crate) fn status_label(status: Status) -> String {
+    match status {
+        Status::Development => "In development",
+        Status::CodeReview => "Code review",
+        Status::ReadyForQa => "Ready for QA",
+        Status::InQa => "In QA",
+        Status::Pending => "Pending",
+        Status::Done => "Done",
+        Status::Other(name) | Status::Completed(name) => return name,
+    }
+    .into()
+}
 
 #[derive(Clone, Default, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,11 +32,21 @@ pub struct IssueType {
 
 #[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+pub enum StatusCategory {
+    ToDo,
+    InProgress,
+    Done,
+}
+
+#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Link {
     pub key: String,
     pub title: String,
     pub relation: String,
     pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_category: Option<StatusCategory>,
     #[serde(flatten)]
     pub kind: IssueType,
     pub priority: Option<String>,

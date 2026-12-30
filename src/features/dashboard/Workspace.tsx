@@ -1,6 +1,5 @@
 import { AppProvider } from "@atlaskit/app-provider/app-provider";
 import Button from "@atlaskit/button/default/button";
-import EmptyState from "@atlaskit/empty-state";
 import Heading from "@atlaskit/heading";
 import SectionMessage from "@atlaskit/section-message";
 import Spinner from "@atlaskit/spinner";
@@ -19,6 +18,7 @@ import { DashboardContext } from "./context";
 import { TimeProvider, TimeUnitPicker } from "./Duration";
 import { dateLabel } from "./format";
 import { Header, modes, pages, Sidebar } from "./Navigation";
+import { NoTickets } from "./NoTickets";
 import { useReportView } from "./useReportView";
 
 const TicketDetail = lazy(() => import("./TicketDetail"));
@@ -50,10 +50,16 @@ const ReportView = ({
     viewTree,
     activityDate,
   } = useReportView(snapshot, controller);
+  const chooseScope =
+    !sample && controller.data?.connected && !controller.activity
+      ? () => controller.show("choose")
+      : undefined;
   return (
     <DashboardContext
       value={{
         snapshot,
+        snapshots: controller.data?.snapshots,
+        chooseScope,
         editing: controller.editing,
         setEditing: controller.setEditing,
         refreshing: !!controller.activity || controller.refresh.checking,
@@ -67,17 +73,7 @@ const ReportView = ({
         filter,
       }}
     >
-      {empty ? (
-        <EmptyState
-          header={
-            snapshot.excluded.length
-              ? "No complete histories available."
-              : "No tickets are currently assigned to you in this scope."
-          }
-        />
-      ) : (
-        <Outlet />
-      )}
+      {empty ? <NoTickets /> : <Outlet />}
       {selected && ticket && (
         <Suspense fallback={<span role="status">Loading history…</span>}>
           <TicketDetail
@@ -231,7 +227,7 @@ const WorkspaceReport = ({
       <ReportView
         empty={
           report.tickets.length === 0 &&
-          !["/kpi", "/insights", "/worklog"].includes(path)
+          !["/", "/kpi", "/worklog"].includes(path)
         }
         key={path}
         controller={c}

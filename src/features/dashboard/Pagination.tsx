@@ -84,12 +84,15 @@ export const PageControls = ({
 export const PagedList = <T,>({
   items,
   children,
+  active = true,
   ...props
 }: ListProps & {
   items: T[];
+  active?: boolean;
   children: (items: T[], offset: number) => ReactNode;
 }) => {
   const page = usePage(items);
+  if (!active) return null;
   return (
     <div className="w-full min-w-0 scroll-mt-28" ref={page.start}>
       {children(page.items, page.offset)}

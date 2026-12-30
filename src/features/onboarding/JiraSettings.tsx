@@ -11,6 +11,7 @@ import ModalDialog, {
 import SectionMessage from "@atlaskit/section-message";
 import Select from "@atlaskit/select";
 import Textfield from "@atlaskit/textfield";
+import { EmptyView } from "@/components/EmptyView";
 import {
   ArrowRightIcon,
   ExternalLinkIcon,
@@ -141,9 +142,20 @@ const ScopePicker = ({ controller: c }: Props) => {
         />
       </div>
       {available.data?.length === 0 && (
-        <p className="text-muted-foreground">
-          Your account has no visible projects.
-        </p>
+        <EmptyView
+          compact
+          kind="projects"
+          header="Your account has no visible projects."
+          description="Check Jira project access or connect a different account."
+          primaryAction={
+            <Button
+              isDisabled={available.isFetching}
+              onClick={() => available.refetch()}
+            >
+              Check again
+            </Button>
+          }
+        />
       )}
       {project && (
         <div>
@@ -183,10 +195,12 @@ const ScopePicker = ({ controller: c }: Props) => {
         </div>
       )}
       {project && active.data?.length === 0 && (
-        <p className="text-muted-foreground">
-          No active sprint with tickets assigned to you was found. You can still
-          track the project.
-        </p>
+        <EmptyView
+          compact
+          kind="sprint"
+          header="No active sprint with tickets assigned to you was found."
+          description="You can still track the project."
+        />
       )}
       <p className="text-muted-foreground">
         Only issues assigned to you are included. Loading an entire project can
@@ -333,7 +347,7 @@ const JiraSettings = ({ controller: c }: Props) => {
   return (
     <ModalDialog
       width="medium"
-      shouldReturnFocus={c.settingsTrigger}
+      shouldReturnFocus={step === "choose" ? true : c.settingsTrigger}
       onClose={c.activity ? undefined : () => c.show(null)}
       shouldCloseOnOverlayClick={!c.activity}
       shouldCloseOnEscapePress={!c.activity}

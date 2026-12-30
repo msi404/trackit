@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { scorecardSchema } from "./kpi";
+import { reportsSchema } from "./reports";
 
 const status = z.string().min(1);
+const statusCategory = z.enum(["toDo", "inProgress", "done"]);
+export type StatusCategory = z.infer<typeof statusCategory>;
 export const reason = z.enum([
   "Bug",
   "Clarification",
@@ -57,6 +60,7 @@ const issueType = {
   subtask: z.boolean().nullish(),
 };
 const link = z.object({
+  statusCategory: statusCategory.nullish(),
   ...issueType,
   key: z.string(),
   title: z.string(),
@@ -171,7 +175,52 @@ export const worklogSchema = z.object({
   tickets: z.record(z.string(), worklogTotal),
 });
 export type WorklogReport = z.infer<typeof worklogSchema>;
+const jiraDocument = z.object({
+  type: z.literal("doc"),
+  version: z.literal(1),
+  content: z.array(z.looseObject({ type: z.string() })),
+});
+const ticketDetailsSchema = z.object({
+  statusCategory: statusCategory.nullish(),
+  document: jiraDocument.nullish(),
+  attachments: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        image: z.boolean(),
+        created: z.string().nullable(),
+        author: z.string().nullable(),
+      }),
+    )
+    .nullish(),
+  priority: z.string().nullish(),
+  points: z.number().nullish(),
+  labels: z.string().array().nullish(),
+  versions: z.string().array().nullish(),
+  due: z.string().nullish(),
+  description: z.string().nullable(),
+  assignee: z.string().nullable(),
+  reporter: z.string().nullable(),
+  sprints: z.array(z.string()).nullable(),
+  components: z.array(z.string()).nullable(),
+  originalSeconds: z.int().nonnegative().nullable(),
+  spentSeconds: z.int().nonnegative().nullable(),
+  remainingSeconds: z.int().nonnegative().nullable(),
+  parent: z
+    .object({
+      key: z.string(),
+      title: z.string().nullable(),
+      kind: z.string().nullable(),
+      status: z.string().nullable(),
+    })
+    .nullable(),
+});
+export type TicketDetails = z.infer<typeof ticketDetailsSchema>;
 export const snapshotSchema = z.object({
+  commentDocuments: z.record(z.string(), jiraDocument).optional(),
+  ticketDetails: z.record(z.string(), ticketDetailsSchema).optional(),
+  reports: reportsSchema.optional(),
   avatars: z
     .object({
       images: z.array(
@@ -181,6 +230,8 @@ export const snapshotSchema = z.object({
       ),
       comments: z.record(z.string(), z.int().nonnegative()),
       assignees: z.record(z.string(), z.int().nonnegative()),
+      reporters: z.record(z.string(), z.int().nonnegative()).optional(),
+      uploaders: z.record(z.string(), z.int().nonnegative()).optional(),
     })
     .optional(),
   worklogs: worklogSchema.nullish(),

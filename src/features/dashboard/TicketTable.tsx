@@ -2,12 +2,12 @@ import Badge from "@atlaskit/badge";
 import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
 import { DynamicTableStateless } from "@atlaskit/dynamic-table";
-import EmptyState from "@atlaskit/empty-state";
 import Heading from "@atlaskit/heading";
 import Textfield from "@atlaskit/textfield";
 import Tooltip from "@atlaskit/tooltip";
 import { type ColumnDef, flexRender } from "@tanstack/react-table";
 import { useMemo } from "react";
+import { EmptyView } from "@/components/EmptyView";
 import {
   ChevronRightIcon,
   CloseIcon,
@@ -24,7 +24,7 @@ import { DisplayMenu } from "./DisplayMenu";
 import { Duration } from "./Duration";
 import { IssueTypeIcon } from "./IssueTypeIcon";
 import { PageControls } from "./Pagination";
-import { StatusBadge, StatusBar } from "./Status";
+import { StatusBar, VisitBadge } from "./Status";
 import { TicketFilters } from "./TicketFilters";
 import { useTicketTable } from "./useTicketTable";
 
@@ -75,9 +75,7 @@ const ticketColumns: ColumnDef<Ticket>[] = [
     id: "status",
     header: "Status",
     accessorFn: (ticket) => currentVisit(ticket).status,
-    cell: ({ row }) => (
-      <StatusBadge status={currentVisit(row.original).status} />
-    ),
+    cell: ({ row }) => <VisitBadge ticket={row.original} />,
   },
   {
     id: "elapsed",
@@ -321,7 +319,8 @@ export const TicketTable = ({
           totalRows={data.length}
           emptyView={
             <div role="status">
-              <EmptyState
+              <EmptyView
+                kind="search"
                 header="No matching tickets"
                 primaryAction={<Button onClick={clear}>Clear filters</Button>}
               />

@@ -3,10 +3,10 @@ import { Pressable } from "@atlaskit/primitives/compiled";
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { memo } from "react";
 import { AddIcon, ClockIcon, LinkIcon, MinusIcon } from "@/lib/icons";
-import { currentVisit } from "../activity";
+
 import { Duration } from "../Duration";
 import { IssueTypeIcon } from "../IssueTypeIcon";
-import { StatusBadge } from "../Status";
+import { VisitBadge } from "../Status";
 import { LinkedStack } from "./LinkedStack";
 import type { TreeNode } from "./layout";
 import { VisitTimeline } from "./VisitTimeline";
@@ -33,7 +33,7 @@ const Content = ({ data }: Pick<CardProps, "data">) => {
               <IssueTypeIcon item={ticket} />
               <strong className="text-link">{ticket.key}</strong>
             </span>
-            <StatusBadge status={currentVisit(ticket).status} />
+            <VisitBadge ticket={ticket} />
           </span>
           <bdi className="line-clamp-2 text-[15px] font-semibold leading-5">
             {ticket.title}

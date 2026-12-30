@@ -1,6 +1,7 @@
 import Button from "@atlaskit/button/default/button";
 import Lozenge from "@atlaskit/lozenge";
 import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
+import { EmptyView } from "@/components/EmptyView";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
 import type { SprintEvidence } from "@/types/kpi";
 import { useDashboard } from "../context";
@@ -71,9 +72,11 @@ const ReturnList = ({
           automatic Quality score.
         </p>
       ) : !events.length ? (
-        <p className="text-muted-foreground">
-          No code review or QA returns during {report.name} as of this snapshot.
-        </p>
+        <EmptyView
+          compact
+          kind="tickets"
+          header={`No code review or QA returns during ${report.name} as of this snapshot.`}
+        />
       ) : null}
       <PagedList items={events} label="Sprint returns" noun="return">
         {(page, offset) =>
