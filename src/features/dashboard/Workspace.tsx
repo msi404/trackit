@@ -3,9 +3,11 @@ import Button from "@atlaskit/button/default/button";
 import Heading from "@atlaskit/heading";
 import SectionMessage from "@atlaskit/section-message";
 import Spinner from "@atlaskit/spinner";
-import { Outlet, useMatches } from "@tanstack/react-router";
+import { Outlet, useMatches, useSearch } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
+import { LoadingSection } from "@/components/LoadingSection";
 import { Feedback } from "@/features/onboarding/Feedback";
+import { RefreshStatus } from "@/features/onboarding/RefreshStatus";
 import {
   useWorkspace,
   type WorkspaceController,
@@ -25,6 +27,7 @@ const TicketDetail = lazy(() => import("./TicketDetail"));
 const JiraSettings = lazy(() => import("@/features/onboarding/JiraSettings"));
 
 const ReportView = ({
+  path,
   snapshot,
   sample,
   controller,
@@ -32,6 +35,7 @@ const ReportView = ({
   filter,
   empty,
 }: {
+  path: string;
   empty: boolean;
   snapshot: Snapshot;
   sample: boolean;
@@ -63,6 +67,9 @@ const ReportView = ({
         editing: controller.editing,
         setEditing: controller.setEditing,
         refreshing: !!controller.activity || controller.refresh.checking,
+        loadingSection: controller.refresh.checking
+          ? controller.refresh.section
+          : undefined,
         automatic: controller.refresh.enabled,
         report,
         open,
@@ -73,7 +80,18 @@ const ReportView = ({
         filter,
       }}
     >
-      {empty ? <NoTickets /> : <Outlet />}
+      {empty ? (
+        <NoTickets />
+      ) : controller.refresh.checking &&
+        ((path === "/worklog" && !snapshot.worklogs) ||
+          (path === "/kpi" &&
+            snapshot.scope.sprint &&
+            !snapshot.kpi?.observed &&
+            !snapshot.kpi?.edited)) ? (
+        <LoadingSection label="Loading report data" />
+      ) : (
+        <Outlet />
+      )}
       {selected && ticket && (
         <Suspense fallback={<span role="status">Loading history…</span>}>
           <TicketDetail
@@ -157,16 +175,7 @@ const WorkspaceReport = ({
             {data.connected && c.refresh.automatic && (
               <span>
                 {" "}
-                ·{" "}
-                {c.refresh.offline
-                  ? "Offline"
-                  : c.refresh.checking
-                    ? "Checking Jira…"
-                    : c.refresh.error?.kind === "authentication"
-                      ? "Sign-in required"
-                      : c.refresh.error?.kind === "network"
-                        ? "Waiting to retry"
-                        : "Auto-refresh on"}
+                · <RefreshStatus refresh={c.refresh} />
               </span>
             )}
           </p>
@@ -225,6 +234,7 @@ const WorkspaceReport = ({
           </div>
         )}
       <ReportView
+        path={path}
         empty={
           report.tickets.length === 0 &&
           !["/", "/kpi", "/worklog"].includes(path)
@@ -246,7 +256,8 @@ export const Workspace = () => {
     select: (matches) => matches.at(-1)?.pathname ?? "/",
   });
   const about = path === "/about";
-  const c = useWorkspace(path);
+  const { report: selectedReport } = useSearch({ strict: false });
+  const c = useWorkspace(path, selectedReport);
   const { query, data, current } = c;
   const [mode, choose] = usePreference("trackit.appearance", modes, "auto");
   const [layout, setLayout] = usePreference(

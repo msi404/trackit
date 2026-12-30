@@ -18,10 +18,14 @@ import {
 
 export const workspaceKey = ["workspace"] as const;
 
+export type JiraSection = "metrics" | "worklogs" | "links" | "velocity";
+export type JiraRequest =
+  "check" | { section: JiraSection } | { ticket: string };
+
 export async function refreshJira(
   scope: Scope,
   asOf: string,
-  request: "check" | "reconcile" | { ticket: string },
+  request: JiraRequest,
 ) {
   const result = await invoke<unknown>("refresh_jira", {
     scope,
@@ -73,6 +77,10 @@ async function workspace(
 ): Promise<WorkspaceData> {
   const raw = await invoke<unknown>(command, args);
   return { ...jiraWorkspaceSchema.parse(raw), sample: false };
+}
+
+export async function loadSelection(scope: Scope) {
+  return snapshotSchema.parse(await invoke("load_selection", { scope }));
 }
 
 export async function loadWorkspace(): Promise<WorkspaceData> {

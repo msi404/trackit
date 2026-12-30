@@ -1,7 +1,9 @@
 //! Read-only Jira Cloud REST v3. Never follow redirects or use a site-supplied URL for credentials.
 mod avatars;
 mod convert;
+mod incremental;
 mod metrics;
+pub use incremental::Section;
 #[cfg(test)]
 mod tests;
 mod velocity;
@@ -126,6 +128,7 @@ pub enum Refresh {
     Check,
     Reconcile,
     Ticket(String),
+    Section(Section),
 }
 
 const ISSUE_FIELDS: &str = "summary,created,updated,project,status,assignee,issuelinks,issuetype,description,reporter,components,parent,timeoriginalestimate,timetracking,timespent,timeestimate,attachment,priority,labels,fixVersions,duedate";
@@ -372,29 +375,58 @@ impl Jira {
     }
 
     async fn work_item(&self, issue: Value, prior: Option<WorkItem>) -> Result<WorkItem> {
+        self.read_item(issue, prior, true).await
+    }
+
+    async fn read_item(
+        &self,
+        issue: Value,
+        prior: Option<WorkItem>,
+        details: bool,
+    ) -> Result<WorkItem> {
         let id = number(convert::required(&issue["id"])?)?;
         let mut item = convert::issue(&issue)?;
         if let Some(custom) = self.custom_fields.get() {
             item.indicators = custom.indicators(&issue["fields"]);
         }
-        let mut details = convert::ticket_details(
-            &issue["fields"],
-            self.custom_fields.get().and_then(|c| c.sprint.as_deref()),
-        );
-        details.points = item.indicators.points;
-        item.details = Some(details);
+        if details {
+            let mut details = convert::ticket_details(
+                &issue["fields"],
+                self.custom_fields.get().and_then(|c| c.sprint.as_deref()),
+            );
+            details.points = item.indicators.points;
+            item.details = Some(details);
+        }
         // Always use fresh summary and link fields. Only reuse the expensive
         // paginated evidence when the same revision was read completely.
         if prior.is_some_and(|old| item.reuse_evidence(old, Utc::now())) {
             return Ok(item);
         }
-        let history = self.pages(&format!("issue/{id}/changelog"), "values").await;
-        item.history = match history {
-            Ok(records) => convert::changes(records).ok(),
-            Err(AppError::Forbidden | AppError::NotFound | AppError::InvalidResponse) => None,
-            Err(e) => return Err(e),
-        };
-        if item.history.is_some() {
+        if item.history.is_none() {
+            let history = self.pages(&format!("issue/{id}/changelog"), "values").await;
+            item.history = match history {
+                Ok(records) => convert::changes(records).ok(),
+                Err(AppError::Forbidden | AppError::NotFound | AppError::InvalidResponse) => None,
+                Err(e) => return Err(e),
+            };
+        }
+        if let Some(history) = &item.history {
+            // The table needs a count. Pending analysis always needs every page.
+            if !details
+                && !item.current.eq_ignore_ascii_case("pending")
+                && !history.iter().any(|v| {
+                    v.from.eq_ignore_ascii_case("pending") || v.to.eq_ignore_ascii_case("pending")
+                })
+            {
+                if let Some(n) = issue["fields"]["comment"]["total"].as_u64() {
+                    if n == 0 {
+                        item.comments = Some(vec![]);
+                    } else {
+                        item.deferred_comments = Some(n as usize);
+                    }
+                    return Ok(item);
+                }
+            }
             let comments = self.pages(&format!("issue/{id}/comment"), "comments").await;
             item.comments = match comments {
                 Ok(records) => {
@@ -512,51 +544,6 @@ impl Jira {
         Ok((project, jql))
     }
 
-    pub async fn needs_sync(&self, saved: &Snapshot, now: chrono::DateTime<Utc>) -> Result<bool> {
-        // Changes to team totals, linked tickets and the working day need
-        // not touch any personal ticket. Reconcile those periodically too.
-        if saved.avatars.is_none()
-            || saved.minute_precision
-            || saved.issues.iter().any(WorkItem::has_legacy_comments)
-            || now - saved.as_of >= chrono::Duration::minutes(15)
-        {
-            return Ok(true);
-        }
-        let (_, jql) = Self::scope_query(&saved.scope)?;
-        let mut fields = String::from("assignee,updated");
-        let sprint_field = if saved.scope.sprint.is_some() {
-            self.append_sprint_field(&mut fields).await?
-        } else {
-            None
-        };
-        let items = self
-            .my_issues(&format!("{jql} ORDER BY updated DESC"), &fields)
-            .await?;
-        if items.len() != saved.issues.len() {
-            return Ok(true);
-        }
-        // A sprint can close or change dates without any ticket edits.
-        if let (Some(sprint), Some(field)) = (&saved.scope.sprint, sprint_field)
-            && let Some(info) = convert::selected_sprint(&items, &field, sprint.id)
-            && Some(info) != sprint.details
-        {
-            return Ok(true);
-        }
-        let mut known: BTreeMap<_, _> = saved
-            .issues
-            .iter()
-            .map(|i| (i.key.as_str(), i.updated))
-            .collect();
-        for item in items {
-            let key = convert::required(&item["key"])?;
-            let updated = convert::date(&item["fields"]["updated"])?;
-            if known.remove(key) != Some(Some(updated)) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
     pub async fn snapshot(
         &self,
         scope: Scope,
@@ -570,8 +557,10 @@ impl Jira {
     // after every required page and the new report have succeeded.
     pub async fn refresh(&self, saved: &mut Snapshot, request: Refresh) -> Result<bool> {
         match request {
-            Refresh::Check if !self.needs_sync(saved, Utc::now()).await? => return Ok(false),
+            Refresh::Check => return self.poll(saved).await,
+            Refresh::Section(section) => return self.section(saved, section).await,
             Refresh::Ticket(key) => {
+                let had_clock = saved.freshness.reconciled.is_some();
                 if !valid_key(&key) {
                     return Err(AppError::Scope);
                 }
@@ -598,13 +587,33 @@ impl Jira {
                     {
                         return Err(AppError::InvalidResponse);
                     }
-                    let mut fresh = self.work_item(raw, None).await?;
+                    let mut fresh = self.work_item(raw, Some(previous.clone())).await?;
                     self.complete_links(std::slice::from_mut(&mut fresh))
                         .await?;
                     if fresh == *previous && saved.avatars.is_some() {
                         return Ok(false);
                     }
+                    if previous.history.is_some() && fresh.history.is_none()
+                        || previous.comments.is_some() && fresh.comments.is_none()
+                    {
+                        return Err(AppError::InvalidResponse);
+                    }
+                    let same = previous.updated.is_some()
+                        && previous.updated == fresh.updated
+                        && previous.current == fresh.current
+                        && previous.source_id == fresh.source_id;
                     *previous = fresh;
+                    if same {
+                        saved.freshness.reconciled.get_or_insert(saved.as_of);
+                        self.finish_personal(saved).await;
+                        return Ok(true);
+                    }
+                    if had_clock {
+                        self.invalidate_dependents(saved);
+                        self.poll(saved).await?;
+                        self.finish_personal(saved).await;
+                        return Ok(true);
+                    }
                 }
                 // Missing from the scoped search may mean reassignment or
                 // removal. Reconcile membership before changing any totals.
@@ -705,6 +714,13 @@ impl Jira {
         }
         let avatars = avatars::load(&self.http, &issues, cached_photos).await;
         Ok(Snapshot {
+            freshness: crate::application::workspace::Freshness {
+                reconciled: Some(as_of),
+                worklogs: Some(as_of),
+                metrics: Some(as_of),
+                velocity: Some(as_of),
+                links: Some(as_of),
+            },
             velocity,
             avatars: Some(avatars),
             worklogs: Some(worklogs),

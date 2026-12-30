@@ -255,7 +255,11 @@ export const useTicketTree = () => {
   const ticket =
     report.tickets.find((item) => item.key === key) ?? report.tickets[0];
   const detail = useJiraRead(
-    automatic && key === ticket.key ? snapshot : undefined,
+    automatic &&
+      (key === ticket.key ||
+        snapshot?.deferredComments?.[ticket.key] !== undefined)
+      ? snapshot
+      : undefined,
     { ticket: ticket.key },
   );
   const options = useMemo(

@@ -67,7 +67,11 @@ export const useKpiInputs = (
   const mutation = useSaveScorecard(
     snapshot,
     (inputs: Inputs | null) =>
-      saveKpi(snapshot.scope, snapshot.report.asOf, inputs),
+      saveKpi(
+        snapshot.scope,
+        snapshot.revision ?? snapshot.report.asOf,
+        inputs,
+      ),
     close,
   );
   function submit(event: FormEvent<HTMLFormElement>) {

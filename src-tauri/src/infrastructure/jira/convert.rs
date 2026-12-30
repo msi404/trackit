@@ -306,6 +306,8 @@ pub(super) fn issue(raw: &Value) -> Result<WorkItem> {
         }
     }
     Ok(WorkItem {
+        source_id: raw["id"].as_str().and_then(|id| id.parse().ok()),
+        deferred_comments: None,
         details: None,
         profiles,
         kind: issue_type(fields),

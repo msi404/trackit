@@ -60,6 +60,7 @@ export const useTicketDetail = (ticket: Ticket, initialTab: TicketTab) => {
     sample,
     activityDate,
     unavailable,
+    deferred: snapshot?.deferredComments?.[ticket.key],
     commentGroups: groups.flatMap(({ visit, comments, index }) => {
       const notes = comments.filter((note) => pageNotes.has(note));
       return notes.length ? [{ visit, index, notes }] : [];

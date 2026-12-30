@@ -214,6 +214,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             sample_workspace,
             commands::load_workspace,
+            commands::load_selection,
             commands::connect_jira,
             commands::jira_projects,
             commands::jira_sprints,

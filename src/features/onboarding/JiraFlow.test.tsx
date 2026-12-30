@@ -841,7 +841,7 @@ it("automatically updates stale Jira tickets without clearing the current search
   expect(api.syncJira).not.toHaveBeenCalled();
 });
 
-it("opens cached details immediately, then replaces them and checks the next screen", async () => {
+it("opens cached details immediately and loads only the KPI inputs on demand", async () => {
   const user = renderDesktop(saved);
   const button = await screen.findByRole("button", { name: "View WEB-248" });
   const finish = pendingCheck();
@@ -860,11 +860,9 @@ it("opens cached details immediately, then replaces them and checks the next scr
   await user.keyboard("{Escape}");
   await user.click(await screen.findByRole("link", { name: "KPI Center" }));
   await waitFor(() =>
-    expect(api.refreshJira).toHaveBeenLastCalledWith(
-      scope,
-      fresh.report.asOf,
-      "reconcile",
-    ),
+    expect(api.refreshJira).toHaveBeenLastCalledWith(scope, fresh.report.asOf, {
+      section: "metrics",
+    }),
   );
   expect(api.syncJira).not.toHaveBeenCalled();
 });
@@ -983,7 +981,7 @@ it("clears a failed automatic check after a successful full refresh", async () =
   const user = renderDesktop(saved);
   await screen.findByRole("button", { name: "Retry now" });
   await user.click(screen.getByRole("button", { name: "Refresh from Jira" }));
-  await screen.findByText(/Auto-refresh on/);
+  await screen.findByText(/Checked just now/);
   expect(screen.queryByText(/Cannot reach Jira/)).toBeNull();
   expect(api.refreshJira).toHaveBeenCalledOnce();
 });
@@ -1326,5 +1324,37 @@ it("closes an open sprint menu before closing the dialog with Escape", async () 
   expect(screen.getByRole("dialog")).toBeVisible();
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(api.syncJira).not.toHaveBeenCalled();
+});
+
+it("shares one check across pages and reuses a complete ticket after closing it", async () => {
+  const data = structuredClone(saved);
+  const user = renderDesktop(data);
+  const button = await screen.findByRole("button", { name: "View WEB-248" });
+  const finish = pendingCheck();
+  await user.click(button);
+  await screen.findByRole("status", { name: "Loading description" });
+  const updated = structuredClone(data.snapshots[0]);
+  updated.ticketDetails = {
+    "WEB-248": {
+      description: "Already saved",
+      assignee: null,
+      reporter: null,
+      sprints: [],
+      components: [],
+      originalSeconds: null,
+      spentSeconds: null,
+      remainingSeconds: null,
+      parent: null,
+    },
+  };
+  finish(updated);
+  await screen.findByText("Already saved");
+  await user.keyboard("{Escape}");
+  await user.click(await screen.findByRole("link", { name: "Pending review" }));
+  await user.click(await screen.findByRole("link", { name: "Overview" }));
+  await user.click(await screen.findByRole("button", { name: "View WEB-248" }));
+  await screen.findByText("Already saved");
+  expect(api.refreshJira).toHaveBeenCalledTimes(2);
   expect(api.syncJira).not.toHaveBeenCalled();
 });

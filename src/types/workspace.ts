@@ -218,6 +218,18 @@ const ticketDetailsSchema = z.object({
 });
 export type TicketDetails = z.infer<typeof ticketDetailsSchema>;
 export const snapshotSchema = z.object({
+  revision: z.string().optional(),
+  unloaded: z.boolean().optional(),
+  freshness: z
+    .object({
+      worklogs: z.string().nullish(),
+      metrics: z.string().nullish(),
+      velocity: z.string().nullish(),
+      links: z.string().nullish(),
+      reconciled: z.string().nullish(),
+    })
+    .optional(),
+  deferredComments: z.record(z.string(), z.int().nonnegative()).optional(),
   commentDocuments: z.record(z.string(), jiraDocument).optional(),
   ticketDetails: z.record(z.string(), ticketDetailsSchema).optional(),
   reports: reportsSchema.optional(),

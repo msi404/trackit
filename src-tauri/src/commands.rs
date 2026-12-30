@@ -48,6 +48,10 @@ pub struct Workspace {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotView {
+    unloaded: bool,
+    revision: chrono::DateTime<chrono::Utc>,
+    freshness: workspace::Freshness,
+    deferred_comments: BTreeMap<String, usize>,
     comment_documents: BTreeMap<String, serde_json::Value>,
     ticket_details: BTreeMap<String, workspace::TicketDetails>,
     reports: crate::application::reports::Reports,
@@ -124,7 +128,21 @@ fn analyze_workspace(cache: Option<Cache>, connected_site: Option<String>) -> Re
         workspace.snapshots = cache
             .snapshots
             .into_iter()
-            .map(snapshot_view)
+            .enumerate()
+            .map(|(index, mut s)| {
+                // Only the selection menu and velocity comparison need inactive
+                // scopes on startup. Keep the full encrypted records on disk.
+                if index == 0 {
+                    return snapshot_view(s);
+                }
+                s.issues.clear();
+                s.avatars = None;
+                s.worklogs = None;
+                s.kpi = Default::default();
+                let mut summary = snapshot_view(s)?;
+                summary.unloaded = true;
+                Ok(summary)
+            })
             .collect::<Result<_>>()?;
     }
     Ok(workspace)
@@ -165,8 +183,18 @@ pub(crate) fn snapshot_view(mut snapshot: workspace::Snapshot) -> Result<Snapsho
                 .map(|details| (issue.key.clone(), details))
         })
         .collect();
+    let freshness = snapshot.freshness.clone();
+    let deferred_comments = snapshot
+        .issues
+        .iter()
+        .filter_map(|item| item.deferred_comments.map(|n| (item.key.clone(), n)))
+        .collect();
     let analysis = workspace::analyze(snapshot).map_err(|_| AppError::InvalidResponse)?;
     Ok(SnapshotView {
+        unloaded: false,
+        revision: analysis.report.as_of,
+        freshness,
+        deferred_comments,
         comment_documents,
         ticket_details,
         avatars,
@@ -191,6 +219,29 @@ pub async fn load_workspace(app: AppHandle, state: State<'_, Connection>) -> Res
         credentials::saved()?.map(|auth| auth.site.clone())
     };
     view(store(&app).await?.read().await?, site).await
+}
+
+#[tauri::command]
+pub async fn load_selection(
+    app: AppHandle,
+    state: State<'_, Connection>,
+    scope: Scope,
+) -> Result<SnapshotView> {
+    let active = state.0.lock().await;
+    let cache = store(&app).await?.read().await?.ok_or(AppError::Scope)?;
+    if let Some(client) = active.as_ref()
+        && (client.auth.site != cache.site || client.account_id != cache.account_id)
+    {
+        return Err(AppError::Disconnected);
+    }
+    let saved = cache
+        .snapshots
+        .into_iter()
+        .find(|s| s.scope.same_as(&scope))
+        .ok_or(AppError::Scope)?;
+    tauri::async_runtime::spawn_blocking(move || snapshot_view(saved))
+        .await
+        .map_err(|_| AppError::Analysis)?
 }
 
 #[tauri::command]
@@ -268,20 +319,48 @@ pub async fn refresh_jira(
     if cache.site != client.auth.site || cache.account_id != client.account_id {
         return Err(AppError::Disconnected);
     }
-    let saved = cache
+    let index = cache
         .snapshots
-        .iter_mut()
-        .find(|s| s.scope.same_as(&scope))
+        .iter()
+        .position(|s| s.scope.same_as(&scope))
         .ok_or(AppError::Scope)?;
-    let changed = client.refresh(saved, request).await?;
-    if !changed && saved.as_of == as_of {
+    let check = matches!(request, jira::Refresh::Check);
+    let mut changed = client.refresh(&mut cache.snapshots[index], request).await?;
+    if check && cache.share_details(&scope) {
+        let saved = &mut cache.snapshots[index];
+        saved.freshness.reconciled.get_or_insert(saved.as_of);
+        saved.as_of = chrono::Utc::now();
+        changed = true;
+    }
+    let saved = &cache.snapshots[index];
+    let revision = saved.as_of;
+    // Advance ongoing visits and WIP locally after validation. Keep the
+    // encrypted revision stable for optimistic edits and closed cutoffs.
+    let now = chrono::Utc::now();
+    let advance = check
+        && !changed
+        && !saved.issues.is_empty()
+        && now - revision >= chrono::Duration::minutes(1)
+        && !matches!(
+            saved
+                .scope
+                .sprint
+                .as_ref()
+                .and_then(|s| s.details)
+                .map(|d| d.state),
+            Some(workspace::SprintState::Closed | workspace::SprintState::Future)
+        );
+    if !changed && revision == as_of && !advance {
         return Ok(None);
     }
-    // A screen or ticket refresh never reorders other saved scopes.
-    let snapshot = saved.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || snapshot_view(snapshot))
+    let mut snapshot = saved.clone();
+    if advance {
+        snapshot.as_of = now;
+    }
+    let mut result = tauri::async_runtime::spawn_blocking(move || snapshot_view(snapshot))
         .await
         .map_err(|_| AppError::Analysis)??;
+    result.revision = revision;
     if changed {
         db.save(&cache).await?;
     }
@@ -297,11 +376,6 @@ pub async fn sync_jira(
 ) -> Result<Workspace> {
     let active = state.client().await?;
     let client = active.as_ref().ok_or(AppError::Disconnected)?;
-    let snapshot = client
-        .snapshot(scope, |done, total| {
-            let _ = progress.send(Progress { done, total });
-        })
-        .await?;
     let mut db = store(&app).await?;
     let mut cache = db
         .read()
@@ -312,6 +386,14 @@ pub async fn sync_jira(
             account_id: client.account_id.clone(),
             snapshots: vec![],
         });
+    let notify = |done, total| {
+        let _ = progress.send(Progress { done, total });
+    };
+    let snapshot = if cache.snapshots.iter().any(|s| s.scope.same_as(&scope)) {
+        client.snapshot(scope, notify).await?
+    } else {
+        client.initial(scope, &cache.snapshots, notify).await?
+    };
     cache.update(snapshot);
     db.save(&cache).await?;
     view(Some(cache), Some(client.auth.site.clone())).await

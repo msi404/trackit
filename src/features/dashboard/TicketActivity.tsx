@@ -6,6 +6,7 @@ import Heading from "@atlaskit/heading";
 import SectionMessage from "@atlaskit/section-message";
 import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
 import { EmptyView } from "@/components/EmptyView";
+import { LoadingSection } from "@/components/LoadingSection";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
 import { CloseIcon, MoreIcon } from "@/lib/icons";
 import type { Ticket } from "@/types/workspace";
@@ -38,7 +39,10 @@ const ActivityTools = ({ ticket, model }: Props) => {
       <span className="activity-rule" aria-hidden />
       <SegmentedTabList>
         <Tab>History</Tab>
-        <Tab>Comments{!unavailable && ` (${ticket.comments.length})`}</Tab>
+        <Tab>
+          Comments
+          {!unavailable && ` (${model.deferred ?? ticket.comments.length})`}
+        </Tab>
         <Tab>Linked work items ({ticket.links.length})</Tab>
       </SegmentedTabList>
       <DropdownMenu<HTMLButtonElement>
@@ -142,7 +146,11 @@ const Timeline = ({ ticket, model }: Props) => {
   );
 };
 
-export const TicketActivity = ({ ticket, model }: Props) => {
+export const TicketActivity = ({
+  ticket,
+  model,
+  checking,
+}: Props & { checking?: boolean }) => {
   useActivityEntry(model);
   const {
     activity,
@@ -171,12 +179,23 @@ export const TicketActivity = ({ ticket, model }: Props) => {
             className="w-full min-w-0 scroll-mt-16"
             ref={thread.start}
           >
-            {!unavailable && !ticket.comments.length && (
-              <EmptyView
-                compact
-                kind="comments"
-                header="No visible comments on this ticket."
-              />
+            {model.deferred !== undefined ? (
+              checking ? (
+                <LoadingSection label="Loading comments" />
+              ) : (
+                <p className="py-4">
+                  Refresh from Jira to load these comments.
+                </p>
+              )
+            ) : (
+              !unavailable &&
+              !ticket.comments.length && (
+                <EmptyView
+                  compact
+                  kind="comments"
+                  header="No visible comments on this ticket."
+                />
+              )
             )}
             {commentGroups.map(({ visit, index, notes }) => (
               <div key={index} className="mt-5">
@@ -189,11 +208,13 @@ export const TicketActivity = ({ ticket, model }: Props) => {
                 />
               </div>
             ))}
-            <PageControls
-              {...thread.controls}
-              noun="comment"
-              label="All comments"
-            />
+            {model.deferred === undefined && (
+              <PageControls
+                {...thread.controls}
+                noun="comment"
+                label="All comments"
+              />
+            )}
           </section>
         </TabPanel>
         <TabPanel>

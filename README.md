@@ -35,11 +35,15 @@ Under **How it works**, compare **No visit to Pending** with **An indirect failu
 3. In Trackit, select **Continue with Windows**. In the native Windows prompt, enter your Atlassian account email in **User name** and paste the token into **Password**. Never enter an account password or share a token in chat.
 4. Choose a project and an active sprint with assigned tickets, or select the entire project. On first connection from an imported snapshot, Trackit refreshes that scope. Use **+** for additional scopes. The timestamp shows when the current snapshot was built.
 
-Trackit shows saved data immediately. While connected and visible, it checks the selected sprint or project when you open a report and every minute afterward. Opening a ticket reads its current details, status history and comments. Checks pause while you edit KPI inputs or manage Jira settings. If Jira is unavailable, the last saved snapshot stays visible. **Retry now** reuses your existing connection. Automatic checks retry after 30 seconds following a network failure and resume when connectivity returns. **Reconnect** is reserved for missing or rejected credentials.
+Trackit opens the saved selection first. When connected, it checks the selected project or sprint once a minute while visible and on return to the window. Switching pages reuses a recent check or one already running. **Checked** shows the last successful check. **Syncing** appears only for longer requests. Checks pause while you edit KPI inputs or manage Jira settings.
 
-Background updates read the current list of assigned tickets, reusing complete histories and comments for unchanged revisions. Trackit recalculates sprint metrics and keeps saved corrections. Opening Worklog, KPI Center or Node view also checks team and linked data, as does the next check once a snapshot is 15 minutes old. Use the manual refresh to download all histories and comments again.
+The first import reads assigned tickets and status histories. It reads the full visible discussion for tickets that have visited Pending. Where Jira supplies a comment count, other discussions can wait until you open the ticket. The dialog shows available fields immediately and fills in missing sections. Trackit saves those details in its encrypted workspace for other views and future sessions.
 
-Choose **Jira settings → Refresh automatically from Jira** to turn automatic checks off or on. **Refresh from Jira** forces a full read immediately.
+Automatic checks compare ticket membership, issue IDs, update times and sprint dates. Trackit reloads changed tickets and updates reports from saved evidence. Worklog, Node view, Velocity and the shared Workload and KPI inputs load on demand. Previously used sources are also checked in the background on a separate 15-minute cycle. Existing capacity overrides and KPI corrections are retained.
+
+If Jira is unavailable, the last saved snapshot stays visible. **Retry now** reuses your existing connection. Automatic checks retry after 30 seconds following a network failure and resume when connectivity returns. **Reconnect** is reserved for missing or rejected credentials.
+
+Choose **Jira settings → Refresh automatically from Jira** to turn automatic checks off or on. **Refresh from Jira** forces a full read of the selection, including histories and comments. Use it to load missing sections when automatic checks are off.
 
 The sprint menu shows the last state reported by Jira for each saved sprint. **KPI Center** shows its start, planned end, actual close when available, and the team's Done sub-task count. A planned end date alone never marks a sprint closed. Older snapshots show **Unknown** until Jira supplies the state. The project-wide view has no sprint status.
 

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import {
   connectJira,
   disconnectJira,
+  loadSelection,
   loadWorkspace,
   syncJira,
   workspaceFailure,
@@ -13,7 +14,7 @@ import { useAutoRefresh } from "./useAutoRefresh";
 
 export type Step = "connect" | "choose" | "manage" | "remove";
 
-export function useWorkspace(path: string) {
+export function useWorkspace(path: string, report?: string) {
   // biome-ignore lint/style/noNonNullAssertion: Atlaskit requires a non-null element ref and reads it after the trigger mounts.
   const settingsTrigger = useRef<HTMLButtonElement>(null!);
   const client = useQueryClient();
@@ -69,7 +70,29 @@ export function useWorkspace(path: string) {
       { queryKey: ["jira", "refresh", scope.project.id, scope.sprint?.id] },
       () => true,
     );
-    replace(result);
+    client.setQueryData(
+      ["jira", "refresh", scope.project.id, scope.sprint?.id, "check"],
+      true,
+    );
+    // A manual refresh returns summaries of other scopes. Preserve any
+    // already loaded local views of the same session and revision.
+    const previous = client.getQueryData<WorkspaceData>(workspaceKey);
+    replace({
+      ...result,
+      snapshots: result.snapshots.map((s) =>
+        s.unloaded
+          ? (previous?.snapshots.find(
+              (old) =>
+                !old.unloaded &&
+                old.scope.project.id === s.scope.project.id &&
+                old.scope.sprint?.id === s.scope.sprint?.id &&
+                (old.revision ?? old.report.asOf) ===
+                  (s.revision ?? s.report.asOf),
+            ) ?? s)
+          : s,
+      ),
+    });
+
     show(null);
   }
 
@@ -79,6 +102,7 @@ export function useWorkspace(path: string) {
     data?.connected && !data.sample ? current : undefined,
     !!step || !!busy || editing,
     path,
+    report,
   );
   if (
     !step &&
@@ -122,8 +146,25 @@ export function useWorkspace(path: string) {
     current,
     selected,
     select: (index: number) => {
-      setSelected(index);
-      setError(undefined);
+      const saved = data?.snapshots[index];
+      if (!saved) return;
+      if (!saved.unloaded) {
+        setSelected(index);
+        setError(undefined);
+        return;
+      }
+      void run("Opening saved tickets", async () => {
+        const loaded = await loadSelection(saved.scope);
+        client.setQueryData<WorkspaceData>(
+          workspaceKey,
+          (prev) =>
+            prev && {
+              ...prev,
+              snapshots: prev.snapshots.map((s) => (s === saved ? loaded : s)),
+            },
+        );
+        setSelected(index);
+      });
     },
     step,
     editing,

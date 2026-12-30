@@ -84,6 +84,55 @@ impl Cache {
             .any(|link| link.key == key)
     }
 
+    /// Fill missing sections after confirming membership. A matching key alone
+    /// is insufficient, and sprint-specific observations are never copied.
+    pub fn share_details(&mut self, scope: &Scope) -> bool {
+        let Some(index) = self.snapshots.iter().position(|s| s.scope.same_as(scope)) else {
+            return false;
+        };
+        let (before, rest) = self.snapshots.split_at_mut(index);
+        let (target, after) = rest.split_first_mut().expect("index was found");
+        if target.issues.iter().all(|i| i.details.is_some()) {
+            return false;
+        }
+        let mut sources = BTreeMap::new();
+        for other in before
+            .iter()
+            .chain(after.iter())
+            .filter(|s| s.scope.project.id == scope.project.id)
+        {
+            for item in &other.issues {
+                if let (Some(id), Some(updated), Some(_), Some(_)) =
+                    (item.source_id, item.updated, &item.details, &item.comments)
+                {
+                    sources.insert((id, updated), item);
+                }
+            }
+        }
+        let mut filled = false;
+        for item in target.issues.iter_mut().filter(|i| i.details.is_none()) {
+            if let Some(source) = item
+                .source_id
+                .zip(item.updated)
+                .and_then(|k| sources.get(&k).copied())
+                && item.deferred_comments.is_none_or(|n| {
+                    source
+                        .comments
+                        .as_ref()
+                        .is_some_and(|notes| notes.len() == n)
+                })
+                && item.reuse_evidence(source.clone(), target.as_of)
+            {
+                item.details = source.details.clone();
+                item.deferred_comments = None;
+                item.profiles.reporters = source.profiles.reporters.clone();
+                item.profiles.uploaders = source.profiles.uploaders.clone();
+                filled = true;
+            }
+        }
+        filled
+    }
+
     pub fn update(&mut self, mut snapshot: Snapshot) {
         if let Some(i) = self
             .snapshots
@@ -97,8 +146,21 @@ impl Cache {
     }
 }
 
+/// Independent clocks. Reading a ticket must not postpone team reconciliation.
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Freshness {
+    pub reconciled: Option<DateTime<Utc>>,
+    pub worklogs: Option<DateTime<Utc>>,
+    pub metrics: Option<DateTime<Utc>>,
+    pub velocity: Option<DateTime<Utc>>,
+    pub links: Option<DateTime<Utc>>,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Snapshot {
+    #[serde(default)]
+    pub freshness: Freshness,
     #[serde(default)]
     pub velocity: Option<super::reports::Velocity>,
     // Missing in snapshots saved before profile images were supported.
@@ -186,6 +248,10 @@ pub struct Parent {
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct WorkItem {
     #[serde(default)]
+    pub source_id: Option<u64>,
+    #[serde(default)]
+    pub deferred_comments: Option<usize>,
+    #[serde(default)]
     pub details: Option<TicketDetails>,
     #[serde(default)]
     pub profiles: ProfileRefs,
@@ -215,11 +281,11 @@ impl WorkItem {
 
     pub fn reuse_evidence(&mut self, prior: Self, now: DateTime<Utc>) -> bool {
         if prior.key != self.key
+            || (prior.source_id.is_some() && self.source_id != prior.source_id)
             || prior.updated.is_none()
             || prior.updated != self.updated
             || prior.created != self.created
             || prior.current != self.current
-            || prior.comments.is_none()
             || prior.has_legacy_comments()
             || ordered_history(&prior, now).is_err()
         {
@@ -228,7 +294,7 @@ impl WorkItem {
         self.history = prior.history;
         self.comments = prior.comments;
         self.profiles.comments = prior.profiles.comments;
-        true
+        self.comments.is_some()
     }
 }
 
@@ -317,7 +383,7 @@ pub fn analyze(snapshot: Snapshot) -> Result<Analysis, HistoryError> {
         if snapshot.scope.sprint.is_some() {
             indicators.insert(key.clone(), item.indicators);
         }
-        let missing = item.comments.is_none();
+        let missing = item.comments.is_none() && item.deferred_comments.is_none();
         match normalize(item, snapshot.as_of) {
             Ok(ticket) => {
                 if missing {
@@ -502,6 +568,8 @@ mod tests {
             addressed_to: None,
         };
         let item = WorkItem {
+            source_id: None,
+            deferred_comments: None,
             details: None,
             profiles: Default::default(),
             kind: Default::default(),
@@ -577,6 +645,8 @@ mod tests {
             addressed_to: None,
         };
         let mut work = WorkItem {
+            source_id: None,
+            deferred_comments: None,
             details: None,
             profiles: Default::default(),
             kind: Default::default(),
@@ -598,6 +668,8 @@ mod tests {
         assert!(
             normalize(
                 WorkItem {
+                    source_id: None,
+                    deferred_comments: None,
                     details: None,
                     profiles: Default::default(),
                     kind: Default::default(),

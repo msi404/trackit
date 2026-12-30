@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { JiraSection } from "@/services/workspace";
 import type { Report, Snapshot, Ticket } from "@/types/workspace";
 
 export type TicketTab = "history" | "comments" | "links";
@@ -10,6 +11,7 @@ type DashboardState = {
   editing: boolean;
   setEditing: (value: boolean) => void;
   refreshing: boolean;
+  loadingSection?: JiraSection;
   automatic?: boolean;
   report: Report;
   open: (ticket: Ticket, tab?: TicketTab) => void;

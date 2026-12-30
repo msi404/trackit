@@ -114,7 +114,8 @@ export const TicketTable = ({
   filters: ChartFilters;
   onChange: (filters: ChartFilters) => void;
 }) => {
-  const { open, missingComments } = useDashboard();
+  const { open, missingComments, snapshot } = useDashboard();
+  const counts = snapshot?.deferredComments;
   const unavailable = useMemo(
     () => new Set(missingComments),
     [missingComments],
@@ -133,7 +134,9 @@ export const TicketTable = ({
           </>
         ),
         accessorFn: (ticket) =>
-          unavailable.has(ticket.key) ? undefined : ticket.comments.length,
+          unavailable.has(ticket.key)
+            ? undefined
+            : (counts?.[ticket.key] ?? ticket.comments.length),
         sortingFn: "basic",
         sortDescFirst: true,
         sortUndefined: "last",
@@ -174,7 +177,7 @@ export const TicketTable = ({
         },
       },
     ];
-  }, [unavailable, open]);
+  }, [unavailable, open, counts]);
   const {
     term,
     setTerm,

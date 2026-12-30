@@ -39,7 +39,11 @@ const Capacity = ({
   const save = useSaveScorecard(
     snapshot,
     (hours: number | null) =>
-      saveCapacity(snapshot.scope, snapshot.report.asOf, hours),
+      saveCapacity(
+        snapshot.scope,
+        snapshot.revision ?? snapshot.report.asOf,
+        hours,
+      ),
     () => setDraft(null),
   );
   if (value === null) return null;

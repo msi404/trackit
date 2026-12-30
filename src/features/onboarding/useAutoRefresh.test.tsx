@@ -6,7 +6,7 @@ import {
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import synthetic from "@/fixtures/workspace.json";
-import { refreshJira } from "@/services/workspace";
+import { refreshJira, workspaceKey } from "@/services/workspace";
 import { type Snapshot, workspaceSchema } from "@/types/workspace";
 import { useAutoRefresh } from "./useAutoRefresh";
 
@@ -33,6 +33,13 @@ function setup() {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(snapshot.report.asOf));
   const client = new QueryClient();
+  client.setQueryDefaults(workspaceKey, { gcTime: Infinity });
+  client.setQueryData(workspaceKey, {
+    site: "team.atlassian.net",
+    connected: true,
+    sample: false,
+    snapshots: [snapshot],
+  });
   const hook = renderHook(
     (paused: boolean) => useAutoRefresh(snapshot, paused, "/"),
     {
@@ -115,4 +122,16 @@ it("does not keep polling with rejected credentials", async () => {
   await advance(600_000);
   expect(refreshJira).toHaveBeenCalledOnce();
   expect(result.current.error).toEqual(rejected);
+});
+
+it("coalesces burst focus events with an in-flight check", async () => {
+  vi.mocked(refreshJira).mockResolvedValue(null);
+  setup();
+  await advance(2000);
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await advance(10);
+  expect(refreshJira).toHaveBeenCalledTimes(2);
 });

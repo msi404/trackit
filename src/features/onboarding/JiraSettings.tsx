@@ -239,8 +239,9 @@ const SettingsContent = ({ controller: c, step }: Props & { step: Step }) => {
         <>
           <p>
             Trackit saves Jira snapshots for this Windows user. Automatic
-            refresh checks Jira when you open a screen or ticket and every
-            minute while Trackit is visible.
+            refresh reuses saved data, checks for changes every minute while
+            visible, and loads missing sections when you open them. Turn it off
+            to use only saved data until you refresh manually.
           </p>
           <Checkbox
             id="auto-refresh"

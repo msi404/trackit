@@ -4,6 +4,8 @@ import ModalDialog, { CloseButton } from "@atlaskit/modal-dialog";
 import { FullScreenModalDialog } from "@atlaskit/modal-dialog/full-screen";
 import Tooltip from "@atlaskit/tooltip";
 import { useState } from "react";
+import { LoadingSection } from "@/components/LoadingSection";
+import { SyncNotice } from "@/features/onboarding/RefreshStatus";
 import { Attachments, TicketDescription } from "./TicketDescription";
 import "./ticket.css";
 import { MetricText } from "@atlaskit/primitives/compiled";
@@ -74,7 +76,7 @@ const TicketDetail = ({
             )}
             <IssueTypeIcon item={ticket} />
             <JiraLink issue={ticket.key} label={ticket.key} compact />
-            {checking && <span role="status">Checking Jira…</span>}
+            <SyncNotice active={!!checking} />
           </div>
         </header>
         <div className="ticket-layout" data-collapsed={collapsed}>
@@ -106,6 +108,9 @@ const TicketDetail = ({
                     {errorMessage(refreshError)}
                   </SectionMessage>
                 )}
+                {!details && checking && (
+                  <LoadingSection label="Loading description" />
+                )}
                 {details && (
                   <>
                     <TicketDescription key={ticket.key} details={details} />
@@ -118,7 +123,11 @@ const TicketDetail = ({
                   </>
                 )}
               </div>
-              <TicketActivity ticket={ticket} model={model} />
+              <TicketActivity
+                ticket={ticket}
+                model={model}
+                checking={checking}
+              />
             </div>
           </div>
           <div className="ticket-divider">
@@ -152,6 +161,8 @@ const TicketDetail = ({
                   details={details}
                   sprintName={sprintName}
                 />
+              ) : checking ? (
+                <LoadingSection label="Loading ticket details" />
               ) : (
                 !sample && (
                   <p className="text-xs text-muted-foreground">

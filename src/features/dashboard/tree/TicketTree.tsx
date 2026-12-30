@@ -8,6 +8,7 @@ import {
   useViewport,
 } from "@xyflow/react";
 import type { ReactNode } from "react";
+import { SyncNotice } from "@/features/onboarding/RefreshStatus";
 import { useTicketTree, useTreeExplorer } from "./useTicketTree";
 import "@xyflow/react/base.css";
 import "./tree.css";
@@ -210,11 +211,13 @@ const TicketTree = () => {
             Drag canvas to pan
           </span>
           <span role="status">
-            {detail.isFetching
-              ? "Checking Jira…"
-              : detail.isError
-                ? "Showing saved ticket details."
-                : "Linked work is shown for context."}
+            {detail.isFetching ? (
+              <SyncNotice active />
+            ) : detail.isError ? (
+              "Showing saved ticket details."
+            ) : (
+              "Linked work is shown for context."
+            )}
           </span>
         </div>
       </section>

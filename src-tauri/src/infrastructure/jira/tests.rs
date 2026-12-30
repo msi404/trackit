@@ -253,6 +253,7 @@ async fn detects_sprint_closure_without_ticket_changes_and_preserves_the_planned
     closed["completeDate"] = json!("2026-12-23T11:00:00+03:00");
     raw["fields"]["customfield_999"] = json!([{"id":9,"state":"active"},closed]);
     let mut saved = Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
@@ -308,6 +309,7 @@ async fn automatic_checks_compare_all_personal_keys_and_revisions_without_fetchi
     second["id"] = json!("11");
     second["key"] = json!("WEB-2");
     let mut saved = Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
@@ -384,10 +386,12 @@ async fn opening_a_ticket_updates_only_changed_histories_and_recalculates_the_sp
     old.history = Some(vec![]);
     old.comments = Some(vec![]);
     let mut other = old.clone();
+    other.source_id = Some(11);
     other.key = "WEB-2".into();
     let mut removed = other.clone();
     removed.key = "WEB-3".into();
     let mut saved = Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
@@ -433,7 +437,7 @@ async fn opening_a_ticket_updates_only_changed_histories_and_recalculates_the_sp
         Mock::given(method("GET"))
             .and(path(format!("/issue/10/{suffix}")))
             .respond_with(answer(body))
-            .expect(2)
+            .expect(1)
             .mount(&server)
             .await;
         Mock::given(path(format!("/issue/11/{suffix}")))
@@ -442,6 +446,8 @@ async fn opening_a_ticket_updates_only_changed_histories_and_recalculates_the_sp
             .mount(&server)
             .await;
     }
+    let mut project = saved.clone();
+    project.scope.sprint = None;
     let open = || Refresh::Ticket("WEB-1".into());
     assert!(client.refresh(&mut saved, open()).await.unwrap());
     assert_eq!(saved.issues.len(), 2);
@@ -460,6 +466,7 @@ async fn only_expands_known_links_and_keeps_nested_items_out_of_snapshots() {
         site: client.auth.site.clone(),
         account_id: client.account_id.clone(),
         snapshots: vec![Snapshot {
+            freshness: Default::default(),
             velocity: None,
             avatars: Some(Default::default()),
             worklogs: None,
@@ -717,6 +724,7 @@ async fn sprint_preview_uses_only_personal_history_and_paginated_worklogs() {
     assert_eq!(auto.outside.as_ref().unwrap().before.len(), 1);
     assert!(auto.outside.as_ref().unwrap().after.is_empty());
     let mut cached = Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
@@ -995,6 +1003,7 @@ async fn author_and_assignee_share_a_cached_photo_and_status_does_not_require_pe
     )
     .await;
     let snapshot = Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(images),
         worklogs: None,
@@ -1088,6 +1097,7 @@ async fn failed_comment_page_reports_unavailable_instead_of_a_partial_conversati
         .await;
     let item = fixture(&server).work_item(issue(), None).await.unwrap();
     let analysis = analyze(Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
@@ -1205,6 +1215,7 @@ async fn a_redirect_is_never_followed_and_rate_limits_are_bounded() {
 fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
     let invalid = convert::issue(&issue()).unwrap();
     let s = Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
@@ -1226,6 +1237,7 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
         let mut s = scope();
         s.sprint.as_mut().unwrap().id = id;
         cache.update(Snapshot {
+            freshness: Default::default(),
             velocity: None,
             avatars: Some(Default::default()),
             worklogs: None,
@@ -1245,6 +1257,7 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
     let mut next_scope = scope();
     next_scope.sprint.as_mut().unwrap().id = 1;
     cache.update(Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
@@ -1276,6 +1289,7 @@ fn comment_mentions_preserve_text_and_only_expose_display_ranges() {
         json!({"id":"43","created":"2026-12-21T09:02:00Z","parentId":41,"body":"a@b.test"})
     ]).unwrap());
     let analysis = analyze(Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
@@ -1316,6 +1330,7 @@ fn quoted_reports_and_code_stay_readable_without_overriding_the_actual_request()
         ]}
     })]).unwrap());
     let a = analyze(Snapshot {
+        freshness: Default::default(),
         velocity: None,
         avatars: Some(Default::default()),
         worklogs: None,
@@ -1338,4 +1353,153 @@ fn quoted_reports_and_code_stay_readable_without_overriding_the_actual_request()
         ticket.timeline.visits[0].review.as_ref().unwrap().sources[0].comment_id,
         "47"
     );
+}
+
+#[tokio::test]
+async fn incremental_refresh_downloads_only_two_revisions_and_detects_removal() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let now = Utc::now();
+    let mut rows: Vec<_> = (1..=33)
+        .map(|i| {
+            let mut row = issue();
+            row["id"] = json!(i.to_string());
+            row["key"] = json!(format!("WEB-{i}"));
+            row["fields"]["updated"] = json!("2026-12-19T08:00:00Z");
+            row["fields"]["issuelinks"] = json!([]);
+            row
+        })
+        .collect();
+    let mut saved = Snapshot {
+        scope: scope(),
+        as_of: now,
+        minute_precision: false,
+        velocity: None,
+        worklogs: None,
+        kpi: Default::default(),
+        avatars: Some(Default::default()),
+        freshness: crate::application::workspace::Freshness {
+            reconciled: Some(now),
+            ..Default::default()
+        },
+        issues: rows
+            .iter()
+            .map(|raw| {
+                let mut item = convert::issue(raw).unwrap();
+                item.history = Some(vec![]);
+                item.comments = Some(vec![]);
+                item
+            })
+            .collect(),
+    };
+    for id in [1, 2] {
+        rows[id - 1]["fields"]["updated"] = json!("2026-12-20T08:00:00Z");
+        rows[id - 1]["fields"]["summary"] = json!("Edited in Jira");
+        for (suffix, field) in [("changelog", "values"), ("comment", "comments")] {
+            Mock::given(path(format!("/issue/{id}/{suffix}")))
+                .respond_with(answer(json!({"total":0,(field):[]})))
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
+    }
+    Mock::given(path("/field"))
+        .respond_with(answer(json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/search/jql"))
+        .and(query_param("fields", "assignee,updated"))
+        .respond_with(answer(json!({"isLast":true,"issues":rows})))
+        .expect(2)
+        .mount(&server)
+        .await;
+    Mock::given(path("/search/jql"))
+        .and(query_param(
+            "jql",
+            "project = 101 AND assignee = currentUser() AND sprint = 7 AND key in (WEB-1,WEB-2)",
+        ))
+        .respond_with(answer(json!({"isLast":true,"issues":&rows[..2]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(client.refresh(&mut saved, Refresh::Check).await.unwrap());
+    assert_eq!(saved.issues.len(), 33);
+    assert_eq!(
+        saved
+            .issues
+            .iter()
+            .filter(|i| i.title == "Edited in Jira")
+            .count(),
+        2
+    );
+    assert!(!client.refresh(&mut saved, Refresh::Check).await.unwrap());
+    assert_eq!(saved.freshness.reconciled, Some(now));
+    assert_eq!(server.received_requests().await.unwrap().len(), 8);
+    server.verify().await;
+    server.reset().await;
+    Mock::given(path("/search/jql"))
+        .and(query_param("fields", "assignee,updated"))
+        .respond_with(answer(json!({"isLast":true,"issues":&rows[1..]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(client.refresh(&mut saved, Refresh::Check).await.unwrap());
+    assert_eq!(saved.issues.len(), 32);
+    assert!(!saved.issues.iter().any(|i| i.key == "WEB-1"));
+}
+
+#[tokio::test]
+async fn opening_missing_details_reuses_saved_history_and_only_reads_comments_once() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let mut raw = issue();
+    raw["fields"]["updated"] = json!("2026-12-23T08:00:00Z");
+    raw["fields"]["issuelinks"] = json!([]);
+    raw["fields"]["comment"] = json!({"total":1});
+    Mock::given(path("/field"))
+        .respond_with(answer(json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/search/jql"))
+        .respond_with(answer(json!({"isLast":true,"issues":[raw]})))
+        .expect(3)
+        .mount(&server)
+        .await;
+    Mock::given(path("/issue/10/changelog"))
+        .respond_with(answer(json!({"total":0,"values":[]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/issue/10/comment")).respond_with(answer(json!({"total":1,"comments":[{"id":"81","body":"Visible note","created":"2026-12-19T08:00:00Z"}]}))).expect(1).mount(&server).await;
+    let mut saved = client.initial(scope(), &[], |_, _| {}).await.unwrap();
+    assert_eq!(saved.issues[0].deferred_comments, Some(1));
+    assert!(
+        saved.issues[0].details.is_none()
+            && saved.worklogs.is_none()
+            && saved.kpi.observed.is_none()
+    );
+    let mut project = saved.clone();
+    project.scope.sprint = None;
+    let open = || Refresh::Ticket("WEB-1".into());
+    assert!(client.refresh(&mut saved, open()).await.unwrap());
+    assert!(saved.issues[0].details.is_some());
+    let mut restored: Snapshot =
+        serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+    assert_eq!(restored.issues[0].comments.as_ref().unwrap()[0].id, "81");
+    assert!(!client.refresh(&mut restored, open()).await.unwrap());
+    let selection = project.scope.clone();
+    let mut cache = Cache {
+        site: client.auth.site.clone(),
+        account_id: client.account_id.clone(),
+        snapshots: vec![project, restored],
+    };
+    cache.snapshots[0].issues[0].source_id = Some(99);
+    assert!(!cache.share_details(&selection));
+    cache.snapshots[0].issues[0].source_id = Some(10);
+    assert!(cache.share_details(&selection));
+    assert!(cache.snapshots[0].issues[0].details.is_some());
+    assert_eq!(cache.snapshots[0].issues[0].deferred_comments, None);
+    assert!(!cache.share_details(&selection));
 }

@@ -10,6 +10,7 @@ import {
 } from "@atlaskit/side-nav-items/menu-section";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EmptyView } from "@/components/EmptyView";
+import { LoadingSection } from "@/components/LoadingSection";
 import { InsightsIcon } from "@/lib/icons";
 import type { Reports } from "@/types/reports";
 import type { Snapshot } from "@/types/workspace";
@@ -74,7 +75,7 @@ const ReportsPanel = () => {
       replace: true,
     });
   };
-  const { snapshot } = useDashboard();
+  const { snapshot, loadingSection } = useDashboard();
   const data = snapshot?.reports;
   const sprint = name === "Sprint report";
   const unavailable = (
@@ -136,7 +137,14 @@ const ReportsPanel = () => {
             {snapshot.excluded.length > 0 && " · Partial history coverage"}
           </p>
         )}
-        {name === "Sprint report" ? (
+        {(name === "Workload report" &&
+          loadingSection === "metrics" &&
+          !snapshot?.kpi?.observed?.automatic?.workload) ||
+        (name === "Velocity chart" &&
+          loadingSection === "velocity" &&
+          !data?.velocity) ? (
+          <LoadingSection label="Loading sprint data" />
+        ) : name === "Sprint report" ? (
           <SprintInsights />
         ) : snapshot && data ? (
           <ReportBody key={name} name={name} snapshot={snapshot} data={data} />
