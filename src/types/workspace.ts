@@ -33,6 +33,7 @@ const comment = z.object({
 });
 const visit = total.extend({
   at: timestamp,
+  exceedsDay: z.boolean().optional(),
   ongoing: z.boolean(),
   completed: z.boolean(),
   reason: reason.nullable(),

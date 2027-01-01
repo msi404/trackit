@@ -50,6 +50,8 @@ struct Interval {
     completed: bool,
     at: DateTime<Utc>,
     elapsed_ms: i64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    exceeds_day: bool,
     ongoing: bool,
     reason: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -182,6 +184,7 @@ impl From<Comment> for Evidence {
 
 impl From<Visit> for Interval {
     fn from(visit: Visit) -> Self {
+        let exceeds_day = visit.exceeds_day();
         let event = visit.event;
         let reason = visit
             .review
@@ -193,6 +196,7 @@ impl From<Visit> for Interval {
             status: status_label(event.status),
             at: event.at,
             elapsed_ms: visit.elapsed_ms,
+            exceeds_day,
             ongoing: visit.ongoing,
             reason,
             explanation: review.explanation,
@@ -254,6 +258,29 @@ mod tests {
     use crate::domain::{Event, timeline};
     use chrono::Duration;
     use serde::Deserialize;
+
+    #[test]
+    fn marks_only_the_individual_visit_that_exceeds_a_day() {
+        let start = DateTime::UNIX_EPOCH;
+        let history = timeline(
+            vec![
+                Event {
+                    at: start,
+                    status: Status::Pending,
+                },
+                Event {
+                    at: start + Duration::days(1),
+                    status: Status::InQa,
+                },
+            ],
+            start + Duration::hours(49),
+        )
+        .unwrap();
+        let intervals: Vec<_> = history.visits.into_iter().map(Interval::from).collect();
+        let visits = serde_json::to_value(intervals).unwrap();
+        assert!(visits[0].get("exceedsDay").is_none());
+        assert_eq!(visits[1]["exceedsDay"], true);
+    }
 
     #[derive(Deserialize)]
     struct Example {

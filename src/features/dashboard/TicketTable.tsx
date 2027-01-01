@@ -26,6 +26,7 @@ import { IssueTypeIcon } from "./IssueTypeIcon";
 import { PageControls } from "./Pagination";
 import { StatusBar, VisitBadge } from "./Status";
 import { TicketFilters } from "./TicketFilters";
+import { overDayField } from "./useTicketFilters";
 import { useTicketTable } from "./useTicketTable";
 
 const LinkedWorkButton = ({ ticket }: { ticket: Ticket }) => {
@@ -280,6 +281,7 @@ export const TicketTable = ({
               }
             >
               {item.field === "Issue type" && "Type · "}
+              {item.field === overDayField && "Over 24h in "}
               {item.value}
             </Button>
           ))}

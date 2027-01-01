@@ -56,7 +56,7 @@ export const TicketFilters = ({
                   {...option(field, value)}
                   shouldTitleWrap
                 >
-                  {field === "Issue type" ? (
+                  {field === "Issue type" && ticket ? (
                     <span className="flex items-center gap-2">
                       <span aria-hidden>
                         <IssueTypeIcon item={ticket} />

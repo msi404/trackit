@@ -8,8 +8,18 @@ const fields = [
   "Comments",
   "Pending history",
 ] as const;
+export const overDayField = "Over 24h in one visit";
+const overDayStatuses = [
+  "Progress review",
+  "In QA",
+  "Ready for QA",
+  "Pending",
+] as const;
 type Field = (typeof fields)[number];
-export type TicketFilter = { field: Field; value: string };
+export type TicketFilter = {
+  field: Field | typeof overDayField;
+  value: string;
+};
 
 function valueFor(field: Field, ticket: Ticket, missing: Set<string>) {
   switch (field) {
@@ -31,6 +41,11 @@ export function ticketFilterPredicate(
   selected: TicketFilter[],
   missing: Set<string>,
 ) {
+  const statuses = new Set(
+    selected
+      .filter((item) => item.field === overDayField)
+      .map((item) => item.value.toLowerCase()),
+  );
   const active = fields
     .map((field) => ({
       field,
@@ -40,6 +55,10 @@ export function ticketFilterPredicate(
     }))
     .filter(({ values }) => values.length);
   return (ticket: Ticket) =>
+    (!statuses.size ||
+      ticket.visits.some(
+        (visit) => visit.exceedsDay && statuses.has(visit.status.toLowerCase()),
+      )) &&
     active.every(({ field, values }) =>
       values.includes(valueFor(field, ticket, missing)),
     );
@@ -52,8 +71,12 @@ export const useTicketFilters = (
   onChange: (filters: TicketFilter[]) => void,
 ) => {
   const groups = useMemo(
-    () =>
-      fields.map((field) => {
+    () => [
+      {
+        field: overDayField,
+        options: overDayStatuses.map((status) => [status, undefined] as const),
+      } as const,
+      ...fields.map((field) => {
         const examples = new Map(
           tickets.map((t) => [valueFor(field, t, missing), t]),
         );
@@ -62,10 +85,11 @@ export const useTicketFilters = (
           options: [...examples].sort(([a], [b]) => a.localeCompare(b)),
         };
       }),
+    ],
     [tickets, missing],
   );
 
-  const option = (field: Field, value: string) => {
+  const option = (field: TicketFilter["field"], value: string) => {
     const active = selected.find(
       (item) => item.field === field && item.value === value,
     );

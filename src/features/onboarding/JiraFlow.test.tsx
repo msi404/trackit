@@ -619,6 +619,47 @@ it("uses Windows sign-in, then selects a project and sprint without sending a to
   expect(screen.queryByText("Sample data")).toBeNull();
 });
 
+async function toggleTicketFilter(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) {
+  await user.click(await screen.findByRole("button", { name: /^Filters/ }));
+  await user.click(await screen.findByRole("menuitemcheckbox", { name }));
+  await user.keyboard("{Escape}");
+}
+
+it("matches any selected status over 24h even after a ticket moves on", async () => {
+  const data = structuredClone(saved);
+  const { tickets } = data.snapshots[0].report;
+  const longVisit = { elapsedMs: 25 * 3_600_000, exceedsDay: true };
+  Object.assign(tickets[0].visits[1], longVisit, { status: "Progress Review" });
+  Object.assign(tickets[0].visits[3], longVisit);
+  Object.assign(tickets[1].visits[1], longVisit);
+  Object.assign(tickets[2].visits[3], longVisit);
+  Object.assign(tickets[4].visits[2], longVisit);
+  Object.assign(tickets[5].visits[4], longVisit);
+  const user = renderDesktop(data);
+  await toggleTicketFilter(user, "Progress review");
+  const table = within(screen.getByRole("table", { name: "Tickets" }));
+  expect(table.getByText(tickets[0].key)).toBeVisible();
+  expect(table.getAllByRole("row")).toHaveLength(2);
+  await toggleTicketFilter(user, "In QA");
+  await toggleTicketFilter(user, "Ready for QA");
+  await toggleTicketFilter(user, "Pending");
+  expect(table.getAllByRole("row")).toHaveLength(5);
+  expect(table.queryByText(tickets[1].key)).toBeNull();
+  await user.click(
+    screen.getByRole("button", {
+      name: "Remove Over 24h in one visit filter Pending",
+    }),
+  );
+  expect(table.queryByText(tickets[5].key)).toBeNull();
+  await user.type(screen.getByRole("searchbox"), tickets[5].key);
+  expect(screen.getByText("No matching tickets")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(table.getAllByRole("row")).toHaveLength(tickets.length + 1);
+});
+
 it("combines ticket filters across pages and distinguishes unavailable comments from zero", async () => {
   const data = structuredClone(saved);
   const snapshot = data.snapshots[0];
@@ -633,17 +674,12 @@ it("combines ticket filters across pages and distinguishes unavailable comments 
   snapshot.missingComments = ["FILTER-11"];
   const user = renderDesktop(data);
   await user.click(await screen.findByRole("button", { name: "Next Page" }));
-  const toggle = async (name: string) => {
-    await user.click(screen.getByRole("button", { name: /^Filters/ }));
-    await user.click(await screen.findByRole("menuitemcheckbox", { name }));
-    await user.keyboard("{Escape}");
-  };
-  await toggle("Bug");
+  await toggleTicketFilter(user, "Bug");
   expect(await screen.findByText("1–2 of 2 tickets")).toBeVisible();
-  await toggle("No comments");
+  await toggleTicketFilter(user, "No comments");
   expect(screen.getByText("1–1 of 1 ticket")).toBeVisible();
   expect(screen.getByText("FILTER-12")).toBeVisible();
-  await toggle("Comments unavailable");
+  await toggleTicketFilter(user, "Comments unavailable");
   expect(screen.getByText("1–2 of 2 tickets")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(screen.getByText("1–10 of 12 tickets")).toBeVisible();

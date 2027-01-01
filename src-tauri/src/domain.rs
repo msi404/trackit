@@ -112,6 +112,12 @@ pub struct Visit {
     pub ongoing: bool,
 }
 
+impl Visit {
+    pub fn exceeds_day(&self) -> bool {
+        self.elapsed_ms > chrono::Duration::days(1).num_milliseconds()
+    }
+}
+
 pub struct Timeline {
     pub visits: Vec<Visit>,
     pub totals_ms: BTreeMap<Status, i64>,
@@ -185,6 +191,33 @@ mod tests {
         assert_eq!(report.totals_ms[&Pending], 30 * 60_000);
         assert_eq!(report.visits.len(), 3);
         assert!(report.visits[2].ongoing);
+    }
+
+    #[test]
+    fn requires_one_continuous_visit_strictly_over_24_hours() {
+        let review = Other("Progress Review".into());
+        let history = timeline(
+            vec![
+                event(InQa, 0),
+                event(Pending, 15 * 60),
+                event(InQa, 39 * 60),
+                event(ReadyForQa, 51 * 60),
+                event(review.clone(), 76 * 60),
+            ],
+            event(Done, 100 * 60).at + Duration::milliseconds(1),
+        )
+        .unwrap();
+        assert_eq!(
+            history.totals_ms[&InQa],
+            Duration::hours(27).num_milliseconds()
+        );
+        let matches: Vec<_> = history
+            .visits
+            .iter()
+            .filter(|v| v.exceeds_day())
+            .map(|v| &v.event.status)
+            .collect();
+        assert_eq!(matches, vec![&ReadyForQa, &review]);
     }
 
     #[test]

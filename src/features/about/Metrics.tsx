@@ -137,6 +137,12 @@ export const TimeGuide = () => {
             status on the chart to find every ticket that spent time there,
             including tickets that have since moved on.
           </p>
+          <p>
+            In <strong>Filters</strong>, use{" "}
+            <strong>Over 24h in one visit</strong> to find tickets that spent
+            more than a day continuously in any selected status. Two separate QA
+            visits of 15 and 12 hours do not qualify.
+          </p>
         </div>
       </section>
       <section className="panel guide-card">
