@@ -27,7 +27,7 @@ const returnEvents = z.array(
     at: z.iso.datetime(),
     from: z.string(),
     to: z.string(),
-    kind: z.enum(["Review", "Qa", "Environment"]),
+    kind: z.enum(["Review", "Qa", "Environment", "ToDo"]),
   }),
 );
 const load = z.object({

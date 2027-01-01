@@ -168,7 +168,7 @@ pub struct Snapshot {
     pub avatars: Option<BTreeMap<String, String>>,
     #[serde(default)]
     pub worklogs: Option<super::worklog::Worklogs>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "super::kpi::SprintData::restore")]
     pub kpi: super::kpi::SprintData,
     pub scope: Scope,
     pub as_of: DateTime<Utc>,

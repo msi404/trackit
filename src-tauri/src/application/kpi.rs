@@ -104,6 +104,22 @@ pub struct Scorecard {
 }
 
 impl SprintData {
+    pub fn restore<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut saved = Self::deserialize(deserializer)?;
+        if let Some(auto) = saved.observed.as_mut().and_then(|o| o.automatic.as_mut())
+            && let Some((previous, current)) = auto.restore_returns()
+            && let Some(draft) = &mut saved.draft
+            && let Some(count) = draft.qa_returns
+        {
+            if count == previous {
+                draft.qa_returns = Some(current);
+            } else {
+                saved.needs_review = true;
+            }
+        }
+        Ok(saved)
+    }
+
     fn baseline(&self) -> Inputs {
         let mut inputs = Inputs::default();
         if let Some(o) = &self.observed {
@@ -191,6 +207,88 @@ impl SprintData {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn to_do_moves_remain_visible_without_reducing_quality() {
+        use automatic::{Automatic, Return};
+        let at = chrono::DateTime::UNIX_EPOCH;
+        let mut observed = Observed::default();
+        let mut returns = vec![];
+        for from in ["Ready for QA", "In QA", "Done"] {
+            observed.record(from, Some(true), Some("Sub-task"), "To Do");
+            let event = Return::transition(from, at, from, " TO DO ", false).unwrap();
+            assert_eq!(serde_json::to_value(&event).unwrap()["kind"], "ToDo");
+            returns.push(event);
+        }
+        returns.push(Return::transition("QA-1", at, "In QA", "Pending", true).unwrap());
+        observed.automatic = Some(Automatic {
+            returns: Some(returns),
+            ..Default::default()
+        });
+        let mut data = SprintData {
+            observed: Some(observed),
+            ..Default::default()
+        };
+        let card = data.scorecard(None).unwrap();
+        assert_eq!(card.inputs.qa_returns, Some(0));
+        assert_eq!(card.metrics[1].percent, Some(100.0));
+
+        let auto = data.observed.as_mut().unwrap().automatic.as_mut().unwrap();
+        let events = auto.returns.as_mut().unwrap();
+        events.push(Return::transition("QA-1", at, "In QA", "Pending", false).unwrap());
+        events.push(Return::transition("QA-2", at, "Progress review", "Pending", false).unwrap());
+        let card = data.scorecard(None).unwrap();
+        assert_eq!(
+            (card.inputs.qa_returns, card.inputs.review_returns),
+            (Some(1), Some(1))
+        );
+        assert_eq!(card.metrics[1].percent, Some(60.0));
+    }
+
+    #[test]
+    fn restores_old_to_do_returns_before_scoring_and_preserves_manual_counts() {
+        use crate::application::workspace::Snapshot;
+        use serde_json::json;
+        let event = json!({"key":"QA-1","at":"2026-12-20T10:00:00Z","from":"In QA","to":"To Do","kind":"Qa"});
+        let mut pending = event.clone();
+        pending["to"] = json!("Pending");
+        let mut saved = json!({
+            "scope":{"project":{"key":"QA","id":"1","name":"Example"},"sprint":{"id":1,"name":"Sprint 1"}},
+            "as_of":"2026-12-21T10:00:00Z","minute_precision":false,"issues":[],
+            "kpi":{
+                "observed":{
+                    "subtasks":["QA-1"],"done":[],"bugs":[],"unknown":[],
+                    "automatic":{
+                        "returns":[event,pending],"outside":{"before":[event],"after":[]},
+                        "findings":[],"untagged":[],"defectsComplete":true,"gaps":[]
+                    }
+                },
+                "needs_review":false
+            }
+        });
+        let load = |value| {
+            serde_json::from_value::<Snapshot>(value)
+                .unwrap()
+                .scorecard()
+                .unwrap()
+        };
+        let card = load(saved.clone());
+        assert_eq!(card.inputs.qa_returns, Some(1));
+        let auto = serde_json::to_value(card.observed.unwrap().automatic.unwrap()).unwrap();
+        assert_eq!(auto["returns"][0]["kind"], "ToDo");
+        assert_eq!(auto["outside"]["before"][0]["kind"], "ToDo");
+        saved["kpi"]["draft"] = json!({"qaReturns":2,"pm":90});
+        let card = load(saved.clone());
+        assert_eq!(card.inputs.qa_returns, Some(1));
+        assert_eq!(card.inputs.pm, Some(90.0));
+        assert!(!card.needs_review);
+        saved["kpi"]["draft"]["qaReturns"] = json!(4);
+        let card = load(saved);
+        assert_eq!(card.baseline.qa_returns, Some(1));
+        assert_eq!(card.inputs.qa_returns, Some(4));
+        assert!(card.needs_review);
+    }
+
     #[test]
     fn capacity_survives_refresh_without_a_score_override() {
         let prior = SprintData {

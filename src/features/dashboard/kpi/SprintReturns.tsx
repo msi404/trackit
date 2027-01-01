@@ -7,6 +7,20 @@ import type { SprintEvidence } from "@/types/kpi";
 import { useDashboard } from "../context";
 import { PagedList } from "../Pagination";
 
+type ReturnEvent = NonNullable<SprintEvidence["returns"]>[number];
+const returnLabels = {
+  Review: { text: "Code review", appearance: "information" },
+  Qa: { text: "QA", appearance: "information" },
+  Environment: { text: "Environment · excluded", appearance: "neutral" },
+  ToDo: { text: "To Do · excluded", appearance: "neutral" },
+} as const satisfies Record<
+  ReturnEvent["kind"],
+  {
+    text: string;
+    appearance: "information" | "neutral";
+  }
+>;
+
 export const SprintReturns = ({ evidence }: { evidence: SprintEvidence }) => {
   const { report, activityDate } = useDashboard();
   const { start, through, returns, outside } = evidence;
@@ -59,7 +73,7 @@ const ReturnList = ({
   events,
   outside = false,
 }: {
-  events: NonNullable<SprintEvidence["returns"]>;
+  events: ReturnEvent[];
   outside?: boolean;
 }) => {
   const { report, open, activityDate } = useDashboard();
@@ -82,6 +96,7 @@ const ReturnList = ({
         {(page, offset) =>
           page.map((event, index) => {
             const ticket = tickets.get(event.key);
+            const label = returnLabels[event.kind];
             return (
               <div
                 // Simultaneous visits can have identical transition data. Keep their source order.
@@ -101,17 +116,7 @@ const ReturnList = ({
                 ) : (
                   event.key
                 )}
-                <Lozenge
-                  appearance={
-                    event.kind === "Environment" ? "neutral" : "information"
-                  }
-                >
-                  {event.kind === "Environment"
-                    ? "Environment · excluded"
-                    : event.kind === "Qa"
-                      ? "QA"
-                      : "Code review"}
-                </Lozenge>
+                <Lozenge appearance={label.appearance}>{label.text}</Lozenge>
                 <span>
                   {event.from} → {event.to}
                 </span>

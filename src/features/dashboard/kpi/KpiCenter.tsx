@@ -330,7 +330,7 @@ const KpiCenter = () => {
       {card.needsReview && (
         <SectionMessage
           appearance="warning"
-          title="This sprint has been refreshed"
+          title="Review saved KPI corrections"
         >
           Saved corrections were retained. Review them against the latest Jira
           counts.
@@ -385,7 +385,7 @@ const KpiCenter = () => {
       {rules && (
         <section className="panel space-y-2 p-5 text-[13px]">
           <Heading as="h2" size="small">
-            Developer sprint rules · December 2026 draft
+            Developer sprint rules · December 2026 draft with a To Do exception
           </Heading>
           <p>
             Achievement and team success use Done divided by assigned sub-tasks.
@@ -394,10 +394,9 @@ const KpiCenter = () => {
           </p>
           <p>
             Quality = sub-tasks ÷ (sub-tasks + code review returns + QA
-            returns). The Returns tab opens on the selected sprint. Earlier and
-            later transitions on those sub-tasks are available separately. QA
-            returns with an explicit environment reason are excluded
-            automatically.
+            returns). Only returns during the selected sprint count. Trackit
+            excludes moves to To Do and QA returns with an explicit environment
+            reason. You can still see these moves in the Returns tab.
           </p>
           <p>
             Bug score = 100 minus the percentage of bugs per sub-task, floored

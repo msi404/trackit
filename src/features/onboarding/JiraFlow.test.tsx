@@ -490,6 +490,23 @@ it("separates earlier returns from an empty sprint and opens the right ticket", 
   expect(api.syncJira).not.toHaveBeenCalled();
 }, 20000);
 
+it("shows excluded To Do moves separately from the QA count", async () => {
+  const data = structuredClone(saved);
+  const card = scorecardSchema.parse(cards[0]);
+  const events = card.observed!.automatic!.returns!;
+  events.push({ ...events[0], to: "To Do", kind: "ToDo" });
+  data.snapshots[0].kpi = scorecardSchema.parse(card);
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("link", { name: "KPI Center" }));
+  await user.click(await screen.findByRole("tab", { name: "Returns (5)" }));
+  expect(screen.getByText("In QA → To Do")).toBeVisible();
+  expect(screen.getByText("To Do · excluded")).toBeVisible();
+  expect(screen.getByText(/4 QA returns this sprint/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Review inputs" }));
+  expect(await screen.findByLabelText("QA returns")).toHaveValue(4);
+  expect(screen.getByText(/Exclude moves to To Do/)).toBeVisible();
+});
+
 it("saves a sprint draft without coercing a missing assessment to zero", async () => {
   const data = structuredClone(saved);
   const card = scorecardSchema.parse(cards[0]);

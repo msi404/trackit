@@ -20,7 +20,7 @@ export const groups = [
       ["reviewReturns", "Code review returns"],
       ["qaReturns", "QA returns"],
     ],
-    help: "Count Progress review → In Development or Pending, and Ready for QA, In QA or Done → Pending or To Do. Exclude environment returns only when documented by the tester.",
+    help: "Count Progress review → In Development or Pending, and Ready for QA, In QA or Done → Pending. Exclude moves to To Do and QA returns the tester documented as environment-related.",
   },
   {
     title: "Team sprint success",

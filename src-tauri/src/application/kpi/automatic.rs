@@ -65,6 +65,7 @@ enum ReturnKind {
     Review,
     Qa,
     Environment,
+    ToDo,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -163,6 +164,24 @@ impl Observed {
     }
 }
 
+impl ReturnKind {
+    fn classify(from: &str, to: &str, environment: bool) -> Option<Self> {
+        match (
+            from.trim().to_ascii_lowercase().as_str(),
+            to.trim().to_ascii_lowercase().as_str(),
+        ) {
+            ("progress review", "in development" | "pending") => Some(Self::Review),
+            ("ready for qa" | "in qa" | "done", "to do") => Some(Self::ToDo),
+            ("ready for qa" | "in qa" | "done", "pending") => Some(if environment {
+                Self::Environment
+            } else {
+                Self::Qa
+            }),
+            _ => None,
+        }
+    }
+}
+
 impl Return {
     pub fn transition(
         key: &str,
@@ -171,20 +190,7 @@ impl Return {
         to: &str,
         environment: bool,
     ) -> Option<Self> {
-        let kind = match (
-            from.trim().to_ascii_lowercase().as_str(),
-            to.trim().to_ascii_lowercase().as_str(),
-        ) {
-            ("progress review", "in development" | "pending") => ReturnKind::Review,
-            ("ready for qa" | "in qa" | "done", "pending" | "to do") => {
-                if environment {
-                    ReturnKind::Environment
-                } else {
-                    ReturnKind::Qa
-                }
-            }
-            _ => return None,
-        };
+        let kind = ReturnKind::classify(from, to, environment)?;
         Some(Self {
             key: key.into(),
             at,
@@ -213,15 +219,38 @@ pub fn finding_marker(name: &str) -> bool {
 }
 
 impl Automatic {
+    fn count(events: &[Return], kind: ReturnKind) -> u32 {
+        events.iter().filter(|event| event.kind == kind).count() as u32
+    }
+
+    // Old snapshots included moves to To Do in the automatic QA count.
+    // Reclassify the evidence before comparing saved inputs with that count.
+    pub(super) fn restore_returns(&mut self) -> Option<(u32, u32)> {
+        let events = self.returns.as_mut()?;
+        let previous = Self::count(events, ReturnKind::Qa);
+        let outside = self
+            .outside
+            .iter_mut()
+            .flat_map(|o| o.before.iter_mut().chain(&mut o.after));
+        for event in events.iter_mut().chain(outside) {
+            if matches!(event.kind, ReturnKind::Qa | ReturnKind::Environment)
+                && let Some(ReturnKind::ToDo) = ReturnKind::classify(&event.from, &event.to, false)
+            {
+                event.kind = ReturnKind::ToDo;
+            }
+        }
+        let current = Self::count(events, ReturnKind::Qa);
+        (previous != current).then_some((previous, current))
+    }
+
     pub fn populate(&self, inputs: &mut Inputs) {
         if let Some(team) = self.team.filter(|v| v.total > 0) {
             inputs.team_done = Some(team.done);
             inputs.team_total = Some(team.total);
         }
         if let Some(returns) = &self.returns {
-            let count = |kind| Some(returns.iter().filter(|r| r.kind == kind).count() as u32);
-            inputs.review_returns = count(ReturnKind::Review);
-            inputs.qa_returns = count(ReturnKind::Qa);
+            inputs.review_returns = Some(Self::count(returns, ReturnKind::Review));
+            inputs.qa_returns = Some(Self::count(returns, ReturnKind::Qa));
         }
         if let Some(calendar) = &self.calendar
             && !calendar.days.is_empty()
