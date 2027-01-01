@@ -24,6 +24,22 @@ describe("elapsed time display", () => {
     expect(duration(30 * day, "Auto")).toBe("1mo");
   });
 
+  it("breaks elapsed time into whole days, hours and minutes before rounding", () => {
+    expect(duration(53 * hour, "Precise")).toBe("2d and 5h");
+    const elapsed = 2 * day + hour + 12 * minute;
+    expect(duration(elapsed, "Days")).toBe("2.05d");
+    expect(duration(elapsed, "Precise")).toBe("2d, 1h, and 12m");
+    expect(duration(elapsed - 1, "Precise")).toBe("2d, 1h, and 11m");
+  });
+
+  it("omits empty units and keeps short durations visible in Precise", () => {
+    expect(duration(0, "Precise")).toBe("0m");
+    expect(duration(1, "Precise")).toBe("<1m");
+    expect(duration(day - 1, "Precise")).toBe("23h and 59m");
+    expect(duration(day, "Precise")).toBe("1d");
+    expect(duration(30 * day + minute, "Precise")).toBe("30d and 1m");
+  });
+
   it("keeps tiny nonzero durations distinct from zero", () => {
     expect(duration(minute, "Months")).toBe("<0.01mo");
     expect(duration(0, "Months")).toBe("0mo");

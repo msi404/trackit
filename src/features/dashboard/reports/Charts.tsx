@@ -294,7 +294,11 @@ export const ControlChart = memo(
                 if (ticket) open(ticket);
               }}
             />
-            <YAxis {...axis} tickFormatter={pretty} width={78} />
+            <YAxis
+              {...axis}
+              tickFormatter={pretty}
+              width={unit === "Precise" ? "auto" : 78}
+            />
             <Tooltip
               contentStyle={tooltip}
               isAnimationActive={false}

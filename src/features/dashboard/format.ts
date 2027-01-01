@@ -32,7 +32,14 @@ export const reasonColors: Record<Reason, string> = {
   Uncategorized: token("color.chart.neutral", "#98a4ba"),
 };
 
-export const timeUnits = ["Auto", "Hours", "Days", "Weeks", "Months"] as const;
+export const timeUnits = [
+  "Auto",
+  "Precise",
+  "Hours",
+  "Days",
+  "Weeks",
+  "Months",
+] as const;
 export type TimeUnit = (typeof timeUnits)[number];
 
 const day = 24 * 60 * 60 * 1000;
@@ -42,6 +49,7 @@ const scales = {
   Months: { size: 30 * day, suffix: "mo" },
 };
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const preciseList = new Intl.ListFormat("en-US");
 
 export function duration(ms: number, unit: TimeUnit) {
   if (unit === "Auto") {
@@ -54,7 +62,7 @@ export function duration(ms: number, unit: TimeUnit) {
             ? "Days"
             : "Hours";
   }
-  if (unit !== "Hours") {
+  if (unit !== "Hours" && unit !== "Precise") {
     const { size, suffix } = scales[unit];
     const value = ms / size;
     return (
@@ -63,11 +71,15 @@ export function duration(ms: number, unit: TimeUnit) {
   }
   if (ms > 0 && ms < 60_000) return "<1m";
   const minutes = Math.floor(ms / 60_000);
-  const h = Math.floor(minutes / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = unit === "Precise" ? Math.floor(hours / 24) : 0;
+  const h = hours - days * 24;
   const m = minutes % 60;
-  return [h && `${decimal.format(h)}h`, (m || !h) && `${m}m`]
-    .filter(Boolean)
-    .join(" ");
+  const parts = [];
+  if (days) parts.push(`${decimal.format(days)}d`);
+  if (h) parts.push(`${decimal.format(h)}h`);
+  if (m || !minutes) parts.push(`${m}m`);
+  return unit === "Precise" ? preciseList.format(parts) : parts.join(" ");
 }
 
 const dateOptions: Intl.DateTimeFormatOptions = {

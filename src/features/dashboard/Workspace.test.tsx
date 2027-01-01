@@ -358,6 +358,8 @@ describe("Sample workspace", () => {
     expect(screen.getByText("65h")).toBeVisible();
     await chooseMenuItem(user, "Example time unit", "Days");
     expect(screen.getByText("2.71d")).toBeVisible();
+    await chooseMenuItem(user, "Example time unit", "Precise");
+    expect(screen.getByText("2d and 17h")).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Overview" }));
     expect(await screen.findByText("4.58d")).toBeVisible();
     expect(
@@ -430,6 +432,12 @@ describe("Sample workspace", () => {
     );
     await chooseMenuItem(user, "Time unit", "Hours");
     expect(screen.getByText("110h")).toBeVisible();
+    await chooseMenuItem(user, "Time unit", "Precise");
+    expect(screen.getByText("4d and 14h")).toHaveAttribute(
+      "aria-description",
+      "110h",
+    );
+    expect(localStorage.getItem("trackit.timeUnit")).toBe("Precise");
     await user.type(screen.getByRole("searchbox"), "WEB-248");
     await user.click(screen.getByRole("button", { name: "Total time" }));
     await chooseMenuItem(user, "Time unit", "Days");

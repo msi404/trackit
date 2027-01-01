@@ -23,6 +23,7 @@ export function useTimeUnit() {
 
 const unitDescriptions = {
   Auto: "Best unit for each duration",
+  Precise: "Days, hours and minutes",
   Hours: "Hours and minutes",
   Days: "24 hours per day",
   Weeks: "7 days per week",
@@ -53,7 +54,7 @@ export const Duration = ({ ms }: { ms: number }) => {
   const detail = label.endsWith("mo") ? `${hours} · 30 days per month` : hours;
   const value = (
     <span
-      className="whitespace-nowrap"
+      className={unit === "Precise" ? "whitespace-normal" : "whitespace-nowrap"}
       aria-description={label === hours ? undefined : detail}
     >
       {label}

@@ -176,7 +176,8 @@ export const TimeGuide = () => {
         </div>
         <p className="mt-3 text-[13px] text-muted-foreground">
           A day is 24 hours, a week is 7 days and a month is 30 days. Auto
-          selects a unit for each duration.
+          selects a unit for each duration. Precise shows whole days, hours and
+          minutes, so 53 hours appears as 2d and 5h.
         </p>
       </section>
     </div>
