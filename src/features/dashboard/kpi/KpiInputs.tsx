@@ -104,7 +104,10 @@ export const KpiInputs = ({
                       />
                       {!assessment && o?.automatic && (
                         <span className="text-xs text-muted-foreground">
-                          Jira · {card.baseline[key] ?? "Unavailable"}
+                          {key === "qaReturns" || key === "reviewReturns"
+                            ? "After exclusions"
+                            : "Jira"}{" "}
+                          · {card.baseline[key] ?? "Unavailable"}
                         </span>
                       )}
                     </div>
@@ -128,7 +131,7 @@ export const KpiInputs = ({
           {confirmReset && (
             <p role="alert">
               Clear the saved inputs for this sprint and restore the Jira
-              counts?
+              counts? Individual exclusions in Returns will be kept.
             </p>
           )}
           <div className="flex w-full items-center justify-end gap-2">

@@ -10,12 +10,7 @@ import {
   MenuSection,
   MenuSectionHeading,
 } from "@atlaskit/side-nav-items/menu-section";
-import {
-  createLink,
-  Link,
-  useNavigate,
-  useSearch,
-} from "@tanstack/react-router";
+import { createLink, Link, useNavigate } from "@tanstack/react-router";
 import type { WorkspaceController } from "@/features/onboarding/useWorkspace";
 import {
   AddIcon,
@@ -31,6 +26,7 @@ import {
   SidebarCollapseIcon,
   SidebarExpandIcon,
   SprintIcon,
+  StoryIcon,
   ThemeIcon,
   WorkItemsIcon,
 } from "@/lib/icons";
@@ -43,6 +39,7 @@ import { scopeOptions } from "./scopeOptions";
 
 export const pages = [
   { to: "/", title: "Overview", icon: WorkItemsIcon },
+  { to: "/stories", title: "User stories", icon: StoryIcon },
   { to: "/worklog", title: "Worklog", icon: ClockIcon },
   { to: "/tree", title: "Node view", icon: DataFlowIcon },
   { to: "/pending", title: "Pending review", icon: CommentIcon },
@@ -186,12 +183,12 @@ export const Header = ({
             setColorMode(next);
           }}
         />
-        {c.current && !c.data?.sample && (
+        {c.current && (
           <IconButton
             appearance="subtle"
             icon={SettingsIcon}
             ref={c.settingsTrigger}
-            label="Jira settings"
+            label={c.data?.sample ? "Settings" : "Jira settings"}
             isDisabled={!!c.activity}
             onClick={() => c.show("manage")}
           />
@@ -205,45 +202,44 @@ const SidebarLink = createLink(LinkMenuItem);
 
 export const Sidebar = ({
   path,
+  localAi,
   report,
   expanded,
   status,
   filter,
 }: {
   path: string;
+  localAi: boolean;
   report: Report;
   expanded: boolean;
   status: string;
   filter: (next: string) => void;
 }) => {
   const navigate = useNavigate();
-  const insights = useSearch({
-    strict: false,
-    select: (search) => search.report === "Sprint report",
-  });
   const counts = currentStatusCounts(report.tickets);
-  const selectedStatus =
-    expanded && path === "/" && !insights && counts.has(status) ? status : "";
+  const list = path === "/tickets";
   function goToStatus(next: string) {
     filter(next);
-    if (path !== "/" || insights) void navigate({ to: "/" });
+    if (!list) void navigate({ to: "/tickets" });
   }
   return (
     <nav className="sidebar" aria-label="Workspace" id="workspace-nav">
       <MenuSection>
         {expanded && <MenuSectionHeading>Workspace</MenuSectionHeading>}
         <MenuList>
-          {pages.map(({ to, title, icon: Icon }) => (
-            <SidebarLink
-              key={to}
-              to={to}
-              activeOptions={{ exact: true, includeSearch: false }}
-              isSelected={to === path && !selectedStatus}
-              elemBefore={<Icon label="" />}
-            >
-              {title}
-            </SidebarLink>
-          ))}
+          {pages
+            .filter(({ to }) => localAi || to !== "/stories")
+            .map(({ to, title, icon: Icon }) => (
+              <SidebarLink
+                key={to}
+                to={to}
+                activeOptions={{ exact: true, includeSearch: false }}
+                isSelected={to === path}
+                elemBefore={<Icon label="" />}
+              >
+                {title}
+              </SidebarLink>
+            ))}
         </MenuList>
       </MenuSection>
       {expanded && counts.size > 0 && (
@@ -251,6 +247,8 @@ export const Sidebar = ({
           <MenuSectionHeading>Current status</MenuSectionHeading>
           <MenuList>
             <ButtonMenuItem
+              type="location"
+              isSelected={list && !status}
               elemBefore={<WorkItemsIcon label="" />}
               elemAfter={<Badge max={false}>{report.tickets.length}</Badge>}
               onClick={() => goToStatus("")}
@@ -262,7 +260,7 @@ export const Sidebar = ({
               <ButtonMenuItem
                 key={name}
                 type="location"
-                isSelected={name === selectedStatus}
+                isSelected={list && name === status}
                 elemBefore={
                   <span
                     className="status-key"
@@ -270,7 +268,7 @@ export const Sidebar = ({
                   />
                 }
                 elemAfter={<Badge max={false}>{count}</Badge>}
-                onClick={() => goToStatus(name === selectedStatus ? "" : name)}
+                onClick={() => goToStatus(name)}
               >
                 {name} <span className="sr-only">{count}</span>
               </ButtonMenuItem>

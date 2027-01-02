@@ -20,7 +20,7 @@ export const groups = [
       ["reviewReturns", "Code review returns"],
       ["qaReturns", "QA returns"],
     ],
-    help: "Count Progress review → In Development or Pending, and Ready for QA, In QA or Done → Pending. Exclude moves to To Do and QA returns the tester documented as environment-related.",
+    help: "Count Progress review → In Development or Pending, and Ready for QA, In QA or Done → Pending. Exclude moves to To Do and documented environment returns. Both automatic totals omit returns you excluded in the Returns tab. A manual total overrides the corresponding count.",
   },
   {
     title: "Team sprint success",

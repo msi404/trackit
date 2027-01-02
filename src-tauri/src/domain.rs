@@ -1,5 +1,5 @@
 pub mod kpi;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
 
@@ -46,7 +46,7 @@ pub enum Reply {
 pub struct Comment {
     pub id: String,
     pub author: String,
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub text: String,
     /// Half-open byte ranges into the original plain text.
     pub mentions: Vec<(usize, usize)>,
@@ -55,7 +55,7 @@ pub struct Comment {
 
 pub struct Event {
     pub status: Status,
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
 }
 
 /// Technical or workflow context only. Areas never identify a person at fault.
@@ -70,6 +70,7 @@ pub enum Area {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Signal {
+    Answer,
     Failure,
     Expected,
     Actual,
@@ -97,6 +98,7 @@ pub struct Source {
 
 #[derive(Debug, Default)]
 pub struct PendingReview {
+    pub resolved_at: Option<Timestamp>,
     pub reviewed_count: usize,
     pub reason: Reason,
     pub area: Option<Area>,
@@ -114,7 +116,7 @@ pub struct Visit {
 
 impl Visit {
     pub fn exceeds_day(&self) -> bool {
-        self.elapsed_ms > chrono::Duration::days(1).num_milliseconds()
+        self.elapsed_ms > jiff::SignedDuration::from_hours(24).as_millis() as i64
     }
 }
 
@@ -135,7 +137,7 @@ pub enum HistoryError {
 
 /// Input is a complete, ordered history including the initial status.
 /// A Done event closes the active interval. Reopening starts a new one.
-pub fn timeline(events: Vec<Event>, as_of: DateTime<Utc>) -> Result<Timeline, HistoryError> {
+pub fn timeline(events: Vec<Event>, as_of: Timestamp) -> Result<Timeline, HistoryError> {
     if events.is_empty() {
         return Err(HistoryError::Empty);
     }
@@ -150,7 +152,7 @@ pub fn timeline(events: Vec<Event>, as_of: DateTime<Utc>) -> Result<Timeline, Hi
         }
         let active = !event.status.completed();
         let elapsed_ms = if active {
-            (end - event.at).num_milliseconds()
+            (end - event.at).as_millis() as i64
         } else {
             0
         };
@@ -171,12 +173,12 @@ pub fn timeline(events: Vec<Event>, as_of: DateTime<Utc>) -> Result<Timeline, Hi
 mod tests {
     use super::*;
     use Status::*;
-    use chrono::Duration;
+    use jiff::SignedDuration as Duration;
 
     fn event(status: Status, minute: i64) -> Event {
         Event {
             status,
-            at: DateTime::UNIX_EPOCH + Duration::minutes(minute),
+            at: Timestamp::UNIX_EPOCH + Duration::from_mins(minute),
         }
     }
 
@@ -204,12 +206,12 @@ mod tests {
                 event(ReadyForQa, 51 * 60),
                 event(review.clone(), 76 * 60),
             ],
-            event(Done, 100 * 60).at + Duration::milliseconds(1),
+            event(Done, 100 * 60).at + Duration::from_millis(1),
         )
         .unwrap();
         assert_eq!(
             history.totals_ms[&InQa],
-            Duration::hours(27).num_milliseconds()
+            Duration::from_hours(27).as_millis() as i64
         );
         let matches: Vec<_> = history
             .visits
@@ -226,7 +228,7 @@ mod tests {
         friday.at = "2026-12-25T16:00:00Z".parse().unwrap();
         let mut monday = event(Done, 0);
         monday.at = "2026-12-28T09:00:00Z".parse().unwrap();
-        let after = monday.at + Duration::days(1);
+        let after = monday.at + Duration::from_hours(24);
         let report = timeline(vec![friday, monday], after).unwrap();
         assert_eq!(report.totals_ms[&CodeReview], 65 * 3_600_000);
         assert!(!report.visits[1].ongoing);

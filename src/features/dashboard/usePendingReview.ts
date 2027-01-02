@@ -85,7 +85,6 @@ export const usePendingReview = () => {
   return {
     pendingCount: report.pendingCount,
     query,
-
     reason,
     search,
     searchFor: (value: string) => {

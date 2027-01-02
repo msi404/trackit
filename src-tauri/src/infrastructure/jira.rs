@@ -1,8 +1,12 @@
 //! Read-only Jira Cloud REST v3. Never follow redirects or use a site-supplied URL for credentials.
 mod avatars;
 mod convert;
+mod images;
+pub use images::ImagePreview;
 mod incremental;
 mod metrics;
+mod planning;
+mod story;
 pub use incremental::Section;
 #[cfg(test)]
 mod tests;
@@ -11,11 +15,13 @@ mod worklogs;
 
 use super::credentials::Credentials;
 use crate::{
-    application::workspace::{Project, Scope, Snapshot, SprintRef, SprintState, WorkItem},
+    application::workspace::{
+        Project, Scope, Snapshot, SprintHistory, SprintRef, SprintState, WorkItem,
+    },
     error::{AppError, Result},
 };
-use chrono::Utc;
 use futures_util::{StreamExt, TryStreamExt, stream};
+use jiff::Timestamp;
 use reqwest::{Client, StatusCode, redirect::Policy};
 use serde_json::Value;
 use std::{
@@ -52,6 +58,8 @@ fn number(id: &str) -> Result<u64> {
 
 #[derive(Default)]
 struct CustomFields {
+    acceptance: Vec<String>,
+    planning: Vec<(String, String)>,
     sprint: Option<String>,
     estimates: Vec<String>,
     flags: Vec<String>,
@@ -79,6 +87,15 @@ impl CustomFields {
                 {
                     "story points" | "story point estimate" => result.estimates.push(id.into()),
                     "flagged" => result.flags.push(id.into()),
+                    "knowledge" | "effort" | "efforts" | "complexity" | "recommended points" => {
+                        result.planning.push((
+                            id.into(),
+                            field["name"].as_str().unwrap_or_default().trim().into(),
+                        ));
+                    }
+                    "acceptance criteria" | "acceptance criteria (ac)" => {
+                        result.acceptance.push(id.into())
+                    }
                     _ => {}
                 }
             }
@@ -117,9 +134,10 @@ pub struct Jira {
     base: String,
     pub auth: Credentials,
     pub account_id: String,
-    timezone: Option<chrono_tz::Tz>,
+    timezone: Option<jiff::tz::TimeZone>,
     custom_fields: OnceLock<CustomFields>,
     discovered_links: HashSet<String>,
+    planning_images: BTreeMap<String, planning::VisibleImages>,
 }
 
 #[derive(serde::Deserialize)]
@@ -168,10 +186,13 @@ impl Jira {
             timezone: None,
             custom_fields: OnceLock::new(),
             discovered_links: HashSet::new(),
+            planning_images: BTreeMap::new(),
         };
         let me = client.get("myself", &[]).await?;
         client.account_id = convert::required(&me["accountId"])?.to_owned();
-        client.timezone = me["timeZone"].as_str().and_then(|name| name.parse().ok());
+        client.timezone = me["timeZone"]
+            .as_str()
+            .and_then(|name| jiff::tz::TimeZone::get(name).ok());
         Ok(client)
     }
 
@@ -319,18 +340,20 @@ impl Jira {
         Ok(result)
     }
 
-    /// Discover sprint fields instead of assuming an installation-specific custom field ID.
-    async fn sprint_field(&self) -> Result<Option<String>> {
+    /// Discover site-specific custom field identifiers once per connection.
+    async fn field_catalog(&self) -> Result<&CustomFields> {
         if let Some(fields) = self.custom_fields.get() {
-            return Ok(fields.sprint.clone());
+            return Ok(fields);
         }
         let fields = self.get("field", &[]).await?;
         let list = fields.as_array().ok_or(AppError::InvalidResponse)?;
         Ok(self
             .custom_fields
-            .get_or_init(|| CustomFields::discover(list))
-            .sprint
-            .clone())
+            .get_or_init(|| CustomFields::discover(list)))
+    }
+
+    async fn sprint_field(&self) -> Result<Option<String>> {
+        Ok(self.field_catalog().await?.sprint.clone())
     }
 
     async fn append_sprint_field(&self, fields: &mut String) -> Result<Option<String>> {
@@ -397,15 +420,25 @@ impl Jira {
             details.points = item.indicators.points;
             item.details = Some(details);
         }
-        // Always use fresh summary and link fields. Only reuse the expensive
-        // paginated evidence when the same revision was read completely.
-        if prior.is_some_and(|old| item.reuse_evidence(old, Utc::now())) {
-            return Ok(item);
+        // An unchanged issue revision says nothing about group or role membership.
+        if let Some(old) = prior {
+            item.reuse_history(old, Timestamp::now());
         }
         if item.history.is_none() {
             let history = self.pages(&format!("issue/{id}/changelog"), "values").await;
             item.history = match history {
-                Ok(records) => convert::changes(records).ok(),
+                Ok(records) => {
+                    if item.kind.tracks_scope() {
+                        let field = self.custom_fields.get().and_then(|c| c.sprint.as_deref());
+                        item.sprint_changes = convert::sprint_history(
+                            &records,
+                            field,
+                            &item,
+                            &issue["fields"]["parent"],
+                        );
+                    }
+                    convert::changes(records).ok()
+                }
                 Err(AppError::Forbidden | AppError::NotFound | AppError::InvalidResponse) => None,
                 Err(e) => return Err(e),
             };
@@ -417,33 +450,46 @@ impl Jira {
                 && !history.iter().any(|v| {
                     v.from.eq_ignore_ascii_case("pending") || v.to.eq_ignore_ascii_case("pending")
                 })
+                && let Some(n) = issue["fields"]["comment"]["total"].as_u64()
             {
-                if let Some(n) = issue["fields"]["comment"]["total"].as_u64() {
-                    if n == 0 {
-                        item.comments = Some(vec![]);
-                    } else {
-                        item.deferred_comments = Some(n as usize);
-                    }
-                    return Ok(item);
+                if n == 0 {
+                    item.comments = Some(vec![]);
+                    item.comments_checked_at = Some(Timestamp::now());
+                } else {
+                    item.deferred_comments = Some(n as usize);
                 }
+                return Ok(item);
             }
-            let comments = self.pages(&format!("issue/{id}/comment"), "comments").await;
-            item.comments = match comments {
-                Ok(records) => {
-                    item.profiles.comments = records
-                        .iter()
-                        .filter_map(|record| {
-                            let id = convert::required(&record["id"]).ok()?;
-                            Some((id.to_owned(), avatars::photo(&record["author"])?))
-                        })
-                        .collect();
-                    convert::notes(records).ok()
-                }
-                Err(AppError::Forbidden | AppError::NotFound | AppError::InvalidResponse) => None,
-                Err(e) => return Err(e),
-            };
+            self.refresh_comments(&mut item, id).await?;
         }
         Ok(item)
+    }
+
+    async fn refresh_comments(&self, item: &mut WorkItem, id: u64) -> Result<()> {
+        let records = self.pages(&format!("issue/{id}/comment"), "comments").await;
+        let mut photos = BTreeMap::new();
+        let notes = match records {
+            Ok(records) => {
+                photos = records
+                    .iter()
+                    .filter_map(|record| {
+                        let id = convert::required(&record["id"]).ok()?;
+                        Some((id.to_owned(), avatars::photo(&record["author"])?))
+                    })
+                    .collect();
+                convert::notes(records).ok()
+            }
+            Err(AppError::Forbidden | AppError::NotFound | AppError::InvalidResponse) => None,
+            Err(e) => return Err(e),
+        };
+        if notes.is_none() {
+            photos.clear();
+        }
+        item.profiles.comments = photos;
+        item.comments = notes;
+        item.deferred_comments = None;
+        item.comments_checked_at = Some(Timestamp::now());
+        Ok(())
     }
 
     pub async fn linked_item(
@@ -544,6 +590,61 @@ impl Jira {
         Ok((project, jql))
     }
 
+    // Resolve each missing parent once per batch. Only sprint changes are retained.
+    async fn parent_sprints(&self, items: &mut [WorkItem]) -> Result<()> {
+        let mut parents: std::collections::BTreeSet<_> = items
+            .iter()
+            .filter_map(|item| match &item.sprint_changes {
+                Some(SprintHistory::Inherited {
+                    parent,
+                    changes: None,
+                }) => *parent,
+                _ => None,
+            })
+            .collect();
+        if parents.is_empty() {
+            return Ok(());
+        }
+        let mut known = BTreeMap::new();
+        for item in items.iter() {
+            if let (Some(id), Some(SprintHistory::Direct(changes))) =
+                (item.source_id, &item.sprint_changes)
+                && parents.remove(&id)
+            {
+                known.insert(id, changes.clone());
+            }
+        }
+        let field = self.custom_fields.get().and_then(|c| c.sprint.as_deref());
+        let mut reads = stream::iter(parents)
+            .map(|id| async move {
+                let history = self.pages(&format!("issue/{id}/changelog"), "values").await;
+                (id, history)
+            })
+            .buffered(3);
+        while let Some((id, history)) = reads.next().await {
+            match history {
+                Ok(records) => {
+                    if let Some(changes) = convert::sprint_changes(&records, field) {
+                        known.insert(id, changes);
+                    }
+                }
+                Err(AppError::Forbidden | AppError::NotFound | AppError::InvalidResponse) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        for item in items {
+            if let Some(SprintHistory::Inherited {
+                parent: Some(parent),
+                changes,
+            }) = &mut item.sprint_changes
+                && let Some(history) = known.get(parent)
+            {
+                *changes = Some(history.clone());
+            }
+        }
+        Ok(())
+    }
+
     pub async fn snapshot(
         &self,
         scope: Scope,
@@ -588,14 +689,21 @@ impl Jira {
                         return Err(AppError::InvalidResponse);
                     }
                     let mut fresh = self.work_item(raw, Some(previous.clone())).await?;
+                    if saved.scope.sprint.is_some() {
+                        self.parent_sprints(std::slice::from_mut(&mut fresh))
+                            .await?;
+                    }
                     self.complete_links(std::slice::from_mut(&mut fresh))
                         .await?;
+                    if fresh.comments == previous.comments
+                        && !previous.discussion_due(Timestamp::now())
+                    {
+                        fresh.comments_checked_at = previous.comments_checked_at;
+                    }
                     if fresh == *previous && saved.avatars.is_some() {
                         return Ok(false);
                     }
-                    if previous.history.is_some() && fresh.history.is_none()
-                        || previous.comments.is_some() && fresh.comments.is_none()
-                    {
+                    if previous.history.is_some() && fresh.history.is_none() {
                         return Err(AppError::InvalidResponse);
                     }
                     let same = previous.updated.is_some()
@@ -679,7 +787,7 @@ impl Jira {
                     sprint_field.as_deref(),
                     &items,
                     &worklogs,
-                    Utc::now(),
+                    Timestamp::now(),
                 )
                 .await?,
             );
@@ -707,8 +815,11 @@ impl Jira {
         if total > 0 && issues.iter().all(|i| i.history.is_none()) {
             return Err(AppError::InvalidResponse);
         }
+        if scope.sprint.is_some() {
+            self.parent_sprints(&mut issues).await?;
+        }
         self.complete_links(&mut issues).await?;
-        let as_of = Utc::now();
+        let as_of = Timestamp::now();
         if let Some(observed) = &mut kpi.observed {
             observed.count_returns(&issues, as_of);
         }
@@ -719,6 +830,7 @@ impl Jira {
                 worklogs: Some(as_of),
                 metrics: Some(as_of),
                 velocity: Some(as_of),
+                scope: None,
                 links: Some(as_of),
             },
             velocity,

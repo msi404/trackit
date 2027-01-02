@@ -5,7 +5,7 @@ import type { WorkspaceController } from "./useWorkspace";
 
 export const useJiraSignIn = (c: WorkspaceController) => {
   const [site, setSite] = useState(c.data?.site ?? "");
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(false);
   const [failed, setFailed] = useState(false);
   const openTokens = () => openTokenPage().catch(() => setFailed(true));
   const connect = () => c.connect(site.trim(), remember);

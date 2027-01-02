@@ -16,7 +16,7 @@ import { type TicketFilter, ticketFilterPredicate } from "./useTicketFilters";
 export const useTicketTable = (
   tickets: Ticket[],
   filters: ChartFilters,
-  onChange: (filters: ChartFilters) => void,
+  onChange: ((filters: ChartFilters) => void) | undefined,
   columns: ColumnDef<Ticket>[],
   unavailable: Set<string>,
 ) => {
@@ -70,7 +70,7 @@ export const useTicketTable = (
     setTerm("");
     setStatus("");
     setSelected([]);
-    onChange({});
+    onChange?.({});
   }
   return {
     term,

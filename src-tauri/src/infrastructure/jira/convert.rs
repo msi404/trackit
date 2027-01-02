@@ -2,12 +2,13 @@ use crate::{
     application::{
         IssueType, Link, StatusCategory,
         workspace::{
-            Attachment, Change, Note, Parent, SprintDetails, SprintState, TicketDetails, WorkItem,
+            Attachment, Change, Note, Parent, SprintChange, SprintDetails, SprintHistory,
+            SprintState, TicketDetails, WorkItem,
         },
     },
     error::{AppError, Result},
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::Value;
 
 pub(super) fn required(value: &Value) -> Result<&str> {
@@ -17,12 +18,9 @@ pub(super) fn required(value: &Value) -> Result<&str> {
         .ok_or(AppError::InvalidResponse)
 }
 
-pub(super) fn date(value: &Value) -> Result<DateTime<Utc>> {
+pub(super) fn date(value: &Value) -> Result<Timestamp> {
     let s = required(value)?;
-    DateTime::parse_from_rfc3339(s)
-        .or_else(|_| DateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f%z"))
-        .or_else(|_| DateTime::parse_from_str(s, "%Y-%m-%dT%H:%M%#z"))
-        .map(|t| t.with_timezone(&Utc))
+    s.parse::<Timestamp>()
         .map_err(|_| AppError::InvalidResponse)
 }
 
@@ -61,6 +59,87 @@ fn actor(record: &Value) -> Option<String> {
         .as_str()
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
+}
+
+fn sprint_ids(item: &Value, side: &str) -> Option<Vec<u64>> {
+    let value = item.get(side)?;
+    if value.is_null() || value.as_str().is_some_and(|s| s.trim().is_empty()) {
+        // A display name without a corresponding ID is ambiguous.
+        return item[format!("{side}String")]
+            .as_str()
+            .is_none_or(|s| s.trim().is_empty())
+            .then(Vec::new);
+    }
+    if let Some(id) = value.as_u64() {
+        return Some(vec![id]);
+    }
+    value
+        .as_str()?
+        .split(',')
+        .map(|s| s.trim().parse().ok())
+        .collect()
+}
+
+pub(super) fn sprint_changes(records: &[Value], field: Option<&str>) -> Option<Vec<SprintChange>> {
+    let mut changes = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for record in records {
+        if !seen.insert(required(&record["id"]).ok()?) {
+            continue;
+        }
+        for item in record["items"].as_array()? {
+            let sprint = match (field, item["fieldId"].as_str()) {
+                (Some(id), Some(actual)) => actual == id,
+                _ => item["field"]
+                    .as_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("Sprint")),
+            };
+            if sprint {
+                changes.push(SprintChange {
+                    at: date(&record["created"]).ok()?,
+                    from: sprint_ids(item, "from")?,
+                    to: sprint_ids(item, "to")?,
+                });
+            }
+        }
+    }
+    changes.sort_by_key(|change| change.at);
+    Some(changes)
+}
+
+pub(super) fn sprint_history(
+    records: &[Value],
+    field: Option<&str>,
+    item: &WorkItem,
+    parent: &Value,
+) -> Option<SprintHistory> {
+    let changes = sprint_changes(records, field)?;
+    if !item.kind.inherits_sprint() || !changes.is_empty() {
+        return Some(SprintHistory::Direct(changes));
+    }
+    // The current parent's history alone cannot explain a previous parent's sprint.
+    for record in records {
+        for edit in record["items"].as_array()? {
+            let is_parent = edit["fieldId"] == "parent"
+                || edit["field"].as_str().is_some_and(|s| {
+                    s.eq_ignore_ascii_case("parent") || s.eq_ignore_ascii_case("Parent Issue")
+                });
+            if is_parent
+                && (!edit["from"].is_null() || date(&record["created"]).ok()? != item.created)
+            {
+                return None;
+            }
+        }
+    }
+    let id = &parent["id"];
+    let parent = id
+        .as_u64()
+        .filter(|id| *id > 0)
+        .or_else(|| super::number(id.as_str()?).ok());
+    Some(SprintHistory::Inherited {
+        parent,
+        changes: None,
+    })
 }
 
 pub(super) fn changes(records: Vec<Value>) -> Result<Vec<Change>> {
@@ -104,6 +183,7 @@ struct Body {
     text: String,
     mentions: Vec<(usize, usize)>,
     addressed_to: Option<String>,
+    preserve_rows: bool,
 }
 
 /// Render Atlassian Document Format as plain text. Never fetch attachments or embed remote HTML.
@@ -111,6 +191,22 @@ fn plain(node: &Value, body: &mut Body) {
     let out = &mut body.text;
     let kind = node["type"].as_str().unwrap_or_default();
     match kind {
+        // Keep a field, its type and its validation rule together as one
+        // citable requirement. Leave comment evidence and offsets unchanged.
+        "tableRow" if body.preserve_rows => {
+            for (index, cell) in node["content"].as_array().into_iter().flatten().enumerate() {
+                let mut content = Body::default();
+                plain(cell, &mut content);
+                if index > 0 {
+                    out.push_str(" | ");
+                }
+                out.push_str(&content.text.trim().replace('\n', " "));
+            }
+            out.push('\n');
+        }
+        "media" | "mediaInline" if body.preserve_rows => {
+            out.push_str("[attachment]\n");
+        }
         "text" => out.push_str(node["text"].as_str().unwrap_or_default()),
         "mention" => {
             let attrs = &node["attrs"];
@@ -258,9 +354,50 @@ pub(super) fn fill_link(link: &mut Link, fields: &Value) {
     }
 }
 
+pub(super) fn related_work(related: &Value, relation: &str) -> Option<Link> {
+    let mut item = Link {
+        key: related["key"].as_str()?.into(),
+        title: related["fields"]["summary"]
+            .as_str()
+            .unwrap_or("Linked ticket")
+            .into(),
+        status: None,
+        status_category: None,
+        priority: None,
+        kind: Default::default(),
+        assignee: None,
+        relation: relation.into(),
+    };
+    fill_link(&mut item, &related["fields"]);
+    Some(item)
+}
+
+pub(super) fn issue_links(
+    fields: &Value,
+    profiles: &mut crate::application::workspace::ProfileRefs,
+) -> Vec<Link> {
+    let mut links = vec![];
+    for link in fields["issuelinks"].as_array().into_iter().flatten() {
+        for (direction, field) in [("inward", "inwardIssue"), ("outward", "outwardIssue")] {
+            let related = &link[field];
+            let Some(key) = related["key"].as_str() else {
+                continue;
+            };
+            let relation = link["type"][direction].as_str().unwrap_or("Linked to");
+            let Some(item) = related_work(related, relation) else {
+                continue;
+            };
+            if let Some(url) = super::avatars::photo(&related["fields"]["assignee"]) {
+                profiles.assignees.insert(key.to_owned(), url);
+            }
+            links.push(item);
+        }
+    }
+    links
+}
+
 pub(super) fn issue(raw: &Value) -> Result<WorkItem> {
     let fields = &raw["fields"];
-    let mut links = vec![];
     let mut profiles = crate::application::workspace::ProfileRefs::default();
     let key = required(&raw["key"])?;
     if let Some(url) = super::avatars::photo(&fields["assignee"]) {
@@ -276,37 +413,10 @@ pub(super) fn issue(raw: &Value) -> Result<WorkItem> {
             profiles.uploaders.insert(id.into(), url);
         }
     }
-    for link in fields["issuelinks"].as_array().into_iter().flatten() {
-        for (direction, field) in [("inward", "inwardIssue"), ("outward", "outwardIssue")] {
-            let related = &link[field];
-            let Some(key) = related["key"].as_str() else {
-                continue;
-            };
-            let mut item = Link {
-                key: key.into(),
-                title: related["fields"]["summary"]
-                    .as_str()
-                    .unwrap_or("Linked ticket")
-                    .into(),
-                status: None,
-                status_category: None,
-                priority: None,
-                kind: Default::default(),
-                assignee: None,
-                relation: link["type"][direction]
-                    .as_str()
-                    .unwrap_or("Linked to")
-                    .into(),
-            };
-            fill_link(&mut item, &related["fields"]);
-            if let Some(url) = super::avatars::photo(&related["fields"]["assignee"]) {
-                profiles.assignees.insert(key.to_owned(), url);
-            }
-            links.push(item);
-        }
-    }
+    let links = issue_links(fields, &mut profiles);
     Ok(WorkItem {
         source_id: raw["id"].as_str().and_then(|id| id.parse().ok()),
+        comments_checked_at: None,
         deferred_comments: None,
         details: None,
         profiles,
@@ -318,6 +428,7 @@ pub(super) fn issue(raw: &Value) -> Result<WorkItem> {
         created: date(&fields["created"])?,
         current: required(&fields["status"]["name"])?.into(),
         completed: fields["status"]["statusCategory"]["key"] == "done",
+        sprint_changes: None,
         history: None,
         comments: None,
         links,
@@ -339,14 +450,21 @@ pub(super) fn spent_seconds(fields: &Value) -> Option<u64> {
 // Preserve formatting for the offline renderer without handing it remote embeds,
 // author IDs, attachment addresses, extension parameters or link destinations.
 fn document(node: &Value) -> Option<Value> {
+    document_with_images(node, &mut |_| None)
+}
+
+pub(super) fn document_with_images(
+    node: &Value,
+    image: &mut dyn FnMut(&Value) -> Option<String>,
+) -> Option<Value> {
     if node["type"] == "doc" && node["content"].is_array() {
-        formatted(node)
+        formatted(node, image)
     } else {
         None
     }
 }
 
-fn formatted(node: &Value) -> Option<Value> {
+fn formatted(node: &Value, image: &mut dyn FnMut(&Value) -> Option<String>) -> Option<Value> {
     use serde_json::json;
     let kind = node["type"].as_str()?;
     let attrs = &node["attrs"];
@@ -366,13 +484,30 @@ fn formatted(node: &Value) -> Option<Value> {
                 json!({"type":"mention","attrs":{"id":"local","text":attrs["text"].as_str().unwrap_or("@user")}}),
             );
         }
-        "emoji" | "inlineCard" | "mediaInline" => {
+        "media" | "mediaInline" => {
+            if let Some(id) = image(attrs) {
+                return Some(json!({"type":kind,"attrs":{"id":id,"type":"file","collection":""}}));
+            }
+            return (kind == "mediaInline").then(|| json!({"type":"text","text":"[attachment]"}));
+        }
+        "mediaSingle" | "mediaGroup" => {
+            let content: Vec<_> = node["content"]
+                .as_array()?
+                .iter()
+                .filter(|child| child["type"] == "media" || child["type"] == "caption")
+                .filter_map(|child| formatted(child, image))
+                .collect();
+            return content
+                .iter()
+                .any(|item| item["type"] == "media")
+                .then(|| json!({"type":kind,"content":content}));
+        }
+        "emoji" | "inlineCard" => {
             let label = match kind {
                 "emoji" => attrs["text"]
                     .as_str()
                     .or(attrs["shortName"].as_str())
                     .unwrap_or("[emoji]"),
-                "mediaInline" => "[attachment]",
                 _ => "[link in Jira]",
             };
             return Some(json!({"type":"text","text":label}));
@@ -388,7 +523,13 @@ fn formatted(node: &Value) -> Option<Value> {
         "expand" | "nestedExpand" => &["title"],
         "strong" | "em" | "underline" | "strike" | "code" | "hardBreak" | "rule" | "paragraph"
         | "blockquote" | "bulletList" | "listItem" | "tableRow" => &[],
-        "textColor" | "backgroundColor" => &["color"],
+        "textColor" | "backgroundColor" => {
+            let hex = attrs["color"].as_str()?.strip_prefix('#')?;
+            if hex.len() != 6 || !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
+                return None;
+            }
+            &["color"]
+        }
         "subsup" => &["type"],
         "alignment" => &["align"],
         "indentation" => &["level"],
@@ -407,9 +548,9 @@ fn formatted(node: &Value) -> Option<Value> {
                     json!({"type":"text","text": if attrs["state"]=="DONE" {"[x] "} else {"[ ] "}}),
                 );
             }
-            return Some(json!({"type":"listItem","content":[formatted(&paragraph)?]}));
+            return Some(json!({"type":"listItem","content":[formatted(&paragraph,image)?]}));
         }
-        "mediaSingle" | "mediaGroup" | "media" | "extension" | "inlineExtension" => return None,
+        "extension" | "inlineExtension" => return None,
         _ => {
             let mut body = Body::default();
             plain(node, &mut body);
@@ -432,7 +573,12 @@ fn formatted(node: &Value) -> Option<Value> {
         }
     }
     if let Some(children) = node["content"].as_array() {
-        result["content"] = Value::Array(children.iter().filter_map(formatted).collect());
+        result["content"] = Value::Array(
+            children
+                .iter()
+                .filter_map(|child| formatted(child, image))
+                .collect(),
+        );
     }
     if let Some(marks) = node["marks"].as_array() {
         let safe: Vec<_> = marks
@@ -455,7 +601,7 @@ fn formatted(node: &Value) -> Option<Value> {
                     )
                 )
             })
-            .filter_map(formatted)
+            .filter_map(|mark| formatted(mark, image))
             .collect();
         if !safe.is_empty() {
             result["marks"] = Value::Array(safe);
@@ -464,7 +610,38 @@ fn formatted(node: &Value) -> Option<Value> {
     Some(result)
 }
 
+pub(super) fn plain_text(value: &Value) -> Option<String> {
+    document_text(value, false)
+}
+
+pub(super) fn story_text(value: &Value) -> Option<String> {
+    document_text(value, true)
+}
+
+fn document_text(value: &Value, preserve_rows: bool) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.trim().to_owned()),
+        doc if doc["type"] == "doc" => {
+            let mut body = Body {
+                preserve_rows,
+                ..Default::default()
+            };
+            plain(doc, &mut body);
+            Some(body.text.trim().to_owned())
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn ticket_details(fields: &Value, sprint_field: Option<&str>) -> TicketDetails {
+    TicketDetails {
+        document: document(&fields["description"]),
+        description: plain_text(&fields["description"]).filter(|s| !s.is_empty()),
+        ..ticket_metadata(fields, sprint_field)
+    }
+}
+
+pub(super) fn ticket_metadata(fields: &Value, sprint_field: Option<&str>) -> TicketDetails {
     let text = |value: &Value| required(value).ok().map(|s| s.trim().to_owned());
     let names = |values: &Value| -> Option<Vec<String>> {
         values
@@ -473,19 +650,10 @@ pub(super) fn ticket_details(fields: &Value, sprint_field: Option<&str>) -> Tick
             .map(|entry| text(&entry["name"]))
             .collect()
     };
-    let description = match &fields["description"] {
-        Value::String(s) => Some(s.trim().to_owned()),
-        doc if doc["type"] == "doc" => {
-            let mut body = Body::default();
-            plain(doc, &mut body);
-            Some(body.text.trim().to_owned())
-        }
-        _ => None,
-    };
     let parent = &fields["parent"];
     TicketDetails {
         status_category: status_category(fields),
-        document: document(&fields["description"]),
+        document: None,
         attachments: fields["attachment"].as_array().map(|files| {
             files
                 .iter()
@@ -509,7 +677,7 @@ pub(super) fn ticket_details(fields: &Value, sprint_field: Option<&str>) -> Tick
             .map(|labels| labels.iter().filter_map(text).collect()),
         versions: names(&fields["fixVersions"]),
         due: fields["duedate"].as_str().and_then(|s| s.parse().ok()),
-        description: description.filter(|s| !s.is_empty()),
+        description: None,
         assignee: match fields.get("assignee") {
             Some(Value::Null) => Some("Unassigned".into()),
             _ => text(&fields["assignee"]["displayName"]),

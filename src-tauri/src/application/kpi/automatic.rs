@@ -3,16 +3,19 @@
 use super::workload::Workload;
 use super::{Inputs, Observed};
 use crate::application::workspace::{WorkItem, ordered_history};
-use chrono::{DateTime, Datelike, NaiveDate, Utc, Weekday};
-use chrono_tz::Tz;
+use jiff::tz::TimeZone;
+use jiff::{
+    Timestamp, ToSpan,
+    civil::{Date, Weekday},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Automatic {
-    pub start: Option<DateTime<Utc>>,
-    pub through: Option<DateTime<Utc>>,
+    pub start: Option<Timestamp>,
+    pub through: Option<Timestamp>,
     pub timezone: Option<String>,
     pub team: Option<Team>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -54,10 +57,21 @@ pub fn is_done(status: &str) -> bool {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Return {
     key: String,
-    at: DateTime<Utc>,
+    at: Timestamp,
     from: String,
     to: String,
     kind: ReturnKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<ReturnSource>,
+    #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    excluded: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReturnSource {
+    id: String,
+    visit_index: usize,
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
@@ -70,33 +84,33 @@ enum ReturnKind {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Calendar {
-    pub days: BTreeSet<NaiveDate>,
-    pub logged: Option<BTreeSet<NaiveDate>>,
+    pub days: BTreeSet<Date>,
+    pub logged: Option<BTreeSet<Date>>,
 }
 
 #[derive(Clone, Copy)]
 pub struct Window {
-    pub start: DateTime<Utc>,
-    pub through: DateTime<Utc>,
+    pub start: Timestamp,
+    pub through: Timestamp,
 }
 
 impl Window {
-    pub fn contains(&self, at: DateTime<Utc>) -> bool {
+    pub fn contains(&self, at: Timestamp) -> bool {
         self.start <= at && at <= self.through
     }
-    pub fn calendar(&self, zone: Tz, logs: Option<Vec<DateTime<Utc>>>) -> Calendar {
-        let first = self.start.with_timezone(&zone).date_naive();
-        let last = self.through.with_timezone(&zone).date_naive();
+    pub fn calendar(&self, zone: &TimeZone, logs: Option<Vec<Timestamp>>) -> Calendar {
+        let first = zone.to_datetime(self.start).date();
+        let last = zone.to_datetime(self.through).date();
         let days: BTreeSet<_> = first
-            .iter_days()
+            .series(1.day())
             .take_while(|day| day <= &last)
-            .filter(|day| !matches!(day.weekday(), Weekday::Fri | Weekday::Sat))
+            .filter(|day| !matches!(day.weekday(), Weekday::Friday | Weekday::Saturday))
             .collect();
         let logged = logs.map(|times| {
             times
                 .into_iter()
                 .filter(|at| self.contains(*at))
-                .map(|at| at.with_timezone(&zone).date_naive())
+                .map(|at| zone.to_datetime(at).date())
                 .filter(|d| days.contains(d))
                 .collect()
         });
@@ -106,7 +120,7 @@ impl Window {
         &self,
         observed: &Observed,
         issues: &[WorkItem],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     ) -> Option<(Vec<Return>, OutsideSprint)> {
         if !observed.unknown.is_empty() {
             return None;
@@ -117,7 +131,7 @@ impl Window {
             if !remaining.remove(&issue.key) {
                 continue;
             }
-            for change in ordered_history(issue, as_of).ok()? {
+            for (index, change) in ordered_history(issue, as_of).ok()?.into_iter().enumerate() {
                 if let Some(event) = Return::transition(
                     &issue.key,
                     change.at,
@@ -125,7 +139,7 @@ impl Window {
                     &change.to,
                     change.environment_return,
                 ) {
-                    returns.push(event);
+                    returns.push(event.with_source(&change.id, index + 1));
                 }
             }
         }
@@ -142,7 +156,36 @@ impl Window {
 }
 
 impl Observed {
-    pub fn count_returns(&mut self, issues: &[WorkItem], at: DateTime<Utc>) {
+    // Older snapshots have no event IDs. Reconnect only when the full
+    // in-sprint sequence matches the stored evidence, including ties.
+    pub(crate) fn restore_sources(&mut self, issues: &[WorkItem], at: Timestamp) {
+        let Some(auto) = &self.automatic else { return };
+        let (Some(start), Some(through), Some(saved)) = (auto.start, auto.through, &auto.returns)
+        else {
+            return;
+        };
+        if auto.outside.is_some() && saved.iter().all(|r| r.source.is_some()) {
+            return;
+        }
+        let Some((events, outside)) = (Window { start, through }).returns(self, issues, at) else {
+            return;
+        };
+        if saved.len() == events.len()
+            && saved.iter().zip(&events).all(|(a, b)| {
+                a.key == b.key
+                    && a.at == b.at
+                    && a.from == b.from
+                    && a.to == b.to
+                    && a.kind == b.kind
+            })
+            && let Some(auto) = &mut self.automatic
+        {
+            auto.returns = Some(events);
+            auto.outside = Some(outside);
+        }
+    }
+
+    pub fn count_returns(&mut self, issues: &[WorkItem], at: Timestamp) {
         let Some(auto) = &self.automatic else { return };
         let (Some(start), Some(through)) = (auto.start, auto.through) else {
             return;
@@ -183,9 +226,30 @@ impl ReturnKind {
 }
 
 impl Return {
+    // Visit zero is the initial status. Only the change ID is stable
+    // across history refreshes and simultaneous moves.
+    pub fn with_source(mut self, change_id: &str, visit_index: usize) -> Self {
+        self.source = Some(ReturnSource {
+            id: format!("{}:{change_id}", self.key),
+            visit_index,
+        });
+        self
+    }
+
+    pub(super) fn scored_id(&self) -> Option<&str> {
+        self.source
+            .as_ref()
+            .filter(|_| matches!(self.kind, ReturnKind::Qa | ReturnKind::Review))
+            .map(|s| s.id.as_str())
+    }
+
+    fn is_excluded(&self, exclusions: &BTreeSet<String>) -> bool {
+        self.scored_id().is_some_and(|id| exclusions.contains(id))
+    }
+
     pub fn transition(
         key: &str,
-        at: DateTime<Utc>,
+        at: Timestamp,
         from: &str,
         to: &str,
         environment: bool,
@@ -197,6 +261,8 @@ impl Return {
             from: from.into(),
             to: to.into(),
             kind,
+            source: None,
+            excluded: false,
         })
     }
 }
@@ -243,14 +309,26 @@ impl Automatic {
         (previous != current).then_some((previous, current))
     }
 
-    pub fn populate(&self, inputs: &mut Inputs) {
+    pub(super) fn mark_exclusions(&mut self, exclusions: &BTreeSet<String>) {
+        for event in self.returns.iter_mut().flatten() {
+            event.excluded = event.is_excluded(exclusions);
+        }
+    }
+
+    pub(super) fn populate(&self, inputs: &mut Inputs, exclusions: &BTreeSet<String>) {
         if let Some(team) = self.team.filter(|v| v.total > 0) {
             inputs.team_done = Some(team.done);
             inputs.team_total = Some(team.total);
         }
         if let Some(returns) = &self.returns {
-            inputs.review_returns = Some(Self::count(returns, ReturnKind::Review));
-            inputs.qa_returns = Some(Self::count(returns, ReturnKind::Qa));
+            let included = |kind| {
+                returns
+                    .iter()
+                    .filter(|r| r.kind == kind && !r.is_excluded(exclusions))
+                    .count() as u32
+            };
+            inputs.review_returns = Some(included(ReturnKind::Review));
+            inputs.qa_returns = Some(included(ReturnKind::Qa));
         }
         if let Some(calendar) = &self.calendar
             && !calendar.days.is_empty()

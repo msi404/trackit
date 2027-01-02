@@ -3,7 +3,12 @@ import Button from "@atlaskit/button/default/button";
 import Heading from "@atlaskit/heading";
 import SectionMessage from "@atlaskit/section-message";
 import Spinner from "@atlaskit/spinner";
-import { Outlet, useMatches, useSearch } from "@tanstack/react-router";
+import {
+  Navigate,
+  Outlet,
+  useMatches,
+  useSearch,
+} from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
 import { LoadingSection } from "@/components/LoadingSection";
 import { Feedback } from "@/features/onboarding/Feedback";
@@ -71,6 +76,7 @@ const ReportView = ({
           ? controller.refresh.section
           : undefined,
         automatic: controller.refresh.enabled,
+        localAi: controller.localAi.enabled,
         report,
         open,
         sample,
@@ -117,7 +123,8 @@ const WorkspaceLayout = ({
   expanded: boolean;
   path: string;
 }) => {
-  const [status, filter] = useState("");
+  const [overviewStatus, filterOverview] = useState("");
+  const [listStatus, filterList] = useState("");
   const { current, data } = c;
   if (!current || !data) return null;
 
@@ -125,20 +132,27 @@ const WorkspaceLayout = ({
     <div className="workspace" data-expanded={expanded}>
       <Sidebar
         path={path}
+        localAi={c.localAi.enabled}
         report={current.report}
         expanded={expanded}
-        status={status}
-        filter={filter}
+        status={listStatus}
+        filter={filterList}
       />
       <main className="report min-w-0">
-        {path === "/about" ? (
+        {path === "/stories" && !c.localAi.enabled ? (
+          c.localAi.loading ? (
+            <LoadingSection label="Loading settings" />
+          ) : (
+            <Navigate to="/" replace />
+          )
+        ) : path === "/about" ? (
           <Outlet />
         ) : (
           <WorkspaceReport
             controller={c}
             path={path}
-            status={status}
-            filter={filter}
+            status={path === "/tickets" ? listStatus : overviewStatus}
+            filter={path === "/tickets" ? filterList : filterOverview}
           />
         )}
       </main>
@@ -160,48 +174,52 @@ const WorkspaceReport = ({
   const { current, data } = c;
   if (!current || !data) return null;
   const title =
-    path === "/" ? "My tickets" : pages.find((p) => p.to === path)?.title;
+    path === "/" || path === "/tickets"
+      ? "My tickets"
+      : pages.find((p) => p.to === path)?.title;
   const { report, excluded, missingComments } = current;
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Heading size="xlarge" as="h1">
-            {title}
-          </Heading>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            {data.sample ? "Snapshot from" : "Jira snapshot ·"}{" "}
-            {dateLabel(report.asOf)}
-            {data.connected && c.refresh.automatic && (
-              <span>
-                {" "}
-                · <RefreshStatus refresh={c.refresh} />
-              </span>
+      {path !== "/stories" && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <Heading size="xlarge" as="h1">
+              {title}
+            </Heading>
+            <p className="mt-1 text-[13px] text-muted-foreground">
+              {data.sample ? "Snapshot from" : "Jira snapshot ·"}{" "}
+              {dateLabel(report.asOf)}
+              {data.connected && c.refresh.automatic && (
+                <span>
+                  {" "}
+                  · <RefreshStatus refresh={c.refresh} />
+                </span>
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {!["/kpi", "/worklog"].includes(path) && <TimeUnitPicker />}
+            {!data.sample && (
+              <Button
+                appearance="primary"
+                iconBefore={RefreshIcon}
+                isDisabled={!!c.activity}
+                onClick={() =>
+                  data.connected ? c.sync(current.scope) : c.show("connect")
+                }
+              >
+                Refresh from Jira
+              </Button>
             )}
-          </p>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {!["/kpi", "/worklog"].includes(path) && <TimeUnitPicker />}
-          {!data.sample && (
-            <Button
-              appearance="primary"
-              iconBefore={RefreshIcon}
-              isDisabled={!!c.activity}
-              onClick={() =>
-                data.connected ? c.sync(current.scope) : c.show("connect")
-              }
-            >
-              Refresh from Jira
-            </Button>
-          )}
-        </div>
-      </div>
+      )}
       {!c.step && (c.activity || c.error || c.refresh.error) && (
         <div className="mb-4">
           <Feedback controller={c} />
         </div>
       )}
-      {current.minutePrecision && (
+      {path !== "/stories" && current.minutePrecision && (
         <div role="status" className="mb-4">
           <SectionMessage>
             Imported from Jira. Times are approximate to the minute.{" "}
@@ -218,6 +236,7 @@ const WorkspaceReport = ({
         </div>
       )}
       {path !== "/worklog" &&
+        path !== "/stories" &&
         (excluded.length > 0 || missingComments.length > 0) && (
           <div className="mb-4" role="status">
             <SectionMessage appearance="warning">
@@ -237,9 +256,9 @@ const WorkspaceReport = ({
         path={path}
         empty={
           report.tickets.length === 0 &&
-          !["/", "/kpi", "/worklog"].includes(path)
+          !["/", "/kpi", "/worklog", "/stories"].includes(path)
         }
-        key={path}
+        key={JSON.stringify([path, c.connectionRevision])}
         controller={c}
         snapshot={current}
         sample={data.sample}
@@ -319,7 +338,7 @@ export const Workspace = () => {
                   expanded={expanded}
                 />
               )}
-              {!data.sample && (c.step || !current) && (
+              {(c.step || (!data.sample && !current)) && (
                 <Suspense
                   fallback={
                     <p role="status" className="p-5 text-muted-foreground">

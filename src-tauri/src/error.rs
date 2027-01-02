@@ -4,6 +4,36 @@ use thiserror::Error;
 /// Fixed user-facing messages. Raw HTTP errors and credential values never cross IPC.
 #[derive(Debug, Error, PartialEq)]
 pub enum AppError {
+    #[error("Local AI is off. Enable it in Jira settings to use story tools.")]
+    AiDisabled,
+    #[error("Trackit couldn’t save the Local AI setting. Try again.")]
+    AiPreference,
+    #[error(
+        "Include the story requirements. Shorten long descriptions or focus on a smaller section."
+    )]
+    PlanInput,
+    #[error(
+        "The model returned an incomplete or repetitive plan. Try a narrower focus or a shorter story."
+    )]
+    PlanInvalid,
+    #[error(
+        "Enter a story and a subtask. Shorten longer drafts or remove extra context and try again."
+    )]
+    ReviewInput,
+    #[error("Open Ollama on this PC and try again. Trackit only uses the local Ollama service.")]
+    ModelOffline,
+    #[error("Choose an installed local chat model. Refresh the model list and try again.")]
+    ModelMissing,
+    #[error(
+        "Ollama could not finish generating. Shorten the input or retry after the model loads."
+    )]
+    ModelFailed,
+    #[error(
+        "The review was incomplete or its references could not be verified. Try again or shorten the input."
+    )]
+    ReviewInvalid,
+    #[error("The local model is busy. Wait for it to finish and try again.")]
+    ReviewBusy,
     #[error("This sprint snapshot changed. Reopen the KPI inputs and try again.")]
     StaleKpi,
     #[error(transparent)]
@@ -36,6 +66,12 @@ pub enum AppError {
     Network,
     #[error("Jira returned incomplete or unexpected data. Refresh to try again.")]
     InvalidResponse,
+    #[error("Even the reduced preview is too large. Open the original in Jira.")]
+    ImageTooLarge,
+    #[error("Jira has no smaller preview for this image. Open the original in Jira.")]
+    NoThumbnail,
+    #[error("Preview supports PNG, JPEG, GIF and WebP images. Open this file in Jira.")]
+    UnsupportedImage,
     #[error("Trackit could not analyze this snapshot. Reopen Trackit to try again.")]
     Analysis,
     #[error("Select a valid Jira project and sprint.")]

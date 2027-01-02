@@ -21,9 +21,3 @@
 .insight-ticket button:hover {
   background: var(--ds-background-neutral-subtle-hovered);
 }
-.insights-tooltip {
-  background: var(--ds-surface-overlay);
-  box-shadow: var(--ds-shadow-overlay);
-  padding: 8px 12px;
-  border-radius: var(--ds-radius-medium, 8px);
-}

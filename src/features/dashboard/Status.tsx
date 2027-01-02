@@ -115,11 +115,11 @@ export const StatusBar = memo(
         config={config}
         initialDimension={{
           width: highlight ? 620 : onVisit ? 346 : 140,
-          height: highlight ? 18 : onVisit ? 14 : 8,
+          height: highlight ? 28 : onVisit ? 14 : 8,
         }}
         className={cn(
           "aspect-auto w-full",
-          highlight ? "h-[18px]" : onVisit ? "h-[14px]" : "h-2",
+          highlight ? "h-[28px]" : onVisit ? "h-[14px]" : "h-2",
         )}
       >
         <BarChart
@@ -160,7 +160,7 @@ export const StatusBar = memo(
               fillOpacity={
                 highlight?.active && highlight.active !== status ? 0.28 : 1
               }
-              radius={2}
+              radius={highlight ? 1 : 2}
               minPointSize={2}
               stroke="var(--ds-surface)"
               strokeWidth={1}

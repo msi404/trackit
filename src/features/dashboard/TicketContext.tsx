@@ -206,13 +206,23 @@ const Comment = ({
         shouldHeaderWrap
         content={
           <>
-            {(comment.statusUpdate || signals) && (
+            {(comment.statusUpdate || comment.answeredBy || signals) && (
               // biome-ignore lint/a11y/useSemanticElements: This labels evidence badges outside a form.
               <div
                 role="group"
                 aria-label={signals ? "Pending evidence" : "Comment category"}
                 className="mt-1 mb-2 flex flex-wrap items-center gap-1.5"
               >
+                {comment.answeredBy && (
+                  <Tooltip
+                    content="A reply contains an answer. Other points may still be open."
+                    tag="span"
+                  >
+                    <Lozenge appearance="success" maxWidth="100%">
+                      Answered · #{comment.answeredBy}
+                    </Lozenge>
+                  </Tooltip>
+                )}
                 {comment.statusUpdate && (
                   <Lozenge
                     appearance="accent-teal"

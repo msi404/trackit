@@ -11,10 +11,12 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeRouter } from "@/router";
+import * as planning from "@/services/planning";
+import * as stories from "@/services/story";
 
-async function renderWorkspace() {
+async function renderWorkspace(path = "/") {
   const user = userEvent.setup();
-  const history = createMemoryHistory({ initialEntries: ["/"] });
+  const history = createMemoryHistory({ initialEntries: [path] });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RouterProvider router={makeRouter(history)} />
@@ -41,7 +43,49 @@ describe("Sample workspace", () => {
   afterEach(() => {
     localStorage.removeItem("trackit.sidebar");
     localStorage.removeItem("trackit.timeUnit");
+    localStorage.removeItem("trackit.localAi");
   });
+
+  it("blocks direct story links until opt-in and leaves the planner when disabled", async () => {
+    const models = vi.spyOn(stories, "storyModels").mockResolvedValue([]);
+    const list = vi.spyOn(planning, "listStories").mockResolvedValue([]);
+    try {
+      const user = await renderWorkspace("/stories");
+      const pageLink = () =>
+        screen.queryByRole("link", { name: "User stories" });
+      expect(pageLink()).toBeNull();
+      expect(models).not.toHaveBeenCalled();
+      expect(list).not.toHaveBeenCalled();
+      const toggle = async () => {
+        await user.click(screen.getByRole("button", { name: "Settings" }));
+        const option = await screen.findByRole("checkbox", {
+          name: "Enable local AI",
+        });
+        await user.click(option);
+        await waitFor(() => expect(option).toBeEnabled());
+        await user.keyboard("{Escape}");
+      };
+      await toggle();
+      expect(localStorage.getItem("trackit.localAi")).toBe("on");
+      await user.click(
+        await screen.findByRole("link", { name: "User stories" }),
+      );
+      expect(
+        await screen.findByText("No stories in this selection"),
+      ).toBeVisible();
+      expect(models).toHaveBeenCalledOnce();
+      expect(list).toHaveBeenCalledOnce();
+      await toggle();
+      expect(await screen.findByText("WEB-248")).toBeVisible();
+      expect(pageLink()).toBeNull();
+      expect(localStorage.getItem("trackit.localAi")).toBe("off");
+      expect(models).toHaveBeenCalledOnce();
+      expect(list).toHaveBeenCalledOnce();
+    } finally {
+      models.mockRestore();
+      list.mockRestore();
+    }
+  }, 15000);
 
   it("opens Overview reports by keyboard and switches between charts and ticket lists", async () => {
     const user = await renderWorkspace();
@@ -85,6 +129,40 @@ describe("Sample workspace", () => {
     expect(screen.getByText("2 completed")).toBeVisible();
   });
 
+  it("shows scope additions, opens a ticket by keyboard and resets counts on sprint change", async () => {
+    const user = await renderWorkspace();
+    await user.click(await screen.findByText("Scope chart"));
+    const chart = within(
+      await screen.findByRole("region", { name: "Scope chart" }),
+    );
+    expect(chart.getByText("8 added")).toBeVisible();
+    expect(chart.getByText("Actual additions")).toBeVisible();
+    expect(chart.getByText("Ideal scope")).toBeVisible();
+    const full = chart.getByRole("checkbox", { name: "Show full sprint" });
+    await user.click(full);
+    expect(full).toBeChecked();
+    await user.click(chart.getByRole("button", { name: "Show additions" }));
+    const table = within(
+      chart.getByRole("table", { name: "Sprint additions" }),
+    );
+    expect(table.getAllByText("Task")).toHaveLength(2);
+    expect(table.getByText("User Story")).toBeVisible();
+    expect(table.getAllByText("Sub-task")).toHaveLength(5);
+    const key = table.getByRole("button", { name: "WEB-239" });
+    key.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      within(await screen.findByRole("dialog")).getByText(
+        "Add CSV export to reports",
+      ),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(key).toHaveFocus());
+    await chooseMenuItem(user, "Sprint", "Sprint 23");
+    expect(await screen.findByText("2 added")).toBeVisible();
+    expect(screen.queryByText("8 added")).toBeNull();
+  });
+
   it("opens the matching ticket from Control chart keys and keyboard-accessible points", async () => {
     const user = await renderWorkspace();
     await user.click(await screen.findByText("Control chart"));
@@ -111,7 +189,7 @@ describe("Sample workspace", () => {
     await waitFor(() => expect(point).toHaveFocus());
   });
 
-  it("filters Overview from the sidebar and opens Pending evidence", async () => {
+  it("opens a filtered ticket list without charts and returns to Overview", async () => {
     const user = await renderWorkspace();
     const sidebar = within(
       screen.getByRole("navigation", { name: "Workspace" }),
@@ -135,11 +213,20 @@ describe("Sample workspace", () => {
     expect(overview).toHaveAttribute("aria-current", "page");
     await user.keyboard("{Enter}");
     expect(pendingFilter).toHaveFocus();
-    expect(pendingFilter).toHaveAttribute("aria-current", "page");
+    await waitFor(() =>
+      expect(pendingFilter).toHaveAttribute("aria-current", "page"),
+    );
     expect(overview).not.toHaveAttribute("aria-current");
     const table = within(screen.getByRole("table"));
     expect(table.getAllByRole("row")).toHaveLength(3);
-    await user.click(screen.getByRole("link", { name: "Review" }));
+    expect(
+      screen.queryByRole("heading", { name: "Time in status" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("navigation", { name: "Available reports" }),
+    ).toBeNull();
+    await user.click(overview);
+    await user.click(await screen.findByRole("link", { name: "Review" }));
     await screen.findByRole("button", { name: "Filter by Pending reason" });
     await chooseMenuItem(user, "Filter by Pending reason", "Clarification");
     const pending = within(
@@ -468,21 +555,22 @@ describe("Sample workspace", () => {
     await screen.findByRole("region", { name: "Pending review tickets" });
     expect(screen.getByText("WEB-248")).toBeVisible();
     expect(screen.queryByText("@Maya Chen")).toBeNull();
-    screen.getByRole("button", { name: /^WEB-236 ·/ }).focus();
+    const firstVisit = screen.getByRole("button", { name: /^WEB-236 ·/ });
+    firstVisit.focus();
     await user.keyboard("{Enter}");
+    expect(firstVisit).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
     const mention = screen.getByText("@Maya Chen");
     expect(mention.closest("mark")).toBeVisible();
     expect(mention.closest("article")).toHaveAttribute("data-reply");
+    expect(firstVisit).toHaveFocus();
     const nextVisit = screen.getByRole("button", { name: /^WEB-248 ·/ });
     nextVisit.focus();
     await user.keyboard("{Enter}");
-    expect(nextVisit).toHaveFocus();
+    expect(firstVisit).toHaveAttribute("aria-expanded", "false");
     expect(nextVisit).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: /^WEB-236 ·/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
     expect(screen.queryByText("@Maya Chen")).toBeNull();
+    expect(nextVisit).toHaveFocus();
     expect(screen.getByRole("button", { name: "Time unit" })).toHaveTextContent(
       "Months",
     );
@@ -513,11 +601,15 @@ describe("Sample workspace", () => {
       expect(
         screen.getByRole("button", { name: "Filter by current status" }),
       ).toHaveTextContent("Pending");
-      await user.click(screen.getByRole("button", { name: /^All tickets/ }));
-      expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
+      const all = screen.getByRole("button", { name: /^All tickets/ });
+      await user.click(all);
+      expect(all).toHaveAttribute("aria-current", "page");
+      expect(
+        screen.queryByRole("heading", { name: "Time in status" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("navigation", { name: "Available reports" }),
+      ).toBeNull();
       expect(
         within(screen.getByRole("table")).getAllByRole("row"),
       ).toHaveLength(9);

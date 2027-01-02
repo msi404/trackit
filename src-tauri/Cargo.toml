@@ -10,8 +10,10 @@ cc = "1"
 
 [dependencies]
 base64 = "0.22"
+imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 tauri = { version = "2", features = [] }
-chrono = { version = "0.4", features = ["serde"] }
+jiff = { version = "1.2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -20,7 +22,7 @@ tracing-subscriber = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json"] }
 tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "macros"] }
 futures-util = "0.3"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite-bundled"] }
 uuid = "1"
 zeroize = "1"
 open = "5"
@@ -30,10 +32,10 @@ model2vec-rs = { version = "0.6.1", default-features = false, features = ["local
 # Select the tokenizer regex backend directly. model2vec-rs's bundled feature
 # also enables the esaxx C++ trainer, adding a MinGW DLL to the portable app.
 tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
-chrono-tz = "0.10"
 
 [target.'cfg(windows)'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
+keyring-core = "1.1"
+windows-native-keyring-store = { version = "1.1", default-features = false }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security_Credentials", "Win32_Security_Cryptography"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -44,6 +46,10 @@ getrandom = "0.4"
 [dev-dependencies]
 wiremock = "0.6"
 tempfile = "3"
+
+# tokenizers 0.21 still imports paste::paste. Remove when it migrates upstream.
+[patch.crates-io]
+paste = { path = "compat/paste" }
 
 [profile.dev]
 debug = 0

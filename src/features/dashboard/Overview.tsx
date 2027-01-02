@@ -8,6 +8,11 @@ import { TicketTable } from "./TicketTable";
 
 const ReportsPanel = lazy(() => import("./reports/ReportsPanel"));
 
+export const TicketList = () => {
+  const { report } = useDashboard();
+  return <TicketTable tickets={report.tickets} />;
+};
+
 const Overview = () => {
   const { report } = useDashboard();
   const { report: reportName } = useSearch({ from: "/" });

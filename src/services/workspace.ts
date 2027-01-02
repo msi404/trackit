@@ -18,7 +18,8 @@ import {
 
 export const workspaceKey = ["workspace"] as const;
 
-export type JiraSection = "metrics" | "worklogs" | "links" | "velocity";
+export type JiraSection =
+  "metrics" | "worklogs" | "links" | "velocity" | "scope";
 export type JiraRequest =
   "check" | { section: JiraSection } | { ticket: string };
 
@@ -42,6 +43,17 @@ export async function saveCapacity(
 ) {
   return scorecardSchema.parse(
     await invoke("save_capacity", { scope, asOf, hours }),
+  );
+}
+
+export async function setReturnExcluded(
+  scope: Scope,
+  asOf: string,
+  id: string,
+  excluded: boolean,
+) {
+  return scorecardSchema.parse(
+    await invoke("set_return_excluded", { scope, asOf, id, excluded }),
   );
 }
 
@@ -134,6 +146,11 @@ export const disconnectJira = () => invoke<void>("disconnect_jira");
 export const openTokenPage = () => invoke<void>("open_token_page");
 export const openIssue = (key: string, commentId?: string) =>
   invoke<void>("open_jira_issue", { key, commentId: commentId ?? null });
+export const previewAttachment = (key: string, attachmentId: string) =>
+  invoke<{ src: string; reduced: boolean }>("preview_attachment", {
+    key,
+    attachmentId,
+  });
 export const projects = async () =>
   projectSchema.array().parse(await invoke("jira_projects"));
 export const sprints = async (projectId: string) =>

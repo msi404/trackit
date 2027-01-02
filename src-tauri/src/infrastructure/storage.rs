@@ -9,6 +9,22 @@ use zeroize::Zeroizing;
 
 pub struct Store(SqliteConnection);
 
+/// Hold a separate file for the process lifetime, including between SQLite transactions.
+pub fn lock_workspace(directory: &Path) -> std::io::Result<Option<std::fs::File>> {
+    std::fs::create_dir_all(directory)?;
+    let file = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(directory.join("workspace.lock"))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(e)) => Err(e),
+    }
+}
+
 impl Store {
     pub async fn open(directory: &Path) -> Result<Self> {
         std::fs::create_dir_all(directory).map_err(|_| AppError::Storage)?;
@@ -58,6 +74,16 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_one_writer_until_the_workspace_handle_closes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path();
+        let first = lock_workspace(path).unwrap().unwrap();
+        assert!(lock_workspace(path).unwrap().is_none());
+        drop(first);
+        assert!(lock_workspace(path).unwrap().is_some());
+    }
+
     #[tokio::test]
     async fn user_encrypted_cache_round_trip_and_disconnect() {
         let temporary = tempfile::tempdir().unwrap();

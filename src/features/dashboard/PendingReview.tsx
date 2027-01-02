@@ -16,7 +16,7 @@ import {
 import { type Reason, reason as reasons, type Ticket } from "@/types/workspace";
 import type { PendingActivity } from "./activity";
 import { useDashboard } from "./context";
-import { PendingEvidence } from "./Discussion";
+import { VisitEvidence, VisitOutcome } from "./Discussion";
 import { DisplayMenu } from "./DisplayMenu";
 import { Duration } from "./Duration";
 import { reasonColors } from "./format";
@@ -266,7 +266,7 @@ const Visit = ({
           data-pending-summary=""
           aria-expanded={expanded}
           aria-controls={expanded ? details : undefined}
-          aria-describedby={`${details}-duration ${details}-evidence`}
+          aria-describedby={`${details}-outcome ${details}-duration ${details}-evidence`}
           aria-label={
             ticket.key +
             " · " +
@@ -294,8 +294,16 @@ const Visit = ({
               className="chart-key"
               style={{ background: reasonColors[reason] }}
             />
-            <span>
-              <span className="block font-medium">{reason}</span>
+            <span className="min-w-0">
+              <span className="flex items-center gap-2">
+                <span className="font-medium">{reason}</span>
+                <span
+                  id={`${details}-outcome`}
+                  className="flex shrink-0 empty:hidden"
+                >
+                  <VisitOutcome visit={visit} />
+                </span>
+              </span>
               {visit.area && visit.area !== reason && (
                 <span className="block text-xs text-muted-foreground">
                   Area · {visit.area}
@@ -328,7 +336,7 @@ const Visit = ({
       </div>
       {activity && (
         <div id={details}>
-          <PendingEvidence activity={activity} index={index} ticket={ticket} />
+          <VisitEvidence activity={activity} index={index} ticket={ticket} />
         </div>
       )}
     </div>

@@ -11,6 +11,54 @@ import { PagedList } from "./Pagination";
 import { CommentList, JiraLink } from "./TicketContext";
 import { usePendingEvidence, visitComments } from "./usePendingEvidence";
 
+const OutcomeBadge = ({ label }: { label: "Resolved" | "Answered" }) => (
+  <span className="pending-outcome">
+    <Lozenge appearance="accent-green">{label}</Lozenge>
+  </span>
+);
+
+export const VisitOutcome = ({
+  visit,
+  details = false,
+}: {
+  visit: Ticket["visits"][number];
+  details?: boolean;
+}) => {
+  const { activityDate } = useDashboard();
+  const answer = visit.sources.find((source) =>
+    source.signals.includes("Answer"),
+  );
+  if (!visit.resolvedAt && !answer) return null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      {visit.resolvedAt && (
+        <>
+          <OutcomeBadge label="Resolved" />
+          {details && (
+            <span>
+              Ticket moved to Done ·{" "}
+              <time dateTime={visit.resolvedAt}>
+                {activityDate(visit.resolvedAt)}
+              </time>
+            </span>
+          )}
+        </>
+      )}
+      {answer && (
+        <>
+          <OutcomeBadge label="Answered" />
+          {details && (
+            <span>
+              Reply #{answer.commentId} contains an answer. Other points may
+              still be open.
+            </span>
+          )}
+        </>
+      )}
+    </span>
+  );
+};
+
 const SourceLinks = ({ notes }: { notes: Ticket["comments"] }) => {
   const { activityDate } = useDashboard();
   const [expanded, setExpanded] = useState(false);
@@ -63,6 +111,7 @@ const Review = ({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Lozenge appearance="discovery">Suggested</Lozenge>
         <strong className="text-base">{visit.reason}</strong>
+        <VisitOutcome visit={visit} details />
         {!unavailable && count > 0 && (
           <span className="ml-auto text-xs text-muted-foreground">
             {cited.length} cited · {count}{" "}
@@ -126,7 +175,7 @@ export const Discussion = ({
   );
 };
 
-export const PendingEvidence = ({
+export const VisitEvidence = ({
   activity,
   index,
   ticket,
@@ -150,6 +199,7 @@ export const PendingEvidence = ({
   } = usePendingEvidence(activity, index, ticket);
   return (
     <div className="px-4 pt-2 pb-4">
+      <VisitOutcome visit={visit} details />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <time dateTime={visit.at}>{activityDate(visit.at)}</time>
         {visit.relatedKeys.map((key) => (
@@ -174,12 +224,15 @@ export const PendingEvidence = ({
           </Button>
         </div>
       </div>
-      <p className="mt-1">
-        {unavailable
-          ? "Jira comments are unavailable for this snapshot."
-          : (visit.explanation ??
-            "No comment clearly explains this transition.")}
-      </p>
+      {unavailable ? (
+        <p className="mt-1">Jira comments are unavailable for this snapshot.</p>
+      ) : visit.reason ? (
+        <p className="mt-1">
+          {visit.explanation ?? "No comment clearly explains this transition."}
+        </p>
+      ) : !ticket.comments.length ? (
+        <p className="mt-1">No comments were posted during this visit.</p>
+      ) : null}
       {!unavailable && ticket.comments.length > 0 && (
         <>
           {!context.length && (

@@ -1,7 +1,7 @@
 //! Provider-independent records shared by the live reader and the encrypted cache.
 use super::{Link, Report, Sprint, Ticket, discussion::ConversationEngine, report};
 use crate::domain::{Comment, Event, HistoryError, Reply, Status};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -32,13 +32,13 @@ pub enum SprintState {
 #[serde(rename_all = "camelCase")]
 pub struct SprintDetails {
     pub state: SprintState,
-    pub start_date: Option<DateTime<Utc>>,
-    pub end_date: Option<DateTime<Utc>>,
-    pub complete_date: Option<DateTime<Utc>>,
+    pub start_date: Option<Timestamp>,
+    pub end_date: Option<Timestamp>,
+    pub complete_date: Option<Timestamp>,
 }
 
 impl SprintDetails {
-    pub fn window(self, at: DateTime<Utc>) -> Option<super::kpi::automatic::Window> {
+    pub fn window(self, at: Timestamp) -> Option<super::kpi::automatic::Window> {
         let start = self.start_date?;
         let through = match self.state {
             SprintState::Future => return None,
@@ -102,8 +102,8 @@ impl Cache {
             .filter(|s| s.scope.project.id == scope.project.id)
         {
             for item in &other.issues {
-                if let (Some(id), Some(updated), Some(_), Some(_)) =
-                    (item.source_id, item.updated, &item.details, &item.comments)
+                if let (Some(id), Some(updated), Some(_)) =
+                    (item.source_id, item.updated, &item.details)
                 {
                     sources.insert((id, updated), item);
                 }
@@ -115,22 +115,61 @@ impl Cache {
                 .source_id
                 .zip(item.updated)
                 .and_then(|k| sources.get(&k).copied())
-                && item.deferred_comments.is_none_or(|n| {
-                    source
-                        .comments
-                        .as_ref()
-                        .is_some_and(|notes| notes.len() == n)
-                })
-                && item.reuse_evidence(source.clone(), target.as_of)
+                && item.reuse_history(source.clone(), target.as_of)
             {
                 item.details = source.details.clone();
-                item.deferred_comments = None;
                 item.profiles.reporters = source.profiles.reporters.clone();
                 item.profiles.uploaders = source.profiles.uploaders.clone();
                 filled = true;
             }
         }
         filled
+    }
+
+    /// Comment visibility is independent of the issue revision. Discard older
+    /// discussions if they contain evidence no longer returned by Jira.
+    pub fn invalidate_discussions(&mut self, index: usize) -> bool {
+        let (before, rest) = self.snapshots.split_at_mut(index);
+        let (active, after) = rest.split_first_mut().expect("active selection");
+        let verified: BTreeMap<_, _> = active
+            .issues
+            .iter()
+            .filter(|i| i.comments_checked_at.is_some())
+            .map(|i| (i.key.as_str(), i))
+            .collect();
+        let mut changed = false;
+        for snapshot in before.iter_mut().chain(after) {
+            let mut removed = false;
+            for item in &mut snapshot.issues {
+                let Some(fresh) = verified.get(item.key.as_str()) else {
+                    continue;
+                };
+                if fresh.comments_checked_at > item.comments_checked_at
+                    && item
+                        .comments
+                        .as_ref()
+                        .is_some_and(|notes| !notes.is_empty())
+                    && item.comments != fresh.comments
+                {
+                    item.comments = None;
+                    item.comments_checked_at = None;
+                    item.profiles.comments.clear();
+                    removed = true;
+                }
+            }
+            if removed {
+                if let Some(images) = &mut snapshot.avatars {
+                    let urls: HashSet<_> = snapshot
+                        .issues
+                        .iter()
+                        .flat_map(|item| item.profiles.urls())
+                        .collect();
+                    images.retain(|key, _| urls.contains(key));
+                }
+                changed = true;
+            }
+        }
+        changed
     }
 
     pub fn update(&mut self, mut snapshot: Snapshot) {
@@ -143,6 +182,7 @@ impl Cache {
             snapshot.kpi.refresh_draft(previous.kpi);
         }
         self.snapshots.insert(0, snapshot);
+        self.invalidate_discussions(0);
     }
 }
 
@@ -150,11 +190,12 @@ impl Cache {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Freshness {
-    pub reconciled: Option<DateTime<Utc>>,
-    pub worklogs: Option<DateTime<Utc>>,
-    pub metrics: Option<DateTime<Utc>>,
-    pub velocity: Option<DateTime<Utc>>,
-    pub links: Option<DateTime<Utc>>,
+    pub reconciled: Option<Timestamp>,
+    pub worklogs: Option<Timestamp>,
+    pub metrics: Option<Timestamp>,
+    pub velocity: Option<Timestamp>,
+    pub scope: Option<Timestamp>,
+    pub links: Option<Timestamp>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -171,25 +212,25 @@ pub struct Snapshot {
     #[serde(default, deserialize_with = "super::kpi::SprintData::restore")]
     pub kpi: super::kpi::SprintData,
     pub scope: Scope,
-    pub as_of: DateTime<Utc>,
+    pub as_of: Timestamp,
     pub minute_precision: bool,
     pub issues: Vec<WorkItem>,
 }
 
 impl Snapshot {
+    pub fn set_return_excluded(&mut self, id: String, excluded: bool) -> bool {
+        if let Some(observed) = &mut self.kpi.observed {
+            observed.restore_sources(&self.issues, self.as_of);
+        }
+        self.kpi.set_return_excluded(id, excluded)
+    }
+
     pub fn scorecard(&self) -> Result<super::kpi::Scorecard, crate::domain::kpi::Invalid> {
         let mut card = self
             .kpi
             .scorecard(self.scope.sprint.as_ref().and_then(|s| s.details))?;
-        // Older snapshots cached only the in-sprint list. Rebuild the display
-        // from the saved histories without changing any saved values or scores.
-        if let Some(observed) = &mut card.observed
-            && observed
-                .automatic
-                .as_ref()
-                .is_some_and(|a| a.returns.is_some() && a.outside.is_none())
-        {
-            observed.count_returns(&self.issues, self.as_of);
+        if let Some(observed) = &mut card.observed {
+            observed.restore_sources(&self.issues, self.as_of);
         }
         Ok(card)
     }
@@ -205,13 +246,23 @@ pub struct ProfileRefs {
     pub uploaders: BTreeMap<String, String>,
 }
 
+impl ProfileRefs {
+    pub fn urls(&self) -> impl Iterator<Item = &String> {
+        self.comments
+            .values()
+            .chain(self.assignees.values())
+            .chain(self.reporters.values())
+            .chain(self.uploaders.values())
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Attachment {
     pub id: String,
     pub name: String,
     pub image: bool,
-    pub created: Option<DateTime<Utc>>,
+    pub created: Option<Timestamp>,
     pub author: Option<String>,
 }
 
@@ -225,7 +276,7 @@ pub struct TicketDetails {
     pub points: Option<f64>,
     pub labels: Option<Vec<String>>,
     pub versions: Option<Vec<String>>,
-    pub due: Option<chrono::NaiveDate>,
+    pub due: Option<jiff::civil::Date>,
     pub description: Option<String>,
     pub assignee: Option<String>,
     pub reporter: Option<String>,
@@ -261,12 +312,16 @@ pub struct WorkItem {
     pub indicators: super::insights::Indicators,
     pub key: String,
     #[serde(default)]
-    pub updated: Option<DateTime<Utc>>,
+    pub updated: Option<Timestamp>,
     pub title: String,
-    pub created: DateTime<Utc>,
+    pub created: Timestamp,
     pub current: String,
     pub completed: bool,
+    #[serde(default)]
+    pub sprint_changes: Option<SprintHistory>,
     pub history: Option<Vec<Change>>,
+    #[serde(default)]
+    pub comments_checked_at: Option<Timestamp>,
     pub comments: Option<Vec<Note>>,
     pub links: Vec<Link>,
 }
@@ -279,23 +334,52 @@ impl WorkItem {
             .any(|note| note.mentions.is_none())
     }
 
-    pub fn reuse_evidence(&mut self, prior: Self, now: DateTime<Utc>) -> bool {
+    pub fn discussion_due(&self, now: Timestamp) -> bool {
+        self.history.is_some()
+            && self.deferred_comments.is_none()
+            && self.comments.as_ref().is_none_or(|notes| !notes.is_empty())
+            && self
+                .comments_checked_at
+                .is_none_or(|at| at > now || now - at >= jiff::SignedDuration::from_mins(15))
+    }
+
+    pub fn reuse_history(&mut self, prior: Self, now: Timestamp) -> bool {
         if prior.key != self.key
             || (prior.source_id.is_some() && self.source_id != prior.source_id)
             || prior.updated.is_none()
             || prior.updated != self.updated
             || prior.created != self.created
             || prior.current != self.current
+            || (prior.sprint_changes.is_none() && self.kind.tracks_scope())
             || prior.has_legacy_comments()
             || ordered_history(&prior, now).is_err()
         {
             return false;
         }
         self.history = prior.history;
-        self.comments = prior.comments;
-        self.profiles.comments = prior.profiles.comments;
-        self.comments.is_some()
+        // Sharing ticket details from a project must keep the sprint's resolved parent history.
+        if self.sprint_changes.is_none() {
+            self.sprint_changes = prior.sprint_changes;
+        }
+        true
     }
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum SprintHistory {
+    Direct(Vec<SprintChange>),
+    Inherited {
+        parent: Option<u64>,
+        changes: Option<Vec<SprintChange>>,
+    },
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+pub struct SprintChange {
+    pub at: Timestamp,
+    pub from: Vec<u64>,
+    pub to: Vec<u64>,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
@@ -303,7 +387,7 @@ pub struct Change {
     #[serde(default)]
     pub environment_return: bool,
     pub id: String,
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub actor: Option<String>,
     pub from: String,
     pub to: String,
@@ -313,7 +397,7 @@ pub struct Change {
 pub struct Note {
     pub document: Option<serde_json::Value>,
     pub id: String,
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub actor: Option<String>,
     pub author: String,
     pub text: String,
@@ -375,13 +459,17 @@ pub struct Analysis {
 
 pub fn analyze(snapshot: Snapshot) -> Result<Analysis, HistoryError> {
     let mut indicators = std::collections::BTreeMap::new();
+    let mut membership = BTreeMap::new();
     let mut excluded = vec![];
     let mut missing_comments = vec![];
     let mut my_tickets = vec![];
-    for item in snapshot.issues {
+    for mut item in snapshot.issues {
         let key = item.key.clone();
         if snapshot.scope.sprint.is_some() {
             indicators.insert(key.clone(), item.indicators);
+            if let Some(changes) = item.sprint_changes.take() {
+                membership.insert(key.clone(), changes);
+            }
         }
         let missing = item.comments.is_none() && item.deferred_comments.is_none();
         match normalize(item, snapshot.as_of) {
@@ -405,7 +493,16 @@ pub fn analyze(snapshot: Snapshot) -> Result<Analysis, HistoryError> {
         .sprint
         .as_ref()
         .and_then(|s| s.details?.window(report.as_of));
-    let reports = super::reports::build(&report, window, snapshot.velocity);
+    let scope_chart = snapshot.scope.sprint.as_ref().and_then(|s| {
+        Some(super::reports::ScopeChart::build(
+            &report,
+            window?,
+            s.id,
+            s.details?.state,
+            &membership,
+        ))
+    });
+    let reports = super::reports::build(&report, window, snapshot.velocity, scope_chart);
     let insights = snapshot
         .scope
         .sprint
@@ -419,10 +516,7 @@ pub fn analyze(snapshot: Snapshot) -> Result<Analysis, HistoryError> {
     })
 }
 
-pub fn linked_history(
-    item: WorkItem,
-    at: DateTime<Utc>,
-) -> Result<super::TicketReport, HistoryError> {
+pub fn linked_history(item: WorkItem, at: Timestamp) -> Result<super::TicketReport, HistoryError> {
     super::ticket_report(normalize(item, at)?, at, &ConversationEngine)
 }
 
@@ -443,7 +537,7 @@ pub(super) fn status(label: &str, completed: bool) -> Status {
 
 pub(super) fn ordered_history(
     item: &WorkItem,
-    as_of: DateTime<Utc>,
+    as_of: Timestamp,
 ) -> Result<Vec<&Change>, HistoryError> {
     ordered_changes(
         item.history.as_deref().ok_or(HistoryError::Incomplete)?,
@@ -455,9 +549,9 @@ pub(super) fn ordered_history(
 
 fn ordered_changes<'a>(
     changes: &'a [Change],
-    created: DateTime<Utc>,
+    created: Timestamp,
     current: &str,
-    as_of: DateTime<Utc>,
+    as_of: Timestamp,
 ) -> Result<Vec<&'a Change>, HistoryError> {
     let mut seen = HashSet::new();
     let mut history: Vec<_> = changes.iter().filter(|h| seen.insert(&h.id)).collect();
@@ -481,10 +575,10 @@ fn ordered_changes<'a>(
 
 pub(super) fn status_events(
     changes: &[Change],
-    created: DateTime<Utc>,
+    created: Timestamp,
     current: &str,
     completed: bool,
-    as_of: DateTime<Utc>,
+    as_of: Timestamp,
 ) -> Result<Vec<Event>, HistoryError> {
     let history = ordered_changes(changes, created, current, as_of)?;
     let initial = history.first().map(|h| h.from.as_str()).unwrap_or(current);
@@ -502,7 +596,7 @@ pub(super) fn status_events(
     Ok(events)
 }
 
-fn normalize(item: WorkItem, as_of: DateTime<Utc>) -> Result<Ticket, HistoryError> {
+fn normalize(item: WorkItem, as_of: Timestamp) -> Result<Ticket, HistoryError> {
     let events = status_events(
         item.history.as_deref().ok_or(HistoryError::Incomplete)?,
         item.created,
@@ -524,7 +618,7 @@ fn normalize(item: WorkItem, as_of: DateTime<Utc>) -> Result<Ticket, HistoryErro
 mod tests {
     use super::*;
     use crate::domain::Reason;
-    use chrono::Duration;
+    use jiff::SignedDuration as Duration;
 
     #[test]
     fn legacy_snapshots_show_an_isolated_mention_before_sync() {
@@ -547,11 +641,11 @@ mod tests {
 
     #[test]
     fn preserves_all_authors_and_matches_an_explicit_correction_after_a_quick_exit() {
-        let start = DateTime::UNIX_EPOCH;
+        let start = Timestamp::UNIX_EPOCH;
         let change = |seconds, from: &str, to: &str, actor: &str| Change {
             environment_return: false,
             id: format!("event-{seconds}"),
-            at: start + Duration::seconds(seconds),
+            at: start + Duration::from_secs(seconds),
             actor: Some(actor.into()),
             from: from.into(),
             to: to.into(),
@@ -559,7 +653,7 @@ mod tests {
         let note = |seconds, actor: &str, text: &str| Note {
             document: None,
             id: format!("note-{seconds}"),
-            at: start + Duration::seconds(seconds),
+            at: start + Duration::from_secs(seconds),
             actor: Some(actor.into()),
             author: actor.into(),
             text: text.into(),
@@ -568,7 +662,9 @@ mod tests {
             addressed_to: None,
         };
         let item = WorkItem {
+            sprint_changes: None,
             source_id: None,
+            comments_checked_at: None,
             deferred_comments: None,
             details: None,
             profiles: Default::default(),
@@ -597,7 +693,7 @@ mod tests {
             ]),
             links: vec![],
         };
-        let ticket = normalize(item, start + Duration::hours(2)).unwrap();
+        let ticket = normalize(item, start + Duration::from_hours(2)).unwrap();
         assert_eq!(
             ticket
                 .comments
@@ -608,7 +704,7 @@ mod tests {
         );
         let sprint = Sprint {
             name: "Test".into(),
-            as_of: start + Duration::hours(2),
+            as_of: start + Duration::from_hours(2),
             my_tickets: vec![ticket],
         };
         let result = report(sprint, &ConversationEngine).unwrap();
@@ -624,11 +720,11 @@ mod tests {
 
     #[test]
     fn rejects_inconsistent_history_and_preserves_comments_from_other_authors() {
-        let start = DateTime::UNIX_EPOCH;
+        let start = Timestamp::UNIX_EPOCH;
         let change = Change {
             environment_return: false,
             id: "1".into(),
-            at: start + Duration::hours(2),
+            at: start + Duration::from_hours(2),
             actor: Some("actor".into()),
             from: "Progress review".into(),
             to: "Pending".into(),
@@ -645,7 +741,9 @@ mod tests {
             addressed_to: None,
         };
         let mut work = WorkItem {
+            sprint_changes: None,
             source_id: None,
+            comments_checked_at: None,
             deferred_comments: None,
             details: None,
             profiles: Default::default(),
@@ -660,15 +758,17 @@ mod tests {
             history: Some(vec![change]),
             comments: Some(vec![
                 make_note(start, "actor"),
-                make_note(start + Duration::hours(2), "other"),
+                make_note(start + Duration::from_hours(2), "other"),
             ]),
             links: vec![],
         };
-        let as_of = start + Duration::hours(3);
+        let as_of = start + Duration::from_hours(3);
         assert!(
             normalize(
                 WorkItem {
+                    sprint_changes: None,
                     source_id: None,
+                    comments_checked_at: None,
                     deferred_comments: None,
                     details: None,
                     profiles: Default::default(),

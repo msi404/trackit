@@ -1,3 +1,4 @@
+import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
 import Heading from "@atlaskit/heading";
 import ModalDialog, { CloseButton } from "@atlaskit/modal-dialog";
@@ -8,25 +9,25 @@ import { LoadingSection } from "@/components/LoadingSection";
 import { SyncNotice } from "@/features/onboarding/RefreshStatus";
 import { Attachments, TicketDescription } from "./TicketDescription";
 import "./ticket.css";
-import { MetricText } from "@atlaskit/primitives/compiled";
 import SectionMessage from "@atlaskit/section-message";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   DataFlowIcon,
+  DecisionIcon,
   ExitIcon,
   FitIcon,
 } from "@/lib/icons";
 import { errorMessage } from "@/services/workspace";
 import type { Ticket } from "@/types/workspace";
-import type { TicketTab } from "./context";
-import { Duration } from "./Duration";
+import { type TicketTab, useDashboard } from "./context";
 import { IssueTypeIcon } from "./IssueTypeIcon";
-import { TimeBreakdown } from "./Status";
+import { StoryReview } from "./story/StoryReview";
 import { TicketActivity } from "./TicketActivity";
 import { JiraLink } from "./TicketContext";
 import { TicketFields } from "./TicketFields";
 import { TicketStatusBar } from "./TicketStatusBar";
+import { TicketTimePanel } from "./TicketTimePanel";
 import { useTicketDetail } from "./useTicketDetail";
 
 const TicketDetail = ({
@@ -45,8 +46,10 @@ const TicketDetail = ({
   close: () => void;
 }) => {
   const model = useTicketDetail(ticket, initialTab);
-  const { details, sprintName, status, sample, expanded, expand } = model;
+  const { details, sprintName, sample, expanded, expand } = model;
   const [collapsed, collapse] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const { snapshot, localAi } = useDashboard();
   const Dialog = expanded ? FullScreenModalDialog : ModalDialog;
   const parent = details?.parent;
   return (
@@ -66,6 +69,16 @@ const TicketDetail = ({
             label={expanded ? "Restore ticket window" : "Expand ticket window"}
             onClick={() => expand(!expanded)}
           />
+          {localAi && snapshot && (
+            <Button
+              appearance="subtle"
+              iconBefore={DecisionIcon}
+              isDisabled={checking}
+              onClick={() => setReviewing(true)}
+            >
+              Story review
+            </Button>
+          )}
           <div className="mr-auto flex min-w-0 items-center gap-2">
             {parent && (
               <>
@@ -170,30 +183,24 @@ const TicketDetail = ({
                   </p>
                 )
               )}
-              <div className="panel p-4" ref={model.timePanel}>
-                <Heading size="small" as="h2">
-                  Time in status
-                </Heading>
-                <div className="my-3 flex items-baseline gap-2">
-                  <MetricText size="medium">
-                    <Duration ms={ticket.totalMs} />
-                  </MetricText>
-                  <span className="text-xs text-muted-foreground">
-                    total · {sample ? "Sample" : "Jira"} history
-                  </span>
-                </div>
-                <TimeBreakdown
-                  totals={ticket.totals}
-                  totalMs={ticket.totalMs}
-                  selected={status}
-                  select={model.showHistory}
-                  detail
-                />
-              </div>
+              <TicketTimePanel ticket={ticket} model={model} />
             </div>
           </aside>
         </div>
       </div>
+      {localAi && reviewing && snapshot && (
+        <StoryReview
+          key={JSON.stringify([
+            snapshot.scope.project.id,
+            snapshot.scope.sprint?.id,
+            ticket.key,
+          ])}
+          scope={snapshot.scope}
+          ticket={ticket}
+          sample={sample}
+          close={() => setReviewing(false)}
+        />
+      )}
     </Dialog>
   );
 };

@@ -1,6 +1,6 @@
 use super::{Window, final_completion};
 use crate::application::workspace::{Change, status, status_events};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 // Only totals are saved. No team issue keys or assignees enter the snapshot.
@@ -46,14 +46,14 @@ impl Velocity {
 }
 
 pub struct Story<'a> {
-    pub created: DateTime<Utc>,
+    pub created: Timestamp,
     pub current: &'a str,
     pub done: bool,
 }
 
 impl Story<'_> {
     // An active sprint needs history only for completed work carried into it.
-    pub fn known_result(&self, window: Window, as_of: DateTime<Utc>) -> Option<bool> {
+    pub fn known_result(&self, window: Window, as_of: Timestamp) -> Option<bool> {
         if window.through != as_of {
             return None;
         }
@@ -66,7 +66,7 @@ impl Story<'_> {
     pub fn completed_in(
         &self,
         window: Window,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         changes: &[Change],
     ) -> Option<bool> {
         let events = status_events(changes, self.created, self.current, self.done, as_of).ok()?;

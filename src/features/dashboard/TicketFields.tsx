@@ -84,10 +84,12 @@ const TimeTracking = ({ details }: { details: TicketDetails }) => {
 export const TicketFields = ({
   details,
   sprintName,
+  extra,
   issue,
 }: {
   details: TicketDetails;
   sprintName?: string;
+  extra?: [string, string][];
   issue: string;
 }) => {
   const {
@@ -140,6 +142,11 @@ export const TicketFields = ({
             <span className="ticket-tag">{points}</span>
           </Field>
         )}
+        {extra?.map(([label, value]) => (
+          <Field label={label} key={label}>
+            <span className="ticket-tag">{value}</span>
+          </Field>
+        ))}
         <Field label="Sprint">
           <SprintIcon label="" />
           <span>
@@ -164,7 +171,12 @@ export const TicketFields = ({
             <time dateTime={due}>{due}</time>
           </Field>
         )}
-        <TimeTracking details={details} />
+        {(!extra ||
+          details.originalSeconds != null ||
+          details.spentSeconds != null ||
+          details.remainingSeconds != null) && (
+          <TimeTracking details={details} />
+        )}
       </dl>
     </section>
   );

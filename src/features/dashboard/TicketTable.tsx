@@ -106,14 +106,16 @@ const ticketColumns: ColumnDef<Ticket>[] = [
   },
 ];
 
+const noChartFilters: ChartFilters = {};
+
 export const TicketTable = ({
   tickets,
-  filters,
+  filters = noChartFilters,
   onChange,
 }: {
   tickets: Ticket[];
-  filters: ChartFilters;
-  onChange: (filters: ChartFilters) => void;
+  filters?: ChartFilters;
+  onChange?: (filters: ChartFilters) => void;
 }) => {
   const { open, missingComments, snapshot } = useDashboard();
   const counts = snapshot?.deferredComments;
@@ -293,7 +295,7 @@ export const TicketTable = ({
                   key={field}
                   iconAfter={CloseIcon}
                   aria-label={`Remove ${field} filter ${filters[field]}`}
-                  onClick={() => onChange({ ...filters, [field]: undefined })}
+                  onClick={() => onChange?.({ ...filters, [field]: undefined })}
                 >
                   {field === "status" ? "Time in" : "Pending reason ·"}{" "}
                   {filters[field]}

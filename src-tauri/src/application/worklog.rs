@@ -1,7 +1,7 @@
 //! Personal time entries are separate from elapsed status time and KPI scoring.
 use super::kpi::automatic::Window;
-use chrono::{DateTime, NaiveDate, Utc};
-use chrono_tz::Tz;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -12,9 +12,9 @@ const DAILY_TARGET_SECONDS: u64 = 7 * 60 * 60;
 pub struct Entry {
     pub id: String,
     pub key: String,
-    pub started: DateTime<Utc>,
-    pub logged_at: Option<DateTime<Utc>>,
-    pub updated: Option<DateTime<Utc>>,
+    pub started: Timestamp,
+    pub logged_at: Option<Timestamp>,
+    pub updated: Option<Timestamp>,
     pub seconds: u32,
 }
 
@@ -54,32 +54,32 @@ impl Total {
 struct Row {
     #[serde(flatten)]
     entry: Entry,
-    day: NaiveDate,
+    day: Date,
 }
 
 #[derive(Serialize)]
 pub struct Report {
     timezone: Option<String>,
-    start: Option<DateTime<Utc>>,
-    through: DateTime<Utc>,
+    start: Option<Timestamp>,
+    through: Timestamp,
     unavailable: Vec<String>,
     entries: Vec<Row>,
     seconds: u64,
-    days: BTreeMap<NaiveDate, Total>,
+    days: BTreeMap<Date, Total>,
     tickets: BTreeMap<String, Total>,
 }
 
 impl Worklogs {
-    pub fn calendar_times(&self) -> Option<Vec<DateTime<Utc>>> {
+    pub fn calendar_times(&self) -> Option<Vec<Timestamp>> {
         self.unavailable
             .is_empty()
             .then(|| self.entries.iter().map(|e| e.started).collect())
     }
 
-    pub fn report(self, window: Option<Window>, as_of: DateTime<Utc>) -> Report {
-        let zone = self.timezone.as_deref().and_then(|s| s.parse::<Tz>().ok());
+    pub fn report(self, window: Option<Window>, as_of: Timestamp) -> Report {
+        let zone = self.timezone.as_deref().and_then(|s| TimeZone::get(s).ok());
         let mut report = Report {
-            timezone: zone.map(|z| z.name().to_owned()),
+            timezone: zone.as_ref().and_then(|z| z.iana_name().map(str::to_owned)),
             start: window.map(|w| w.start),
             through: window.map_or(as_of, |w| w.through.min(as_of)),
             unavailable: self.unavailable,
@@ -88,16 +88,14 @@ impl Worklogs {
             days: BTreeMap::new(),
             tickets: BTreeMap::new(),
         };
+        let zone = zone.unwrap_or(TimeZone::UTC);
         for entry in self.entries {
             if entry.started > report.through
                 || report.start.is_some_and(|start| entry.started < start)
             {
                 continue;
             }
-            let day = entry
-                .started
-                .with_timezone(&zone.unwrap_or(chrono_tz::UTC))
-                .date_naive();
+            let day = zone.to_datetime(entry.started).date();
             let seconds = u64::from(entry.seconds);
             report.seconds += seconds;
             for total in [
@@ -144,15 +142,15 @@ mod tests {
             entries: vec![
                 entry("1", start, 61),
                 entry("2", through, 35),
-                entry("3", start - chrono::Duration::seconds(1), 999),
-                entry("4", through + chrono::Duration::seconds(1), 999),
+                entry("3", start - jiff::SignedDuration::from_secs(1), 999),
+                entry("4", through + jiff::SignedDuration::from_secs(1), 999),
             ],
             unavailable: vec!["WEB-2".into()],
         };
         assert!(logs.calendar_times().is_none());
         let report = logs.report(
             Some(Window { start, through }),
-            through + chrono::Duration::days(2),
+            through + jiff::SignedDuration::from_hours(2 * 24),
         );
         assert_eq!(report.seconds, 96);
         assert_eq!(report.tickets["WEB-1"].count, 2);
@@ -160,10 +158,7 @@ mod tests {
         assert_eq!(report.tickets["WEB-1"].seconds, 96);
         assert_eq!(report.tickets["WEB-1"].jira_seconds, Some(3000));
         assert_eq!(report.days.len(), 1);
-        assert_eq!(
-            report.days[&NaiveDate::from_ymd_opt(2026, 12, 18).unwrap()].seconds,
-            96
-        );
+        assert_eq!(report.days[&Date::new(2026, 12, 18).unwrap()].seconds, 96);
     }
 
     #[test]

@@ -13,6 +13,7 @@ type DashboardState = {
   refreshing: boolean;
   loadingSection?: JiraSection;
   automatic?: boolean;
+  localAi?: boolean;
   report: Report;
   open: (ticket: Ticket, tab?: TicketTab) => void;
   sample: boolean;

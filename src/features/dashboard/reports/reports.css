@@ -5,6 +5,22 @@
  align-items:start;
 }
 .overview-reports .report-picker { display:none; }
+.overview-reports .recharts-tooltip-item::before {
+ content:"";
+ flex:none;
+ width:12px;
+ height:12px;
+ border-radius:var(--ds-radius-xsmall,2px);
+ background:currentColor;
+}
+.overview-reports .recharts-tooltip-item-name {color:var(--ds-text-subtle);}
+.overview-reports .recharts-tooltip-item-value {
+ color:var(--ds-text);
+ margin-left:auto;
+ font-weight:var(--ds-font-weight-medium,500);
+}
+.overview-reports .recharts-tooltip-item-separator:empty,
+.overview-reports .recharts-tooltip-item-unit:empty {display:none;}
 .overview-reports > .summary-card {min-height:430px;}
 .overview-reports tr:has([data-link="report-ticket"]) {cursor:pointer;}
 .overview-reports .cycle-key {cursor:pointer;}

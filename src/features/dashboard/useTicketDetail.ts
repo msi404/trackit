@@ -1,18 +1,31 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { usePreference } from "@/lib/usePreference";
 import type { Ticket } from "@/types/workspace";
 import { ticketActivity } from "./activity";
 import { type TicketTab, useDashboard } from "./context";
 import { usePage } from "./usePage";
 
+const timeModes = ["leadTime", "cycleTime"] as const;
 export const useTicketDetail = (ticket: Ticket, initialTab: TicketTab) => {
   const [expanded, expand] = useState(false);
   const activity = useRef<HTMLDivElement>(null);
-  const [status, select] = useState<string>();
+  const [mode, chooseMode] = usePreference(
+    "trackit.ticketTime",
+    timeModes,
+    "leadTime",
+  );
+  const [filter, select] = useState<{ status: string; timed: boolean }>();
+  const status = filter?.status;
+  const period = ticket[mode];
   const { sample, activityDate, missingComments, snapshot } = useDashboard();
   const unavailable = missingComments.includes(ticket.key);
   const { groups, sources } = useMemo(() => ticketActivity(ticket), [ticket]);
+  const included =
+    filter?.timed && period
+      ? groups.slice(period.startIndex, period.endIndex)
+      : groups;
   const history = status
-    ? groups.filter((g) => g.visit.status === status)
+    ? included.filter((g) => g.visit.status === status)
     : groups;
   const thread = usePage(ticket.comments);
   const pageNotes = new Set(thread.items);
@@ -37,8 +50,8 @@ export const useTicketDetail = (ticket: Ticket, initialTab: TicketTab) => {
     detailsScroll.current.scrollTop =
       section === "details" ? 0 : (timePanel.current?.offsetTop ?? 0);
   };
-  const showHistory = (next?: string) => {
-    select(next);
+  const showHistory = (next?: string, timed = false) => {
+    select(next ? { status: next, timed } : undefined);
     changeTab(0);
   };
 
@@ -53,6 +66,14 @@ export const useTicketDetail = (ticket: Ticket, initialTab: TicketTab) => {
     details: snapshot?.ticketDetails?.[ticket.key],
     sprintName: snapshot?.scope.sprint?.name,
     status,
+    timeIndex: timeModes.indexOf(mode),
+    changeTime: (index: number) => {
+      if (timeModes[index] !== mode) {
+        if (filter?.timed) select(undefined);
+        chooseMode(timeModes[index]);
+      }
+    },
+    showTimedVisits: (next?: string) => showHistory(next, true),
     detailsScroll,
     timePanel,
     jumpToDetails,

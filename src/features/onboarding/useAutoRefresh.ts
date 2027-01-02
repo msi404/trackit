@@ -27,6 +27,7 @@ function requiredSection(
       return "links";
     case "/":
       if (report === "Velocity chart") return "velocity";
+      if (report === "Scope chart") return "scope";
       if (report === "Workload report") return "metrics";
   }
 }
@@ -34,14 +35,6 @@ function requiredSection(
 function sectionTime(snapshot: Snapshot | undefined, section: JiraSection) {
   const at = snapshot?.freshness?.[section];
   return at ? Date.parse(at) : 0;
-}
-
-function hasDetails(snapshot: Snapshot, key: string) {
-  return (
-    !!snapshot.ticketDetails?.[key] &&
-    snapshot.deferredComments?.[key] === undefined &&
-    !snapshot.missingComments.includes(key)
-  );
 }
 
 export function useJiraRead(
@@ -82,14 +75,6 @@ export function useJiraRead(
       );
       if (!current || current.unloaded || !data?.connected || data.sample)
         return false;
-      if (
-        !core &&
-        "ticket" in target &&
-        hasDetails(current, target.ticket) &&
-        Date.now() - (client.getQueryState(coreKey)?.dataUpdatedAt ?? 0) <
-          minute
-      )
-        return true;
       // Reconciliation may already have satisfied this read while it waited.
       if (
         section &&
@@ -113,7 +98,11 @@ export function useJiraRead(
             s.scope.sprint?.id === next.scope.sprint?.id &&
             Date.parse(s.report.asOf) <= Date.parse(next.report.asOf)
               ? next
-              : s,
+              : next.reloadSelections &&
+                  s.scope.project.id === next.scope.project.id &&
+                  s.scope.sprint?.id !== next.scope.sprint?.id
+                ? { ...s, unloaded: true }
+                : s,
           ),
         };
       });

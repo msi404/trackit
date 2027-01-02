@@ -22,6 +22,21 @@ const routeTree = root.addChildren([
   }),
   createRoute({
     getParentRoute: () => root,
+    path: "/stories",
+    component: lazyRouteComponent(
+      () => import("@/features/dashboard/story/UserStories"),
+    ),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/tickets",
+    component: lazyRouteComponent(
+      () => import("@/features/dashboard/Overview"),
+      "TicketList",
+    ),
+  }),
+  createRoute({
+    getParentRoute: () => root,
     path: "/insights",
     beforeLoad: () => {
       throw redirect({

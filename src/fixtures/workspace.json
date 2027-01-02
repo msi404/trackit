@@ -33,6 +33,60 @@
             "elapsedMs": 15300000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 5,
+          "totalMs": 70200000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 32400000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 9000000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 6300000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 7200000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 15300000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 5,
+          "totalMs": 70200000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 32400000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 9000000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 6300000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 7200000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 15300000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",
@@ -121,8 +175,8 @@
         ]
       },
       {
-        "issueType": "Sub-task",
-        "subtask": true,
+        "issueType": "Task",
+        "subtask": false,
         "key": "WEB-246",
         "title": "Update checkout validation",
         "totalMs": 63900000,
@@ -136,6 +190,36 @@
             "elapsedMs": 18900000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 2,
+          "totalMs": 63900000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 45000000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 18900000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 2,
+          "totalMs": 63900000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 45000000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 18900000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",
@@ -191,6 +275,60 @@
             "elapsedMs": 7200000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 6,
+          "totalMs": 53100000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 21600000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 5400000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 15300000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 7200000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 6,
+          "totalMs": 53100000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 21600000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 5400000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 15300000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 7200000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",
@@ -278,8 +416,8 @@
         ]
       },
       {
-        "issueType": "Sub-task",
-        "subtask": true,
+        "issueType": "Task",
+        "subtask": false,
         "key": "WEB-241",
         "title": "Build the payment history view",
         "totalMs": 37800000,
@@ -289,6 +427,28 @@
             "elapsedMs": 37800000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 1,
+          "totalMs": 37800000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 37800000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 1,
+          "totalMs": 37800000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 37800000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",
@@ -306,8 +466,8 @@
         "comments": []
       },
       {
-        "issueType": "Sub-task",
-        "subtask": true,
+        "issueType": "User Story",
+        "subtask": false,
         "key": "WEB-239",
         "title": "Add CSV export to reports",
         "totalMs": 68400000,
@@ -325,6 +485,44 @@
             "elapsedMs": 23400000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 3,
+          "totalMs": 68400000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 30600000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 14400000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 23400000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 3,
+          "totalMs": 68400000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 30600000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 14400000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 23400000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",
@@ -402,6 +600,60 @@
             "elapsedMs": 5400000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 5,
+          "totalMs": 27000000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 12600000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 1800000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 5400000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 5,
+          "totalMs": 27000000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 12600000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 1800000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 5400000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",
@@ -544,6 +796,60 @@
             "elapsedMs": 10800000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 6,
+          "totalMs": 54000000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 23400000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 7200000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 5400000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 7200000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 10800000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 6,
+          "totalMs": 54000000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 23400000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 7200000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 5400000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 7200000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 10800000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",
@@ -676,6 +982,52 @@
             "elapsedMs": 5400000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 4,
+          "totalMs": 21600000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 10800000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 2700000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 2700000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 5400000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 4,
+          "totalMs": 21600000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 10800000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 2700000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 2700000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 5400000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",
@@ -808,6 +1160,60 @@
             "elapsedMs": 5400000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 6,
+          "totalMs": 63000000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 43200000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 7200000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 5400000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 6,
+          "totalMs": 63000000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 43200000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 7200000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 3600000
+            },
+            {
+              "status": "Pending",
+              "elapsedMs": 5400000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",
@@ -914,6 +1320,52 @@
             "elapsedMs": 3600000
           }
         ],
+        "leadTime": {
+          "startIndex": 0,
+          "endIndex": 4,
+          "totalMs": 52200000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 28800000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 5400000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 14400000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 3600000
+            }
+          ]
+        },
+        "cycleTime": {
+          "startIndex": 0,
+          "endIndex": 4,
+          "totalMs": 52200000,
+          "totals": [
+            {
+              "status": "In development",
+              "elapsedMs": 28800000
+            },
+            {
+              "status": "Code review",
+              "elapsedMs": 5400000
+            },
+            {
+              "status": "Ready for QA",
+              "elapsedMs": 14400000
+            },
+            {
+              "status": "In QA",
+              "elapsedMs": 3600000
+            }
+          ]
+        },
         "visits": [
           {
             "status": "In development",

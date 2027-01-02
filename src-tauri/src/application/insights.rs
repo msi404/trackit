@@ -4,7 +4,7 @@ use super::{
     workspace::{SprintDetails, SprintState},
 };
 use crate::domain::Status;
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration as Duration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -24,7 +24,7 @@ pub struct Insights {
     count: usize,
     percent: Option<f64>,
     planned_time_percent: Option<f64>,
-    through: DateTime<Utc>,
+    through: Timestamp,
     items: Vec<SprintItem>,
     flags_missing: bool,
     burndown: Vec<Sample>,
@@ -92,7 +92,7 @@ pub fn build(
         items: Vec::with_capacity(tickets.len()),
         burndown: vec![],
     };
-    let mut changes = BTreeMap::<DateTime<Utc>, f64>::new();
+    let mut changes = BTreeMap::<Timestamp, f64>::new();
     for (key, visits, indicators) in tickets {
         let weight = if points {
             indicators.points.unwrap_or_default()
@@ -113,7 +113,7 @@ pub fn build(
                 }
                 Status::Other(name) if name.eq_ignore_ascii_case("stuck") => reasons.push("Stuck"),
                 Status::Development | Status::CodeReview | Status::InQa
-                    if through - current.at >= Duration::days(3) =>
+                    if through - current.at >= Duration::from_hours(3 * 24) =>
                 {
                     reasons.push("3+ days in status")
                 }
@@ -131,7 +131,7 @@ pub fn build(
             key: key.into(),
             visit_index: visits.len() - 1,
             elapsed_ms: (!current.status.completed())
-                .then(|| (through - current.at).num_milliseconds()),
+                .then(|| (through - current.at).as_millis() as i64),
             points: indicators.points,
             reasons,
         });
@@ -160,12 +160,11 @@ pub fn build(
         && let Some(end) = d.end_date.filter(|end| *end > window.start)
     {
         let start = window.start;
-        let span = (end - start).num_milliseconds() as f64;
+        let span = (end - start).as_millis() as f64;
         if span <= 0. {
             return result;
         }
-        result.planned_time_percent =
-            Some(100. * (through - start).num_milliseconds() as f64 / span);
+        result.planned_time_percent = Some(100. * (through - start).as_millis() as f64 / span);
         // Keep one point per instant. Reopened items add their weight back.
         for at in [start, through, end] {
             changes.entry(at).or_default();
@@ -178,11 +177,11 @@ pub fn build(
             }
             let value = (at <= through).then_some(remaining.clamp(0., result.total));
             result.burndown.push(Sample {
-                at: at.timestamp_millis(),
+                at: at.as_millisecond(),
                 remaining: value,
                 percent: value.map(|v| 100. * (v / result.total)),
                 guideline: (at <= end)
-                    .then(|| 100. * (1. - (at - start).num_milliseconds() as f64 / span)),
+                    .then(|| 100. * (1. - (at - start).as_millis() as f64 / span)),
             });
         }
     }
@@ -199,9 +198,10 @@ mod tests {
 
     #[test]
     fn progress_accounts_for_creations_reopens_close_and_incomplete_estimates() {
-        let start: DateTime<Utc> = "2026-12-10T00:00:00Z".parse().unwrap();
-        let at = |day| start + Duration::days(day);
+        let start: Timestamp = "2026-12-10T00:00:00Z".parse().unwrap();
+        let at = |day| start + Duration::from_hours(day * 24);
         let ticket = |key: &str, transitions: Vec<(i64, Status)>| TicketReport {
+            answers: Default::default(),
             kind: Default::default(),
             key: key.into(),
             title: key.into(),
@@ -266,7 +266,7 @@ mod tests {
         assert_eq!(reopened.visit_index, 2);
         assert_eq!(
             reopened.elapsed_ms,
-            Some(Duration::days(2).num_milliseconds())
+            Some(Duration::from_hours(2 * 24).as_millis() as i64)
         );
         assert_eq!(reopened.points, Some(3.));
         assert_eq!(

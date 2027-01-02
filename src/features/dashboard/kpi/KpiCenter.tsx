@@ -12,6 +12,7 @@ import { EmptyView } from "@/components/EmptyView";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
 import { ScorecardIcon } from "@/lib/icons";
 import type { Scorecard } from "@/types/kpi";
+import { ChartHeading } from "../ChartHeading";
 import { ColoredProgressBar } from "../ColoredProgressBar";
 import { useDashboard } from "../context";
 import { PagedList } from "../Pagination";
@@ -39,9 +40,7 @@ const Result = ({ card, review }: { card: Scorecard; review: () => void }) => {
   return (
     <section className="panel flex flex-col items-center gap-3 p-5 text-center">
       <div className="flex w-full flex-wrap items-center justify-between gap-2">
-        <Heading size="small" as="h2">
-          Developer KPI
-        </Heading>
+        <ChartHeading>Developer KPI</ChartHeading>
         <Lozenge appearance="discovery">
           {card.needsReview ? "Previous draft" : "Sprint preview"}
         </Lozenge>
@@ -62,9 +61,9 @@ const Result = ({ card, review }: { card: Scorecard; review: () => void }) => {
               dataKey="value"
               startAngle={90}
               endAngle={-270}
-              stroke="none"
+              stroke="var(--ds-surface)"
               isAnimationActive={false}
-              innerRadius={65}
+              innerRadius={59}
               outerRadius={76}
             />
           </PieChart>
@@ -72,7 +71,7 @@ const Result = ({ card, review }: { card: Scorecard; review: () => void }) => {
             <strong className="text-3xl tracking-tight">
               {display(score)}
             </strong>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">
               {card.overall === null ? "Measured" : "Assessed"} / 100
             </span>
           </div>
@@ -366,9 +365,11 @@ const KpiCenter = () => {
         <p>
           {card.edited
             ? "Saved inputs"
-            : auto
-              ? "Jira counts"
-              : "Snapshot counts"}{" "}
+            : auto?.returns?.some((event) => event.excluded)
+              ? "Jira counts with your return exclusions"
+              : auto
+                ? "Jira counts"
+                : "Snapshot counts"}{" "}
           ·{" "}
           {snapshot.scope.sprint.details?.state === "closed"
             ? "Provisional until review of at least 3 completed sprints and 20 sub-tasks."
@@ -396,7 +397,9 @@ const KpiCenter = () => {
             Quality = sub-tasks ÷ (sub-tasks + code review returns + QA
             returns). Only returns during the selected sprint count. Trackit
             excludes moves to To Do and QA returns with an explicit environment
-            reason. You can still see these moves in the Returns tab.
+            reason. In Returns, review the evidence and exclude or restore
+            individual code review and QA returns. Suggested reasons and
+            follow-ups never change the score on their own.
           </p>
           <p>
             Bug score = 100 minus the percentage of bugs per sub-task, floored

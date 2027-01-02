@@ -87,7 +87,7 @@ const SignIn = ({ controller: c }: Props) => {
       </SectionMessage>
       <Checkbox
         id="remember-jira"
-        label="Remember this connection in Windows Credential Manager"
+        label="Remember this connection on this device"
         isDisabled={!!c.activity}
         isChecked={remember}
         onChange={(event) => setRemember(event.target.checked)}
@@ -224,7 +224,34 @@ const ScopePicker = ({ controller: c }: Props) => {
   );
 };
 
+const LocalAiSetting = ({ controller: { localAi, data } }: Props) => (
+  <div className="space-y-2 border-t pt-4">
+    <Checkbox
+      id="local-ai"
+      label="Enable local AI"
+      isChecked={localAi.enabled}
+      isDisabled={localAi.loading || localAi.saving || !!localAi.retry}
+      onChange={(event) => localAi.change(event.target.checked)}
+    />
+    <p className="pl-6 text-[13px] text-muted-foreground">
+      Shows User stories in the sidebar and Story review on tickets.
+      {data?.sample
+        ? " Local generation requires the Windows app."
+        : " Use Qwen or another local Ollama model to generate subtasks and review drafts."}
+    </p>
+    {localAi.error && (
+      <div role="alert">
+        <SectionMessage appearance="error">
+          {errorMessage(localAi.error)}{" "}
+          {localAi.retry && <Button onClick={localAi.retry}>Retry</Button>}
+        </SectionMessage>
+      </div>
+    )}
+  </div>
+);
+
 const SettingsContent = ({ controller: c, step }: Props & { step: Step }) => {
+  if (c.data?.sample) return <LocalAiSetting controller={c} />;
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2 text-muted-foreground">
@@ -249,6 +276,7 @@ const SettingsContent = ({ controller: c, step }: Props & { step: Step }) => {
             isChecked={c.refresh.automatic}
             onChange={(event) => c.refresh.setAutomatic(event.target.checked)}
           />
+          <LocalAiSetting controller={c} />
           <div className="space-y-3">
             {c.data?.connected && (
               <Button
@@ -332,7 +360,6 @@ const SettingsContent = ({ controller: c, step }: Props & { step: Step }) => {
 };
 
 const JiraSettings = ({ controller: c }: Props) => {
-  if (c.data?.sample) return null;
   const step = c.step ?? (c.data?.connected ? "choose" : "connect");
   if (!c.current)
     return (
@@ -358,7 +385,7 @@ const JiraSettings = ({ controller: c }: Props) => {
         closeButtonLabel="Close settings"
       >
         <ModalTitle appearance={step === "remove" ? "danger" : undefined}>
-          {labels[step]}
+          {c.data?.sample ? "Settings" : labels[step]}
         </ModalTitle>
       </ModalHeader>
       <ModalBody>

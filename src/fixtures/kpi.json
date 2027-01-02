@@ -1,7 +1,7 @@
 [
   {
     "baseline": {
-      "assigned": 8,
+      "assigned": 5,
       "done": 2,
       "reviewReturns": 0,
       "qaReturns": 4,
@@ -27,9 +27,9 @@
         },
         "workload": {
           "mine": {
-            "total": 8,
+            "total": 5,
             "done": 2,
-            "estimatedCount": 8,
+            "estimatedCount": 5,
             "estimatedSeconds": 234000,
             "capacityHours": 70.0,
             "utilization": {
@@ -50,9 +50,9 @@
               }
             },
             {
-              "total": 10,
+              "total": 13,
               "done": 10,
-              "estimatedCount": 10,
+              "estimatedCount": 13,
               "estimatedSeconds": 126000,
               "capacityHours": 70.0,
               "utilization": {
@@ -90,28 +90,44 @@
             "at": "2026-12-23T10:45:00Z",
             "from": "In QA",
             "to": "Pending",
-            "kind": "Qa"
+            "kind": "Qa",
+            "source": {
+              "id": "WEB-248:sample-3",
+              "visitIndex": 4
+            }
           },
           {
             "key": "WEB-243",
             "at": "2026-12-23T10:15:00Z",
             "from": "In QA",
             "to": "Pending",
-            "kind": "Qa"
+            "kind": "Qa",
+            "source": {
+              "id": "WEB-243:sample-3",
+              "visitIndex": 4
+            }
           },
           {
             "key": "WEB-236",
             "at": "2026-12-23T13:30:00Z",
             "from": "In QA",
             "to": "Pending",
-            "kind": "Qa"
+            "kind": "Qa",
+            "source": {
+              "id": "WEB-236:sample-3",
+              "visitIndex": 4
+            }
           },
           {
             "key": "WEB-232",
             "at": "2026-12-23T03:15:00Z",
             "from": "In QA",
             "to": "Pending",
-            "kind": "Qa"
+            "kind": "Qa",
+            "source": {
+              "id": "WEB-232:sample-3",
+              "visitIndex": 4
+            }
           }
         ],
         "calendar": {
@@ -140,10 +156,7 @@
         "WEB-229",
         "WEB-232",
         "WEB-236",
-        "WEB-239",
-        "WEB-241",
         "WEB-243",
-        "WEB-246",
         "WEB-248"
       ],
       "done": [
@@ -155,7 +168,7 @@
     },
     "edited": false,
     "inputs": {
-      "assigned": 8,
+      "assigned": 5,
       "done": 2,
       "reviewReturns": 0,
       "qaReturns": 4,
@@ -172,15 +185,15 @@
     "metrics": [
       {
         "weight": 40,
-        "percent": 25.0,
+        "percent": 40.0,
         "level": "Below minimum",
-        "points": 10.0
+        "points": 16.0
       },
       {
         "weight": 20,
-        "percent": 66.66666666666667,
+        "percent": 55.55555555555556,
         "level": "Below minimum",
-        "points": 13.333333333333336
+        "points": 11.11111111111111
       },
       {
         "weight": 10,
@@ -208,8 +221,8 @@
       }
     ],
     "insufficient": false,
-    "measured": 48.02469135802469,
-    "overall": 52.12222222222222,
+    "measured": 52.22222222222222,
+    "overall": 55.9,
     "level": "Below minimum"
   },
   {
@@ -303,7 +316,11 @@
             "at": "2026-12-09T10:00:00Z",
             "from": "In QA",
             "to": "Pending",
-            "kind": "Qa"
+            "kind": "Qa",
+            "source": {
+              "id": "WEB-222:sample-3",
+              "visitIndex": 4
+            }
           }
         ],
         "calendar": {

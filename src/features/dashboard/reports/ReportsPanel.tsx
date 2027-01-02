@@ -1,4 +1,3 @@
-import Heading from "@atlaskit/heading";
 import {
   ButtonMenuItem,
   COLLAPSE_ELEM_BEFORE,
@@ -9,18 +8,22 @@ import {
   MenuSectionHeading,
 } from "@atlaskit/side-nav-items/menu-section";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { RechartsThemeProvider } from "recharts";
 import { EmptyView } from "@/components/EmptyView";
 import { LoadingSection } from "@/components/LoadingSection";
 import { InsightsIcon } from "@/lib/icons";
 import type { Reports } from "@/types/reports";
 import type { Snapshot } from "@/types/workspace";
+import { ChartHeading } from "../ChartHeading";
 import { useDashboard } from "../context";
 import { DisplayMenu } from "../DisplayMenu";
 import { dateLabel } from "../format";
 import SprintInsights from "../SprintInsights";
 import { AgingReport } from "./AgingReport";
 import { ControlChart, HistoryChart, VelocityChart } from "./Charts";
+import { chartTheme } from "./chartTheme";
 import { groups, type Name, options } from "./menu";
+import { ScopeChart } from "./ScopeChart";
 import { WorkloadReport } from "./WorkloadReport";
 import "../insights.css";
 import "./reports.css";
@@ -35,6 +38,9 @@ const ReportBody = ({
   data: Reports;
 }) => {
   const { open } = useDashboard();
+  if (name === "Scope chart") {
+    return <ScopeChart data={data.scopeChart} snapshot={snapshot} />;
+  }
   if (
     data.series.at(-1)?.scope === 0 &&
     name !== "Velocity chart" &&
@@ -123,34 +129,40 @@ const ReportsPanel = () => {
         aria-labelledby="report-heading"
       >
         <div id="report-heading" aria-live="polite">
-          <Heading size="medium" as="h2">
-            {name}
-          </Heading>
+          <ChartHeading>{name}</ChartHeading>
         </div>
         {personal && snapshot && data && (
           <p className="text-xs text-muted-foreground">
             Your tickets · {snapshot.report.name} · Through{" "}
             {dateLabel(data.through)}
-            {snapshot.scope.sprint &&
+            {name !== "Scope chart" &&
+              snapshot.scope.sprint &&
               !data.datedSprint &&
               " · Sprint dates unavailable. Showing full histories at snapshot time."}
             {snapshot.excluded.length > 0 && " · Partial history coverage"}
           </p>
         )}
-        {(name === "Workload report" &&
-          loadingSection === "metrics" &&
-          !snapshot?.kpi?.observed?.automatic?.workload) ||
-        (name === "Velocity chart" &&
-          loadingSection === "velocity" &&
-          !data?.velocity) ? (
-          <LoadingSection label="Loading sprint data" />
-        ) : name === "Sprint report" ? (
-          <SprintInsights />
-        ) : snapshot && data ? (
-          <ReportBody key={name} name={name} snapshot={snapshot} data={data} />
-        ) : (
-          unavailable
-        )}
+        <RechartsThemeProvider value={chartTheme}>
+          {(name === "Workload report" &&
+            loadingSection === "metrics" &&
+            !snapshot?.kpi?.observed?.automatic?.workload) ||
+          (name === "Velocity chart" &&
+            loadingSection === "velocity" &&
+            !data?.velocity) ? (
+            <LoadingSection label="Loading sprint data" />
+          ) : name === "Sprint report" ? (
+            <SprintInsights />
+          ) : snapshot && data ? (
+            <ReportBody
+              key={name}
+              name={name}
+              snapshot={snapshot}
+              data={data}
+            />
+          ) : (
+            unavailable
+          )}
+        </RechartsThemeProvider>
         {personal && snapshot && data && (
           <p className="text-xs text-muted-foreground mt-auto pt-2">
             Uses current assignments and membership. Ticket filters below apply

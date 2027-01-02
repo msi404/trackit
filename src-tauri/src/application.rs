@@ -1,12 +1,13 @@
 use crate::domain::{
     Comment, Event, HistoryError, PendingReview, Reason, Status, Timeline, Visit, timeline,
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::collections::{BTreeMap, HashSet};
 pub mod discussion;
 pub mod insights;
 pub mod kpi;
 pub mod reports;
+pub mod story;
 pub mod worklog;
 pub mod workspace;
 
@@ -64,11 +65,12 @@ pub struct Ticket {
 
 pub struct Sprint {
     pub name: String,
-    pub as_of: DateTime<Utc>,
+    pub as_of: Timestamp,
     pub my_tickets: Vec<Ticket>,
 }
 
 pub struct TicketReport {
+    pub answers: BTreeMap<String, String>,
     pub kind: IssueType,
     pub key: String,
     pub title: String,
@@ -79,7 +81,7 @@ pub struct TicketReport {
 
 pub struct Report {
     pub name: String,
-    pub as_of: DateTime<Utc>,
+    pub as_of: Timestamp,
     pub tickets: Vec<TicketReport>,
     pub totals_ms: BTreeMap<Status, i64>,
     pub counts: BTreeMap<Reason, usize>,
@@ -93,23 +95,25 @@ pub trait PendingClassifier {
         visits: &[Visit],
         comments: &[Comment],
         links: &[Link],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     ) -> BTreeMap<usize, PendingReview>;
 }
 
 pub fn ticket_report(
     ticket: Ticket,
-    as_of: DateTime<Utc>,
+    as_of: Timestamp,
     classifier: &impl PendingClassifier,
 ) -> Result<TicketReport, HistoryError> {
     let mut timeline = timeline(ticket.events, as_of)?;
     let mut reviews = classifier.classify(&timeline.visits, &ticket.comments, &ticket.links, as_of);
+    let answers = discussion::follow_ups(&timeline.visits, &ticket.comments, &mut reviews, as_of);
     for (index, visit) in timeline.visits.iter_mut().enumerate() {
         if visit.event.status == Status::Pending {
             visit.review = Some(reviews.remove(&index).unwrap_or_default());
         }
     }
     Ok(TicketReport {
+        answers,
         kind: ticket.kind,
         key: ticket.key,
         title: ticket.title,

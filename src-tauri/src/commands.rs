@@ -1,3 +1,4 @@
+use crate::application::story::planning::{Plan, PlanInput, StoryDetail, StorySummary};
 use crate::{
     application::kpi::{Inputs, Scorecard},
     application::workspace::{self, Cache, Project, Scope, SprintRef},
@@ -14,6 +15,8 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use tauri::{AppHandle, Manager, State, WebviewWindow, ipc::Channel};
 use tokio::sync::{Mutex, MutexGuard};
+pub mod local_ai;
+use local_ai::LocalAi;
 
 #[derive(Default)]
 pub struct Connection(Mutex<Option<Jira>>);
@@ -49,7 +52,9 @@ pub struct Workspace {
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotView {
     unloaded: bool,
-    revision: chrono::DateTime<chrono::Utc>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    reload_selections: bool,
+    revision: jiff::Timestamp,
     freshness: workspace::Freshness,
     deferred_comments: BTreeMap<String, usize>,
     comment_documents: BTreeMap<String, serde_json::Value>,
@@ -192,6 +197,7 @@ pub(crate) fn snapshot_view(mut snapshot: workspace::Snapshot) -> Result<Snapsho
     let analysis = workspace::analyze(snapshot).map_err(|_| AppError::InvalidResponse)?;
     Ok(SnapshotView {
         unloaded: false,
+        reload_selections: false,
         revision: analysis.report.as_of,
         freshness,
         deferred_comments,
@@ -309,7 +315,7 @@ pub async fn refresh_jira(
     app: AppHandle,
     state: State<'_, Connection>,
     scope: Scope,
-    as_of: chrono::DateTime<chrono::Utc>,
+    as_of: jiff::Timestamp,
     request: jira::Refresh,
 ) -> Result<Option<SnapshotView>> {
     let active = state.client().await?;
@@ -329,18 +335,19 @@ pub async fn refresh_jira(
     if check && cache.share_details(&scope) {
         let saved = &mut cache.snapshots[index];
         saved.freshness.reconciled.get_or_insert(saved.as_of);
-        saved.as_of = chrono::Utc::now();
+        saved.as_of = jiff::Timestamp::now();
         changed = true;
     }
+    let reload_selections = changed && cache.invalidate_discussions(index);
     let saved = &cache.snapshots[index];
     let revision = saved.as_of;
     // Advance ongoing visits and WIP locally after validation. Keep the
     // encrypted revision stable for optimistic edits and closed cutoffs.
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let advance = check
         && !changed
         && !saved.issues.is_empty()
-        && now - revision >= chrono::Duration::minutes(1)
+        && now - revision >= jiff::SignedDuration::from_mins(1)
         && !matches!(
             saved
                 .scope
@@ -361,6 +368,7 @@ pub async fn refresh_jira(
         .await
         .map_err(|_| AppError::Analysis)??;
     result.revision = revision;
+    result.reload_selections = reload_selections;
     if changed {
         db.save(&cache).await?;
     }
@@ -404,7 +412,7 @@ pub async fn save_capacity(
     app: AppHandle,
     state: State<'_, Connection>,
     scope: Scope,
-    as_of: chrono::DateTime<chrono::Utc>,
+    as_of: jiff::Timestamp,
     hours: Option<f64>,
 ) -> Result<Scorecard> {
     if hours.is_some_and(|h| !h.is_finite() || h < 0.01) {
@@ -429,8 +437,41 @@ pub async fn save_kpi(
     app: AppHandle,
     state: State<'_, Connection>,
     scope: Scope,
-    as_of: chrono::DateTime<chrono::Utc>,
+    as_of: jiff::Timestamp,
     inputs: Option<Inputs>,
+) -> Result<Scorecard> {
+    edit_kpi(app, state, scope, as_of, move |snapshot| {
+        snapshot.kpi.draft = inputs;
+        snapshot.kpi.needs_review = false;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_return_excluded(
+    app: AppHandle,
+    state: State<'_, Connection>,
+    scope: Scope,
+    as_of: jiff::Timestamp,
+    id: String,
+    excluded: bool,
+) -> Result<Scorecard> {
+    edit_kpi(app, state, scope, as_of, move |snapshot| {
+        snapshot
+            .set_return_excluded(id, excluded)
+            .then_some(())
+            .ok_or(AppError::StaleKpi)
+    })
+    .await
+}
+
+async fn edit_kpi(
+    app: AppHandle,
+    state: State<'_, Connection>,
+    scope: Scope,
+    as_of: jiff::Timestamp,
+    edit: impl FnOnce(&mut workspace::Snapshot) -> Result<()> + Send,
 ) -> Result<Scorecard> {
     // Serialize edits with sync, reconnect and disconnect. No Jira access is needed.
     let _guard = state.0.lock().await;
@@ -441,11 +482,106 @@ pub async fn save_kpi(
         .iter_mut()
         .find(|s| s.scope.sprint.is_some() && s.scope.same_as(&scope) && s.as_of == as_of)
         .ok_or(AppError::StaleKpi)?;
-    snapshot.kpi.draft = inputs;
-    snapshot.kpi.needs_review = false;
+    edit(snapshot)?;
     let card = snapshot.scorecard().map_err(AppError::Kpi)?;
     db.save(&cache).await?;
     Ok(card)
+}
+
+#[tauri::command]
+pub async fn story_context(
+    ai: State<'_, LocalAi>,
+    app: AppHandle,
+    state: State<'_, Connection>,
+    scope: Scope,
+    key: String,
+    saved_only: bool,
+) -> Result<crate::application::story::Context> {
+    use crate::application::story;
+    ai.check()?;
+    let cache = store(&app).await?.read().await?.ok_or(AppError::Scope)?;
+    let item = story::selected(&cache, &scope, &key)?;
+    let live = if saved_only || story::parent_key(item).is_none() {
+        None
+    } else {
+        let active = state.client().await?;
+        let client = active.as_ref().ok_or(AppError::Disconnected)?;
+        Some(client.story(&cache, &scope, &key).await?)
+    };
+    tauri::async_runtime::spawn_blocking(move || story::Context::build(&cache, &scope, &key, live))
+        .await
+        .map_err(|_| AppError::Analysis)?
+}
+
+#[tauri::command]
+pub async fn list_stories(
+    ai: State<'_, LocalAi>,
+    app: AppHandle,
+    state: State<'_, Connection>,
+    scope: Scope,
+) -> Result<Vec<StorySummary>> {
+    ai.check()?;
+    let mut active = state.client().await?;
+    let client = active.as_mut().ok_or(AppError::Disconnected)?;
+    let cache = store(&app).await?.read().await?.ok_or(AppError::Scope)?;
+    client.stories(&cache, &scope).await
+}
+
+#[tauri::command]
+pub async fn planning_detail(
+    ai: State<'_, LocalAi>,
+    app: AppHandle,
+    state: State<'_, Connection>,
+    scope: Scope,
+    key: String,
+) -> Result<StoryDetail> {
+    ai.check()?;
+    let mut active = state.client().await?;
+    let client = active.as_mut().ok_or(AppError::Disconnected)?;
+    let cache = store(&app).await?.read().await?.ok_or(AppError::Scope)?;
+    client.planning_detail(&cache, &scope, &key).await
+}
+
+#[tauri::command]
+pub async fn generate_subtasks(
+    ai: State<'_, LocalAi>,
+    model: String,
+    input: PlanInput,
+) -> Result<Plan> {
+    ai.run(async { ai.reviewer().await?.plan(&model, input).await })
+        .await
+}
+
+#[tauri::command]
+pub async fn story_models(
+    ai: State<'_, LocalAi>,
+) -> Result<Vec<crate::application::story::reviewer::Model>> {
+    ai.run(async { ai.reviewer().await?.models().await }).await
+}
+
+#[tauri::command]
+pub async fn review_story(
+    ai: State<'_, LocalAi>,
+    model: String,
+    input: crate::application::story::Input,
+) -> Result<crate::application::story::Review> {
+    ai.run(async { ai.reviewer().await?.review(&model, input).await })
+        .await
+}
+
+#[tauri::command]
+pub async fn preview_attachment(
+    app: AppHandle,
+    state: State<'_, Connection>,
+    key: String,
+    attachment_id: String,
+) -> Result<jira::ImagePreview> {
+    let active = state.client().await?;
+    let client = active.as_ref().ok_or(AppError::Disconnected)?;
+    let cache = store(&app).await?.read().await?.ok_or(AppError::Scope)?;
+    client
+        .preview_attachment(&cache, &key, &attachment_id)
+        .await
 }
 
 #[tauri::command]
@@ -460,13 +596,13 @@ pub async fn linked_ticket(
         let cache = store(&app).await?.read().await?.ok_or(AppError::Scope)?;
         client.linked_item(&key, &cache).await?
     };
-    let at = chrono::Utc::now();
+    let at = jiff::Timestamp::now();
     tauri::async_runtime::spawn_blocking(move || {
         let missing_comments = item.comments.is_none();
         let links = item.links.clone();
         match workspace::linked_history(item, at) {
             Ok(ticket) => LinkedTicket::Complete {
-                ticket: ticket.into(),
+                ticket: Box::new(ticket.into()),
                 missing_comments,
                 as_of: at,
             },
@@ -481,9 +617,9 @@ pub async fn linked_ticket(
 #[serde(untagged, rename_all_fields = "camelCase")]
 pub enum LinkedTicket {
     Complete {
-        ticket: crate::presentation::Ticket,
+        ticket: Box<crate::presentation::Ticket>,
         missing_comments: bool,
-        as_of: chrono::DateTime<chrono::Utc>,
+        as_of: jiff::Timestamp,
     },
     Incomplete {
         links: Vec<crate::application::Link>,

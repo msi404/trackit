@@ -7,6 +7,12 @@ pub mod workload;
 // Only the already scoped, personally assigned issues are passed here.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct SprintData {
+    #[serde(
+        default,
+        alias = "excluded_qa",
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
+    pub(crate) excluded_returns: BTreeSet<String>,
     #[serde(default)]
     pub capacity_hours: Option<f64>,
     pub observed: Option<Observed>,
@@ -129,10 +135,53 @@ impl SprintData {
                 inputs.bugs = Some(o.bugs.len() as u32);
             }
             if let Some(auto) = &o.automatic {
-                auto.populate(&mut inputs);
+                auto.populate(&mut inputs, &self.excluded_returns);
             }
         }
         inputs
+    }
+
+    pub(super) fn set_return_excluded(&mut self, id: String, excluded: bool) -> bool {
+        let eligible = self
+            .observed
+            .as_ref()
+            .and_then(|o| o.automatic.as_ref())
+            .and_then(|a| a.returns.as_ref())
+            .is_some_and(|events| events.iter().any(|r| r.scored_id() == Some(&id)));
+        if !eligible {
+            return false;
+        }
+        let previous = self.baseline();
+        if excluded {
+            self.excluded_returns.insert(id);
+        } else {
+            self.excluded_returns.remove(&id);
+        }
+        let current = self.baseline();
+        if let Some(draft) = &mut self.draft {
+            for (value, before, after) in [
+                (
+                    &mut draft.qa_returns,
+                    previous.qa_returns,
+                    current.qa_returns,
+                ),
+                (
+                    &mut draft.review_returns,
+                    previous.review_returns,
+                    current.review_returns,
+                ),
+            ] {
+                if before == after {
+                    continue;
+                }
+                if *value == before {
+                    *value = after;
+                } else if *value != after {
+                    self.needs_review = true;
+                }
+            }
+        }
+        true
     }
 
     // Refresh unchanged inputs and fill old gaps. Keep explicit corrections
@@ -140,6 +189,7 @@ impl SprintData {
     pub fn refresh_draft(&mut self, previous: Self) {
         self.capacity_hours = previous.capacity_hours;
         let old = previous.baseline();
+        self.excluded_returns = previous.excluded_returns;
         let Some(mut draft) = previous.draft else {
             return;
         };
@@ -173,12 +223,14 @@ impl SprintData {
         let inputs = self.draft.clone().unwrap_or_else(|| baseline.clone());
         let s = inputs.sprint().score()?;
         let mut observed = self.observed.clone();
-        if let Some(auto) = observed.as_mut().and_then(|o| o.automatic.as_mut())
-            && let Some(load) = auto.workload.as_mut()
-        {
-            let plan = sprint
-                .and_then(|s| workload::CapacityPlan::from_sprint(s, auto.timezone.as_deref()?));
-            load.calculate(self.capacity_hours, plan);
+        if let Some(auto) = observed.as_mut().and_then(|o| o.automatic.as_mut()) {
+            auto.mark_exclusions(&self.excluded_returns);
+            if let Some(load) = auto.workload.as_mut() {
+                let plan = sprint.and_then(|s| {
+                    workload::CapacityPlan::from_sprint(s, auto.timezone.as_deref()?)
+                });
+                load.calculate(self.capacity_hours, plan);
+            }
         }
         Ok(Scorecard {
             baseline,
@@ -211,7 +263,7 @@ mod tests {
     #[test]
     fn to_do_moves_remain_visible_without_reducing_quality() {
         use automatic::{Automatic, Return};
-        let at = chrono::DateTime::UNIX_EPOCH;
+        let at = jiff::Timestamp::UNIX_EPOCH;
         let mut observed = Observed::default();
         let mut returns = vec![];
         for from in ["Ready for QA", "In QA", "Done"] {
@@ -287,6 +339,149 @@ mod tests {
         assert_eq!(card.baseline.qa_returns, Some(1));
         assert_eq!(card.inputs.qa_returns, Some(4));
         assert!(card.needs_review);
+    }
+
+    #[test]
+    fn excludes_only_the_selected_qa_change_across_reload_and_refresh() {
+        use crate::application::workspace::Snapshot;
+        use serde_json::json;
+        let at = "2026-12-20T12:00:00Z";
+        let mut saved: Snapshot = serde_json::from_value(json!({
+            "scope":{"project":{"key":"QA","id":"1","name":"Test"},"sprint":{"id":1,"name":"Sprint"}},
+            "as_of":at, "minute_precision":false,
+            "issues":[{"key":"QA-1","title":"Example","created":"2026-12-19T00:00:00Z",
+                "current":"Pending","completed":false,"links":[],"history":[
+                    {"id":"old","at":"2026-12-19T01:00:00Z","from":"In QA","to":"Pending"},
+                    {"id":"a","at":at,"from":"Pending","to":"In QA"},
+                    {"id":"b","at":at,"from":"In QA","to":"Pending"},
+                    {"id":"c","at":at,"from":"Pending","to":"In QA"},
+                    {"id":"d","at":at,"from":"In QA","to":"Pending"},
+                    {"id":"e","at":at,"from":"Pending","to":"In QA"},
+                    {"id":"f","at":at,"from":"In QA","to":"Pending","environment_return":true}
+                ]}]
+        })).unwrap();
+        let mut observed = Observed::default();
+        observed.record("QA-1", Some(true), None, "Pending");
+        observed.automatic = Some(automatic::Automatic {
+            start: Some(saved.as_of),
+            through: Some(saved.as_of),
+            ..Default::default()
+        });
+        observed.count_returns(&saved.issues, saved.as_of);
+        saved.kpi.observed = Some(observed.clone());
+        let initial = saved.scorecard().unwrap();
+        assert_eq!(initial.inputs.qa_returns, Some(2));
+        // Legacy snapshot without IDs must recover both simultaneous visits.
+        let mut legacy = serde_json::to_value(&saved).unwrap();
+        for event in legacy["kpi"]["observed"]["automatic"]["returns"]
+            .as_array_mut()
+            .unwrap()
+        {
+            event.as_object_mut().unwrap().remove("source");
+        }
+        saved = serde_json::from_value(legacy).unwrap();
+        let card = serde_json::to_value(saved.scorecard().unwrap()).unwrap();
+        let events = &card["observed"]["automatic"]["returns"];
+        assert_eq!(events[0]["source"]["visitIndex"], 3);
+        assert_eq!(events[1]["source"]["visitIndex"], 5);
+        for invalid in ["QA-1:old", "QA-1:f", "QA-2:b", "unknown"] {
+            assert!(!saved.set_return_excluded(invalid.into(), true));
+        }
+        assert!(saved.set_return_excluded("QA-1:b".into(), true));
+        assert!(saved.set_return_excluded("QA-1:b".into(), true));
+        let excluded = saved.scorecard().unwrap();
+        assert_eq!(excluded.inputs.qa_returns, Some(1));
+        assert_eq!(excluded.metrics[1].percent, Some(50.));
+        assert!(!excluded.edited);
+        saved.kpi.draft = Some(Inputs {
+            pm: Some(90.),
+            ..excluded.inputs
+        });
+        let loaded: Snapshot =
+            serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+        assert_eq!(loaded.scorecard().unwrap().inputs.qa_returns, Some(1));
+        let mut fresh = SprintData {
+            observed: Some(observed),
+            ..Default::default()
+        };
+        fresh.refresh_draft(loaded.kpi);
+        let card = fresh.scorecard(None).unwrap();
+        assert_eq!(card.inputs.qa_returns, Some(1));
+        let events =
+            serde_json::to_value(card.observed.unwrap().automatic.unwrap().returns).unwrap();
+        assert_eq!(events[0]["excluded"], true);
+        assert!(events[1].get("excluded").is_none());
+        assert!(fresh.set_return_excluded("QA-1:b".into(), false));
+        let restored = fresh.scorecard(None).unwrap();
+        assert_eq!(restored.inputs.qa_returns, Some(2));
+        assert_eq!(restored.inputs.pm, Some(90.));
+        fresh.draft.as_mut().unwrap().qa_returns = Some(4);
+        assert!(fresh.set_return_excluded("QA-1:d".into(), true));
+        let manual = fresh.scorecard(None).unwrap();
+        assert_eq!(manual.inputs.qa_returns, Some(4));
+        assert_eq!(manual.baseline.qa_returns, Some(1));
+        assert!(manual.needs_review);
+    }
+
+    #[test]
+    fn review_exclusions_survive_refresh_alongside_legacy_qa_decisions() {
+        use automatic::{Automatic, Return};
+        let at = jiff::Timestamp::UNIX_EPOCH;
+        let change = |from, to, id, index| {
+            Return::transition("DEV-1", at, from, to, false)
+                .unwrap()
+                .with_source(id, index)
+        };
+        let mut observed = Observed::default();
+        observed.record("DEV-1", Some(true), None, "Pending");
+        observed.automatic = Some(Automatic {
+            returns: Some(vec![
+                change("Progress review", "Pending", "review", 5),
+                change("In QA", "Pending", "qa", 3),
+                change("Progress review", "In Development", "other", 1),
+            ]),
+            ..Default::default()
+        });
+        let mut legacy = serde_json::to_value(SprintData::default()).unwrap();
+        legacy["excluded_qa"] = serde_json::json!(["DEV-1:qa"]);
+        let mut saved: SprintData = serde_json::from_value(legacy).unwrap();
+        saved.observed = Some(observed.clone());
+        let initial = saved.baseline();
+        assert_eq!(
+            (initial.review_returns, initial.qa_returns),
+            (Some(2), Some(0))
+        );
+        saved.draft = Some(initial);
+        assert!(saved.set_return_excluded("DEV-1:review".into(), true));
+        let loaded = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+        let mut fresh = SprintData {
+            observed: Some(observed),
+            ..Default::default()
+        };
+        fresh.refresh_draft(loaded);
+        let card = fresh.scorecard(None).unwrap();
+        assert_eq!(
+            (card.inputs.review_returns, card.inputs.qa_returns),
+            (Some(1), Some(0))
+        );
+        assert_eq!(card.metrics[1].percent, Some(50.));
+        let events =
+            serde_json::to_value(card.observed.unwrap().automatic.unwrap().returns).unwrap();
+        assert_eq!(events[0]["excluded"], true);
+        assert_eq!(events[1]["excluded"], true);
+        assert!(events[2].get("excluded").is_none());
+        assert!(fresh.set_return_excluded("DEV-1:review".into(), false));
+        let restored = fresh.scorecard(None).unwrap();
+        assert_eq!(
+            (restored.inputs.review_returns, restored.inputs.qa_returns),
+            (Some(2), Some(0))
+        );
+        fresh.draft.as_mut().unwrap().review_returns = Some(4);
+        assert!(fresh.set_return_excluded("DEV-1:other".into(), true));
+        let manual = fresh.scorecard(None).unwrap();
+        assert_eq!(manual.inputs.review_returns, Some(4));
+        assert_eq!(manual.baseline.review_returns, Some(1));
+        assert!(manual.needs_review);
     }
 
     #[test]

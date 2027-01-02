@@ -2,12 +2,14 @@ import Button from "@atlaskit/button/default/button";
 import Checkbox from "@atlaskit/checkbox";
 import { Pressable } from "@atlaskit/primitives/compiled";
 import { token } from "@atlaskit/tokens";
-import { memo, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import {
   Area,
   Bar,
   CartesianGrid,
   ComposedChart,
+  Dot,
+  type DotType,
   Legend,
   Line,
   ReferenceLine,
@@ -22,6 +24,7 @@ import type { Snapshot, Ticket } from "@/types/workspace";
 import { useDashboard } from "../context";
 import { useTimeUnit } from "../Duration";
 import { dateLabel, duration, statusColor } from "../format";
+import { axis, legend, tooltip } from "./chartTheme";
 import { velocityRows } from "./rows";
 
 const blue = statusColor("In development");
@@ -37,18 +40,6 @@ const hour = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
 });
-const axis = {
-  tickLine: false,
-  axisLine: false,
-  tick: { fill: "var(--ds-text-subtle)", fontSize: 12 },
-};
-const tooltip = {
-  background: "var(--ds-surface-overlay)",
-  border: "1px solid var(--ds-border)",
-  borderRadius: 8,
-  boxShadow: "var(--ds-shadow-overlay)",
-};
-
 export const UtilizationChart = ({
   rows,
 }: {
@@ -62,7 +53,7 @@ export const UtilizationChart = ({
         initialDimension={{ width: 480, height: 240 }}
       >
         <ComposedChart data={rows} margin={{ left: 0, right: 16, top: 12 }}>
-          <CartesianGrid vertical={false} stroke="var(--ds-border)" />
+          <CartesianGrid vertical={false} />
           <XAxis {...axis} dataKey="label" interval={0} />
           <YAxis
             {...axis}
@@ -73,17 +64,13 @@ export const UtilizationChart = ({
             ]}
             tickFormatter={(n) => `${n}%`}
           />
-          <Tooltip
-            contentStyle={tooltip}
-            isAnimationActive={false}
-            formatter={(p) => `${Number(p).toFixed(1)}%`}
-          />
+          <Tooltip {...tooltip} formatter={(p) => `${Number(p).toFixed(1)}%`} />
           <Bar
             dataKey="percent"
             name="Utilization"
             fill={blue}
             maxBarSize={60}
-            radius={[4, 4, 0, 0]}
+            radius={[2, 2, 0, 0]}
             isAnimationActive={false}
           />
           <ReferenceLine
@@ -104,9 +91,9 @@ export const UtilizationChart = ({
 );
 const line = {
   type: "stepAfter",
-  strokeWidth: 2.5,
+  strokeWidth: 2,
   isAnimationActive: false,
-  dot: false,
+  activeDot: { r: 5, stroke: "var(--ds-surface)", strokeWidth: 1.5 },
 } as const;
 const dateTime = (at: number) => dateLabel(new Date(at).toISOString());
 const timeline = {
@@ -121,6 +108,72 @@ const timeline = {
   ],
 } as const;
 
+// Several Jira events can share the same value. Keep the full hover timeline
+// but only mark changes and endpoints, and avoid a wall of dots on dense plots.
+export const stepMarkers = <T,>(
+  points: T[],
+  key: keyof T,
+  color: string,
+): DotType =>
+  points.length <= 60 &&
+  (({ cx, cy, index }) =>
+    index > 0 &&
+    index < points.length - 1 &&
+    points[index][key] === points[index - 1][key] ? null : (
+      <Dot
+        cx={cx}
+        cy={cy}
+        r={3.5}
+        fill={color}
+        stroke={token("elevation.surface")}
+        strokeWidth={1}
+      />
+    ));
+
+export const HistoryPlot = ({
+  points,
+  children,
+}: {
+  points: { at: number }[];
+  children: ReactNode;
+}) => {
+  const start = points[0].at;
+  const span = points[points.length - 1].at - start;
+  const ticks =
+    span === 0
+      ? [start]
+      : Array.from({ length: 6 }, (_, i) => start + (span * i) / 5);
+  const format = span < 5 * 86400000 ? hour : day;
+  return (
+    <ResponsiveContainer
+      width="100%"
+      height={295}
+      initialDimension={{ width: 480, height: 295 }}
+    >
+      <ComposedChart
+        data={points}
+        margin={{ top: 12, right: 28, bottom: 0, left: 0 }}
+      >
+        <CartesianGrid vertical={false} />
+        <XAxis
+          {...axis}
+          dataKey="at"
+          type="number"
+          scale="time"
+          domain={["dataMin", "dataMax"]}
+          ticks={ticks}
+          interval="preserveStartEnd"
+          tickFormatter={(at) => format.format(at)}
+          minTickGap={20}
+        />
+        <YAxis {...axis} width={44} allowDecimals={false} />
+        <Tooltip {...tooltip} labelFormatter={(at) => dateTime(Number(at))} />
+        {children}
+      </ComposedChart>
+    </ResponsiveContainer>
+  );
+};
+
 export const HistoryChart = ({
   data,
   name,
@@ -134,23 +187,17 @@ export const HistoryChart = ({
   const [full, showFull] = useState(false);
   const hasLeadIn = data.series[0].scope === 0 && data.series.length > 2;
   const points = hasLeadIn && !full ? data.series.slice(1) : data.series;
-  const start = points[0].at;
-  const span = latest.at - start;
-  const ticks =
-    span === 0
-      ? [start]
-      : Array.from({ length: 6 }, (_, i) => start + (span * i) / 5);
-  const format = span < 5 * 86400000 ? hour : day;
   return (
     <>
-      <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
         {flow ? (
           <strong>
             {latest.scope} tickets across {data.stages.length} stages
           </strong>
         ) : (
-          lines.map(([key, label]) => (
-            <span key={key}>
+          lines.map(([key, label, color]) => (
+            <span key={key} className="chart-series">
+              <span className="chart-key" style={{ background: color }} />
               {label} <strong>{latest[key]}</strong>
             </span>
           ))
@@ -165,60 +212,34 @@ export const HistoryChart = ({
           </div>
         )}
       </div>
-      <ResponsiveContainer
-        width="100%"
-        height={295}
-        initialDimension={{ width: 480, height: 295 }}
-      >
-        <ComposedChart
-          data={points}
-          margin={{ top: 12, right: 28, bottom: 0, left: 0 }}
-        >
-          <CartesianGrid vertical={false} stroke="var(--ds-border)" />
-          <XAxis
-            {...axis}
-            dataKey="at"
-            type="number"
-            scale="time"
-            domain={["dataMin", "dataMax"]}
-            ticks={ticks}
-            tickFormatter={(at) => format.format(at)}
-            minTickGap={20}
-          />
-          <YAxis {...axis} width={36} allowDecimals={false} />
-          <Tooltip
-            contentStyle={tooltip}
-            labelFormatter={(at) => dateTime(Number(at))}
-            isAnimationActive={false}
-          />
-          <Legend iconType="square" iconSize={9} />
-          {flow
-            ? data.stages.map((status, i) => (
-                <Area
-                  key={status}
-                  type="stepAfter"
-                  dataKey={`stages[${i}]`}
-                  stackId="stages"
-                  name={status}
-                  fill={statusColor(status)}
-                  fillOpacity={0.75}
-                  stroke={statusColor(status)}
-                  isAnimationActive={false}
-                />
-              ))
-            : lines.map(([key, label, color]) => (
-                <Line
-                  key={key}
-                  {...line}
-                  dot={points.length === 1}
-                  dataKey={key}
-                  name={label}
-                  stroke={color}
-                  strokeDasharray={key === "scope" ? "6 4" : undefined}
-                />
-              ))}
-        </ComposedChart>
-      </ResponsiveContainer>
+      <HistoryPlot points={points}>
+        {flow && <Legend {...legend} iconType="square" />}
+        {flow
+          ? data.stages.map((status, i) => (
+              <Area
+                key={status}
+                type="stepAfter"
+                dataKey={`stages[${i}]`}
+                stackId="stages"
+                name={status}
+                fill={statusColor(status)}
+                fillOpacity={0.86}
+                stroke={statusColor(status)}
+                isAnimationActive={false}
+              />
+            ))
+          : lines.map(([key, label, color]) => (
+              <Line
+                key={key}
+                {...line}
+                dot={stepMarkers(points, key, color)}
+                dataKey={key}
+                name={label}
+                stroke={color}
+                strokeDasharray={key === "scope" ? "6 4" : undefined}
+              />
+            ))}
+      </HistoryPlot>
       <p className="text-xs text-muted-foreground">
         {name === "Created vs. resolved"
           ? "Cumulative tickets created and resolved in this period. Only the latest completion of each ticket still done at cutoff counts."
@@ -279,7 +300,7 @@ export const ControlChart = memo(
             data={data.cycles}
             margin={{ top: 12, right: 20, left: 0 }}
           >
-            <CartesianGrid vertical={false} stroke="var(--ds-border)" />
+            <CartesianGrid vertical={false} />
             <XAxis
               {...axis}
               dataKey="key"
@@ -300,8 +321,7 @@ export const ControlChart = memo(
               width={unit === "Precise" ? "auto" : 78}
             />
             <Tooltip
-              contentStyle={tooltip}
-              isAnimationActive={false}
+              {...tooltip}
               formatter={(ms) => pretty(Number(ms))}
               labelFormatter={(key, items) =>
                 items[0] ? `${key} · ${dateTime(items[0].payload.at)}` : key
@@ -317,6 +337,7 @@ export const ControlChart = memo(
               name="Cycle time"
               dataKey="cycleMs"
               stroke={blue}
+              strokeWidth={2}
               activeDot={false}
               dot={({ cx, cy, payload }) => {
                 const cycle: Reports["cycles"][number] = payload;
@@ -331,7 +352,7 @@ export const ControlChart = memo(
                       onClick={() => open(ticket)}
                     >
                       <span
-                        className="block size-2 rounded-full"
+                        className="block size-2 rounded-full border border-background"
                         style={{ backgroundColor: blue }}
                       />
                     </Pressable>
@@ -412,17 +433,17 @@ export const VelocityChart = ({ snapshot }: { snapshot: Snapshot }) => {
         initialDimension={{ width: 480, height: 270 }}
       >
         <ComposedChart data={rows}>
-          <CartesianGrid vertical={false} stroke="var(--ds-border)" />
+          <CartesianGrid vertical={false} />
           <XAxis {...axis} dataKey="label" minTickGap={16} />
-          <YAxis {...axis} width={36} />
-          <Tooltip contentStyle={tooltip} isAnimationActive={false} />
-          <Legend iconSize={10} />
+          <YAxis {...axis} width={44} />
+          <Tooltip {...tooltip} />
+          <Legend {...legend} iconType="square" />
           <Bar
             dataKey="estimatedPoints"
             name="Estimated points"
             fill={token("color.chart.neutral")}
             maxBarSize={56}
-            radius={[5, 5, 0, 0]}
+            radius={[2, 2, 0, 0]}
             isAnimationActive={false}
           />
           <Bar
@@ -430,7 +451,7 @@ export const VelocityChart = ({ snapshot }: { snapshot: Snapshot }) => {
             name="Completed points"
             fill={blue}
             maxBarSize={56}
-            radius={[5, 5, 0, 0]}
+            radius={[2, 2, 0, 0]}
             isAnimationActive={false}
           />
         </ComposedChart>

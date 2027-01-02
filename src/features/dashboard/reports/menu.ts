@@ -4,6 +4,7 @@ export const groups = [
     entries: [
       "Burndown chart",
       "Burnup chart",
+      "Scope chart",
       "Velocity chart",
       "Sprint report",
     ],

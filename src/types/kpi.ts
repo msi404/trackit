@@ -28,6 +28,10 @@ const returnEvents = z.array(
     from: z.string(),
     to: z.string(),
     kind: z.enum(["Review", "Qa", "Environment", "ToDo"]),
+    source: z
+      .object({ id: z.string().min(1), visitIndex: z.int().positive() })
+      .optional(),
+    excluded: z.boolean().optional(),
   }),
 );
 const load = z.object({

@@ -1,6 +1,17 @@
 import { expect, it } from "vitest";
 import * as service from "@/services/workspace";
-import { velocityRows } from "./rows";
+import { scopePoints, velocityRows } from "./rows";
+
+it("preserves the first step from zero and all totals when focusing on additions", async () => {
+  const { snapshots } = await service.loadWorkspace();
+  const series = snapshots[0].reports!.scopeChart!.series;
+  const points = scopePoints(series, false);
+  expect(points[0].at).toBeGreaterThan(series[0].at);
+  expect(points[0].at).toBeLessThan(points[1].at);
+  expect(points[0].total).toBe(0);
+  expect(points.slice(1)).toEqual(series.slice(1));
+  expect(scopePoints(series, true)).toEqual(series);
+});
 
 it("orders velocity by cutoff, separates missing estimates and excludes other projects", async () => {
   const { snapshots } = await service.loadWorkspace();

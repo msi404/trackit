@@ -45,7 +45,18 @@
   flex-direction:column;
   padding:12px 0 0 var(--gutter);
 }
-.ticket-title {display:flex; flex:none; gap:16px; align-items:start; margin:0 16px 16px 0; max-height:16vh; overflow-y:auto;}
+.ticket-title {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  align-items: start;
+  margin: 0 16px 14px 0;
+  padding-bottom: 2px;
+  max-height: 16vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: none;
+}
 .ticket-scroll {position:relative; flex:1; min-height:0; overflow-x:hidden; padding-right:16px;}
 .ticket-stream {container-type:inline-size; margin-top:24px; min-height:100%; padding-bottom:16px;}
 .ticket-stream [role="tabpanel"] {min-width:0;}
@@ -77,7 +88,6 @@
 .ticket-stream .ticket-comment[data-reply]::before {inset-inline-start:-16px;}
 .ticket-stream .ticket-comment[data-reply]::before {width:22px;}
 .ticket-stream .comment-text {font-size:14px; line-height:24px; margin-top:6px;}
-.jira-document [data-mention-id] {background:var(--ds-background-neutral); padding:1px 4px; border-radius:12px;}
 .ticket-divider {position:relative; background:var(--ds-border);}
 .ticket-divider:hover {background: var(--ds-border-focused);}
 .ticket-divider>span {
@@ -96,32 +106,6 @@
 .ticket-document:hover {background: var(--ds-background-neutral-subtle-hovered);}
 .ticket-prose {font-size:14px; line-height:24px; overflow-wrap:anywhere;}
 .ticket-prose > p {white-space:pre-wrap;}
- .jira-document :is(p,li) {unicode-bidi:plaintext;}
-.jira-document p {white-space:pre-wrap; margin:0;}
-.jira-document :is(p,pre,blockquote,table,ul,ol)+:is(p,pre,blockquote,table,ul,ol) {margin-top:12px;}
-.jira-document :is(h1,h2,h3,h4,h5,h6) {margin:20px 0 12px;}
-.jira-document h1 {font:var(--ds-font-heading-large);}
-.jira-document h2 {font:var(--ds-font-heading-medium);}
-.jira-document h3 {font:var(--ds-font-heading-small);}
-.jira-document :is(h4,h5,h6) {font:var(--ds-font-heading-xsmall);}
-.jira-document :first-child {margin-top:0;}
-.jira-document :is(ol,ul) {padding-inline-start:24px; margin:0;}
-.jira-document ol {list-style-type:decimal;}
-.jira-document ul {list-style-type:disc;}
-.jira-document ul ul {list-style-type:circle;}
-.jira-document li+li {margin-top:4px;}
-.jira-document blockquote {border-inline-start:3px solid var(--ds-border-bold);padding-inline-start:14px;}
-.jira-document :is(pre,code) {background:var(--ds-background-neutral);border-radius:4px;font:var(--ds-font-code);}
-.jira-document pre {white-space:pre-wrap;padding:12px;}
-.jira-document pre code {background:none;}
-.jira-document table {border-collapse:collapse;table-layout:fixed;width:100%;}
-.jira-document :is(th,td) {border:1px solid var(--ds-border);padding:6px 8px;vertical-align:top;}
-.jira-document th {background:var(--ds-background-neutral);}
-.jira-document [data-panel-type] {border-radius:6px; padding:12px; background:var(--ds-background-information);}
-.jira-document [data-panel-type=warning] {background:var(--ds-background-warning);}
-.jira-document [data-panel-type=error] {background:var(--ds-background-danger);}
-.jira-document [data-panel-type=success] {background:var(--ds-background-success);}
-.jira-document [data-node-type=status] {background:var(--ds-background-neutral); padding:2px 6px; border-radius:4px;}
 .ticket-document[data-collapsed="true"] {
   max-height:410px;
   overflow:hidden;
@@ -131,6 +115,7 @@
 .ticket-files table :is(td,th)+:is(td,th) {border-inline-start:1px solid var(--ds-border);}
 .ticket-files table :is(td,th):last-child {width:auto; text-align:left; padding:8px;}
 .ticket-files table th { background: var(--ds-surface-sunken); }
+.ticket-files button[data-link="preview"] { min-width: 0; overflow-wrap: anywhere; }
 .ticket-side:not([hidden]) {
   display:flex;
   flex-direction:column;

@@ -1,11 +1,10 @@
-import Heading from "@atlaskit/heading";
 import { MetricText, Pressable } from "@atlaskit/primitives/compiled";
 import { Link } from "@tanstack/react-router";
 import { Pie, PieChart } from "recharts";
 import { EmptyView } from "@/components/EmptyView";
-import { ChartContainer } from "@/components/ui/chart";
 import { ArrowRightIcon } from "@/lib/icons";
 import type { Report } from "@/types/workspace";
+import { ChartHeading } from "./ChartHeading";
 import { type ChartFilters, share, useHighlight } from "./chart";
 import { Duration } from "./Duration";
 import { reasonColors } from "./format";
@@ -35,14 +34,12 @@ export const Summary = ({
     <div className="summary-grid">
       <section className="panel summary-card">
         <div className="flex items-center justify-between gap-2">
-          <Heading size="small" as="h2">
-            Time in status
-          </Heading>
+          <ChartHeading>Time in status</ChartHeading>
           <span className="text-xs text-muted-foreground">
             Since ticket creation
           </span>
         </div>
-        <div className="my-3 flex items-baseline gap-2">
+        <div className="mt-5 mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <MetricText size="large">
             <Duration ms={report.totalMs} />
           </MetricText>
@@ -60,9 +57,7 @@ export const Summary = ({
       </section>
       <section className="panel summary-card">
         <div className="flex items-center justify-between gap-2">
-          <Heading size="small" as="h2">
-            Pending reasons
-          </Heading>
+          <ChartHeading>Pending reasons</ChartHeading>
           <Link to="/pending" className="report-link">
             Review <ArrowRightIcon label="" size="small" />
           </Link>
@@ -71,42 +66,37 @@ export const Summary = ({
           <EmptyView compact kind="comments" header="No Pending transitions" />
         ) : (
           <>
-            <div className="mt-2 flex flex-1 items-center justify-around gap-4">
+            <div className="mt-3 flex flex-1 flex-col items-center justify-center gap-2">
               <div className="relative shrink-0">
-                <ChartContainer
-                  className="size-[130px] aspect-square"
+                <PieChart
+                  width={188}
+                  height={188}
+                  accessibilityLayer={false}
                   aria-hidden="true"
-                  config={{ count: { label: "Transitions" } }}
-                  initialDimension={{ width: 130, height: 130 }}
                 >
-                  <PieChart accessibilityLayer={false}>
-                    <Pie
-                      data={data}
-                      dataKey="count"
-                      nameKey="reason"
-                      innerRadius={47}
-                      outerRadius={62}
-                      startAngle={90}
-                      endAngle={-270}
-                      paddingAngle={3}
-                      cornerRadius={3}
-                      stroke="none"
-                      isAnimationActive={false}
-                      onMouseEnter={(_, index) =>
-                        highlight.setPreview(data[index].reason)
-                      }
-                      onMouseLeave={highlight.clear}
-                      onClick={(_, index) =>
-                        highlight.toggle(data[index].reason)
-                      }
-                    />
-                  </PieChart>
-                </ChartContainer>
+                  <Pie
+                    data={data}
+                    dataKey="count"
+                    nameKey="reason"
+                    innerRadius={71}
+                    outerRadius={92}
+                    startAngle={90}
+                    endAngle={-270}
+                    stroke="var(--ds-surface)"
+                    strokeWidth={1.25}
+                    isAnimationActive={false}
+                    onMouseEnter={(_, index) =>
+                      highlight.setPreview(data[index].reason)
+                    }
+                    onMouseLeave={highlight.clear}
+                    onClick={(_, index) => highlight.toggle(data[index].reason)}
+                  />
+                </PieChart>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                  <MetricText size="medium">
+                  <MetricText size="large">
                     {current?.count ?? report.pendingCount}
                   </MetricText>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-sm font-semibold text-muted-foreground">
                     {current
                       ? share(current.count, report.pendingCount)
                       : report.pendingCount === 1
@@ -115,7 +105,7 @@ export const Summary = ({
                   </span>
                 </div>
               </div>
-              <ul className="chart-legend reason-legend flex-1">
+              <ul className="chart-legend reason-legend">
                 {data.map(({ reason, count, fill }) => (
                   <li key={reason}>
                     <Pressable
@@ -132,14 +122,14 @@ export const Summary = ({
                         style={{ background: fill }}
                       />
                       {reason}
-                      <b className="ml-auto font-semibold">{count}</b>
+                      <b className="font-semibold">{count}</b>
                     </Pressable>
                   </li>
                 ))}
               </ul>
             </div>
             <div
-              className="mt-3 text-xs text-muted-foreground"
+              className="mt-3 text-center text-xs text-muted-foreground"
               aria-live="polite"
             >
               {current ? (

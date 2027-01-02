@@ -5,6 +5,7 @@ import {
   Area,
   CartesianGrid,
   ComposedChart,
+  Legend,
   Line,
   ReferenceLine,
   ResponsiveContainer,
@@ -14,8 +15,10 @@ import {
 } from "recharts";
 import { EmptyView } from "@/components/EmptyView";
 import type { Insights, Sprint } from "@/types/workspace";
+import { ChartHeading } from "./ChartHeading";
 import { useDashboard } from "./context";
 import { dateLabel, statusColor } from "./format";
+import { axis, legend, tooltip } from "./reports/chartTheme";
 import { SprintTickets } from "./SprintTickets";
 import "./insights.css";
 
@@ -32,9 +35,7 @@ const Burndown = ({ data, unit }: { data: Insights; unit: string }) => {
   return (
     <section className="panel summary-card">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <Heading size="small" as="h2">
-          Sprint burndown
-        </Heading>
+        <ChartHeading>Sprint burndown</ChartHeading>
         <span className="text-xs text-muted-foreground">
           {number.format(data.done)} {unit} done, {remaining} to go
         </span>
@@ -42,20 +43,20 @@ const Burndown = ({ data, unit }: { data: Insights; unit: string }) => {
       {data.burndown.length ? (
         <>
           <div
-            className="h-[190px] text-xs"
+            className="h-[220px] text-xs"
             role="img"
             aria-label={`Remaining work through ${dateLabel(data.through)}, ${remaining} ${unit}`}
           >
             <ResponsiveContainer
               width="100%"
               height="100%"
-              initialDimension={{ width: 430, height: 190 }}
+              initialDimension={{ width: 430, height: 220 }}
             >
               <ComposedChart
                 data={data.burndown}
                 margin={{ top: 6, right: 20, bottom: 0, left: 0 }}
               >
-                <CartesianGrid vertical={false} stroke="var(--ds-border)" />
+                <CartesianGrid vertical={false} />
                 <XAxis
                   dataKey="at"
                   type="number"
@@ -72,9 +73,7 @@ const Burndown = ({ data, unit }: { data: Insights; unit: string }) => {
                   })}
                   tickFormatter={(at) => day.format(at)}
                   minTickGap={16}
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fill: "var(--ds-text-subtle)" }}
+                  {...axis}
                 />
                 <YAxis
                   domain={[0, 100]}
@@ -82,31 +81,21 @@ const Burndown = ({ data, unit }: { data: Insights; unit: string }) => {
                   interval={0}
                   tickFormatter={(value) => `${value}%`}
                   width={42}
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fill: "var(--ds-text-subtle)" }}
+                  {...axis}
                 />
+                <Legend {...legend} iconType="square" />
                 <Tooltip
-                  isAnimationActive={false}
-                  content={({ active, payload }) => {
-                    const point = payload?.[0]?.payload as
-                      | Insights["burndown"][number]
-                      | undefined;
-                    return active && point ? (
-                      <div className="insights-tooltip">
-                        <strong>
-                          {dateLabel(new Date(point.at).toISOString())}
-                        </strong>
-                        {point.remaining !== null && (
-                          <p>
-                            {number.format(point.remaining)} {unit} remaining
-                          </p>
-                        )}
-                        {point.guideline !== null && (
-                          <p>Guideline {Math.round(point.guideline)}%</p>
-                        )}
-                      </div>
-                    ) : null;
+                  {...tooltip}
+                  labelFormatter={(at) =>
+                    dateLabel(new Date(Number(at)).toISOString())
+                  }
+                  formatter={(value, _, item) => {
+                    if (item.dataKey === "guideline")
+                      return `${Math.round(Number(value))}%`;
+                    const point: Insights["burndown"][number] = item.payload;
+                    return point.remaining === null
+                      ? null
+                      : `${number.format(point.remaining)} ${unit}`;
                   }}
                 />
                 <Area
@@ -115,8 +104,8 @@ const Burndown = ({ data, unit }: { data: Insights; unit: string }) => {
                   type="stepAfter"
                   stroke={blue}
                   fill={blue}
-                  strokeWidth={2.5}
-                  fillOpacity={0.2}
+                  strokeWidth={2}
+                  fillOpacity={0.14}
                   isAnimationActive={false}
                 />
                 <Line
@@ -135,20 +124,6 @@ const Burndown = ({ data, unit }: { data: Insights; unit: string }) => {
                 />
               </ComposedChart>
             </ResponsiveContainer>
-          </div>
-          <div className="flex justify-center gap-4 text-xs text-muted-foreground">
-            {[
-              [blue, "Remaining work"],
-              [grey, "Guideline"],
-            ].map(([color, label]) => (
-              <span key={label} className="inline-flex items-center gap-1">
-                <span
-                  className="size-2.5 rounded-full"
-                  style={{ background: color }}
-                />
-                {label}
-              </span>
-            ))}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             Uses current sprint membership and{" "}

@@ -71,8 +71,13 @@ export const ModelGuide = () => {
           <div>
             <dt>Generative AI and large language models (LLMs)</dt>
             <dd>
-              An LLM can write new text. Trackit uses no generative LLM. It
-              displays predefined explanations alongside the original comments.
+              Local AI is off by default. Select Enable local AI in Jira
+              settings to show User stories and Story review. Open Story review
+              on a ticket to compare a subtask with its parent, anticipate QA
+              questions and draft acceptance criteria. Choose a local Ollama
+              chat model and select Review subtask. Check the cited text before
+              copying a suggestion. Pending reasons and KPI scores use
+              independent rules.
             </dd>
           </div>
           <div>
@@ -111,7 +116,8 @@ export const PrivacyGuide = () => {
             <strong>Refresh from Jira</strong> for an immediate update.
           </p>
           <p>
-            Trackit can only read comments your Jira account can see. In the
+            Automatic refresh rechecks saved discussions in this selection every
+            15 minutes. Offline snapshots can reflect older permissions. In the
             Comments column, <strong>0</strong> means the read returned no
             visible comments. A dash means the comments were unavailable.
           </p>
@@ -132,9 +138,10 @@ export const PrivacyGuide = () => {
           <div>
             <dt>Analysis</dt>
             <dd>
-              Rust and the embedded model process comments locally. Trackit
-              sends no ticket text to an external AI service. The model does not
-              train on your comments.
+              Rust and the embedded model process comments locally. Story review
+              sends the two drafts and any included context to Ollama on this PC
+              when you run it. Trackit saves your model selection. It does not
+              save generated drafts, train on your comments or write to Jira.
             </dd>
           </div>
           <div>
@@ -156,9 +163,9 @@ export const PrivacyGuide = () => {
           <div>
             <dt>Jira credentials</dt>
             <dd>
-              Enter your email and API token in the Windows prompt. Remembering
-              the connection stores it in Windows Credential Manager. Otherwise
-              the token lasts for this session.
+              Enter your email and API token in the Windows prompt. The token
+              lasts for this session unless you choose to remember it. Windows
+              Credential Manager then saves it for your account on this device.
             </dd>
           </div>
           <div>

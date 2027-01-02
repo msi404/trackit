@@ -11,7 +11,7 @@ use crate::{
     application::workspace::{SprintDetails, SprintRef},
     error::{AppError, Result},
 };
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration as Duration, Timestamp};
 use serde_json::Value;
 
 fn finding(fields: &Value) -> bool {
@@ -116,8 +116,8 @@ impl Jira {
     ) -> Result<()> {
         // JQL uses local calendar dates. Widen both ends and enforce the
         // exact sprint instants locally, including the time of day.
-        let first = (period.start - Duration::days(2)).format("%Y-%m-%d");
-        let last = (period.through + Duration::days(2)).format("%Y-%m-%d");
+        let first = (period.start - Duration::from_hours(2 * 24)).strftime("%Y-%m-%d");
+        let last = (period.through + Duration::from_hours(2 * 24)).strftime("%Y-%m-%d");
         let jql = format!(
             r#"project = {project} AND assignee = currentUser() AND sprint IS EMPTY AND created >= "{first}" AND created < "{last}""#
         );
@@ -139,7 +139,7 @@ impl Jira {
         field: Option<&str>,
         items: &[Value],
         worklogs: &Worklogs,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<Observed> {
         let mut o = Observed::default();
         let mut auto = Automatic {
@@ -182,8 +182,8 @@ impl Jira {
                 }
                 auto.defects_complete = false;
             }
-            if let Some(zone) = self.timezone {
-                auto.timezone = Some(zone.name().into());
+            if let Some(zone) = &self.timezone {
+                auto.timezone = zone.iana_name().map(str::to_owned);
                 let times = worklogs.calendar_times();
                 if times.is_none() {
                     auto.gaps.push("Some Jira worklogs could not be read. The logged-day count is unavailable.".into());

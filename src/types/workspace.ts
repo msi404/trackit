@@ -20,10 +20,17 @@ export const reason = z.enum([
 const ms = z.number().int().nonnegative();
 const timestamp = z.iso.datetime({ offset: true });
 const total = z.object({ status, elapsedMs: ms });
+const ticketTime = z.object({
+  startIndex: z.int().nonnegative(),
+  endIndex: z.int().nonnegative(),
+  totalMs: ms,
+  totals: z.array(total),
+});
 const comment = z.object({
   id: z.string(),
   author: z.string(),
   statusUpdate: z.boolean().optional(),
+  answeredBy: z.string().min(1).optional(),
   text: z.string(),
   mentions: z
     .array(z.tuple([z.int().nonnegative(), z.int().positive()]))
@@ -32,6 +39,7 @@ const comment = z.object({
   at: timestamp,
 });
 const visit = total.extend({
+  resolvedAt: timestamp.optional(),
   at: timestamp,
   exceedsDay: z.boolean().optional(),
   ongoing: z.boolean(),
@@ -60,7 +68,7 @@ const issueType = {
   issueType: z.string().nullish(),
   subtask: z.boolean().nullish(),
 };
-const link = z.object({
+export const link = z.object({
   statusCategory: statusCategory.nullish(),
   ...issueType,
   key: z.string(),
@@ -76,6 +84,8 @@ const ticket = z.object({
   title: z.string(),
   totalMs: ms,
   totals: z.array(total),
+  leadTime: ticketTime,
+  cycleTime: ticketTime.nullable(),
   visits: z.array(visit).min(1),
   links: z.array(link),
   comments: z.array(comment),
@@ -176,12 +186,12 @@ export const worklogSchema = z.object({
   tickets: z.record(z.string(), worklogTotal),
 });
 export type WorklogReport = z.infer<typeof worklogSchema>;
-const jiraDocument = z.object({
+export const jiraDocument = z.object({
   type: z.literal("doc"),
   version: z.literal(1),
   content: z.array(z.looseObject({ type: z.string() })),
 });
-const ticketDetailsSchema = z.object({
+export const ticketDetailsSchema = z.object({
   statusCategory: statusCategory.nullish(),
   document: jiraDocument.nullish(),
   attachments: z
@@ -221,11 +231,13 @@ export type TicketDetails = z.infer<typeof ticketDetailsSchema>;
 export const snapshotSchema = z.object({
   revision: z.string().optional(),
   unloaded: z.boolean().optional(),
+  reloadSelections: z.boolean().optional(),
   freshness: z
     .object({
       worklogs: z.string().nullish(),
       metrics: z.string().nullish(),
       velocity: z.string().nullish(),
+      scope: z.string().nullish(),
       links: z.string().nullish(),
       reconciled: z.string().nullish(),
     })

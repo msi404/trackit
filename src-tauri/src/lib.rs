@@ -25,10 +25,7 @@ pub fn sample_json() -> Result<String, Box<dyn std::error::Error>> {
     Ok(serde_json::to_string_pretty(&sample_workspace()?)?)
 }
 
-fn sample_details(
-    index: usize,
-    at: chrono::DateTime<chrono::Utc>,
-) -> application::workspace::SprintDetails {
+fn sample_details(index: usize, at: jiff::Timestamp) -> application::workspace::SprintDetails {
     use application::workspace::{SprintDetails, SprintState};
     SprintDetails {
         state: if index == 0 {
@@ -36,9 +33,9 @@ fn sample_details(
         } else {
             SprintState::Closed
         },
-        start_date: Some(at - chrono::Duration::days(11)),
+        start_date: Some(at - jiff::SignedDuration::from_hours(11 * 24)),
         end_date: Some(if index == 0 {
-            at + chrono::Duration::days(2)
+            at + jiff::SignedDuration::from_hours(2 * 24)
         } else {
             at
         }),
@@ -71,10 +68,48 @@ pub fn sample_insights_json() -> Result<(String, String), Box<dyn std::error::Er
             Some(details),
             &indicators,
         ));
+        let sprint_id = index as u64 + 1;
+        let membership = report
+            .tickets
+            .iter()
+            .map(|ticket| {
+                use application::workspace::{SprintChange, SprintHistory};
+                let hours = match ticket.key.as_str() {
+                    "WEB-246" => 15,
+                    "WEB-239" => 10,
+                    "WEB-241" => 4,
+                    _ => 18,
+                };
+                let changes = vec![SprintChange {
+                    at: at - jiff::SignedDuration::from_hours(hours),
+                    from: vec![],
+                    to: vec![sprint_id],
+                }];
+                let history = if ticket.kind.inherits_sprint() {
+                    SprintHistory::Inherited {
+                        parent: Some(100),
+                        changes: Some(changes),
+                    }
+                } else {
+                    SprintHistory::Direct(changes)
+                };
+                (ticket.key.clone(), history)
+            })
+            .collect();
+        let scope_chart = details.window(at).map(|window| {
+            application::reports::ScopeChart::build(
+                &report,
+                window,
+                sprint_id,
+                details.state,
+                &membership,
+            )
+        });
         reports.push(application::reports::build(
             &report,
             details.window(at),
             Some(application::reports::Velocity::sample(index)),
+            scope_chart,
         ));
     }
     Ok((
@@ -87,7 +122,9 @@ pub fn sample_links_json() -> Result<String, Box<dyn std::error::Error>> {
     let mut items = vec![];
     for (as_of, ticket) in infrastructure::sample_links() {
         items.push(commands::LinkedTicket::Complete {
-            ticket: application::ticket_report(ticket, as_of, &ConversationEngine)?.into(),
+            ticket: Box::new(
+                application::ticket_report(ticket, as_of, &ConversationEngine)?.into(),
+            ),
             as_of,
             missing_comments: false,
         });
@@ -95,9 +132,9 @@ pub fn sample_links_json() -> Result<String, Box<dyn std::error::Error>> {
     Ok(serde_json::to_string_pretty(&items)?)
 }
 
-fn sample_window(at: chrono::DateTime<chrono::Utc>) -> application::kpi::automatic::Window {
+fn sample_window(at: jiff::Timestamp) -> application::kpi::automatic::Window {
     application::kpi::automatic::Window {
-        start: at - chrono::Duration::days(11),
+        start: at - jiff::SignedDuration::from_hours(11 * 24),
         through: at,
     }
 }
@@ -123,7 +160,7 @@ pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
         let period = sample_window(sprint.as_of);
         let mut returns = vec![];
         for ticket in sprint.my_tickets {
-            for pair in ticket.events.windows(2) {
+            for (index, pair) in ticket.events.windows(2).enumerate() {
                 if period.contains(pair[1].at)
                     && let Some(event) = Return::transition(
                         &ticket.key,
@@ -133,7 +170,7 @@ pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
                         false,
                     )
                 {
-                    returns.push(event);
+                    returns.push(event.with_source(&format!("sample-{index}"), index + 1));
                 }
             }
             let done = ticket
@@ -142,17 +179,17 @@ pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
                 .is_some_and(|e| e.status == domain::Status::Done);
             observed.record(
                 &ticket.key,
-                Some(true),
-                Some("Sub-task"),
+                ticket.kind.subtask,
+                ticket.kind.issue_type.as_deref(),
                 if done { "Done" } else { "Open" },
             );
         }
-        let zone = chrono_tz::Asia::Baghdad;
+        let zone = jiff::tz::TimeZone::get("Asia/Baghdad").unwrap();
         let logs = infrastructure::sample_worklogs(index).calendar_times();
         observed.automatic = Some(Automatic {
             start: Some(period.start),
             through: Some(period.through),
-            timezone: Some(zone.name().into()),
+            timezone: zone.iana_name().map(str::to_owned),
             team: Some(Team {
                 done: 23,
                 total: 30,
@@ -184,7 +221,7 @@ pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
                 ..Default::default()
             }),
             returns: Some(returns),
-            calendar: Some(period.calendar(zone, logs)),
+            calendar: Some(period.calendar(&zone, logs)),
             defects_complete: true,
             ..Default::default()
         });
@@ -208,8 +245,19 @@ pub fn sample_kpi_json() -> Result<String, Box<dyn std::error::Error>> {
 }
 
 pub fn run() {
+    use tauri::Manager;
     tracing_subscriber::fmt().init();
     tauri::Builder::default()
+        .setup(|app| {
+            let directory = app.path().app_local_data_dir()?;
+            let Some(lock) = infrastructure::storage::lock_workspace(&directory)? else {
+                // A second process must never restore a disconnected session.
+                std::process::exit(0);
+            };
+            app.manage(lock);
+            app.manage(commands::local_ai::LocalAi::load(&directory));
+            Ok(())
+        })
         .manage(commands::Connection::default())
         .invoke_handler(tauri::generate_handler![
             sample_workspace,
@@ -222,7 +270,17 @@ pub fn run() {
             commands::refresh_jira,
             commands::save_capacity,
             commands::save_kpi,
+            commands::set_return_excluded,
             commands::linked_ticket,
+            commands::local_ai::local_ai_enabled,
+            commands::local_ai::set_local_ai,
+            commands::story_context,
+            commands::list_stories,
+            commands::planning_detail,
+            commands::generate_subtasks,
+            commands::review_story,
+            commands::story_models,
+            commands::preview_attachment,
             commands::disconnect_jira,
             commands::open_jira_issue,
             commands::open_token_page,
@@ -264,7 +322,7 @@ mod tests {
         let events = &mut scope.my_tickets[0].events;
         events.push(domain::Event {
             status: domain::Status::InQa,
-            at: end - chrono::Duration::hours(1),
+            at: end - jiff::SignedDuration::from_hours(1),
         });
         events.push(domain::Event {
             status: domain::Status::Pending,

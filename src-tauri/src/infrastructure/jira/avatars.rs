@@ -1,6 +1,5 @@
 //! Optional, anonymous reads of the public thumbnails Jira supplied.
 use super::WorkItem;
-use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::{StreamExt, stream};
 use reqwest::{Client, Url};
 use serde_json::Value;
@@ -51,37 +50,13 @@ pub(super) fn photo(user: &Value) -> Option<String> {
 
 async fn download(http: &Client, url: Url) -> Option<String> {
     // Jira's client disables redirects. No API authorization on image requests.
-    let mut response = http
+    let response = http
         .get(url)
         .timeout(Duration::from_secs(3))
         .send()
         .await
         .ok()?;
-    if response.status() != reqwest::StatusCode::OK
-        || response
-            .content_length()
-            .is_some_and(|size| size > MAX_BYTES as u64)
-    {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.ok()? {
-        if bytes.len() + chunk.len() > MAX_BYTES {
-            return None;
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    let kind = match bytes.as_slice() {
-        [0xff, 0xd8, 0xff, ..] => "jpeg",
-        b if b.starts_with(b"\x89PNG\r\n\x1a\n") => "png",
-        b if b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP") => "webp",
-        b if b.starts_with(b"GIF89a") || b.starts_with(b"GIF87a") => "gif",
-        _ => return None,
-    };
-    Some(format!(
-        "data:image/{kind};base64,{}",
-        STANDARD.encode(bytes)
-    ))
+    super::images::raster_url(response, MAX_BYTES).await.ok()
 }
 
 pub(super) async fn load(
@@ -91,14 +66,7 @@ pub(super) async fn load(
 ) -> BTreeMap<String, String> {
     let urls: BTreeSet<_> = issues
         .iter()
-        .flat_map(|item| {
-            item.profiles
-                .comments
-                .values()
-                .chain(item.profiles.assignees.values())
-                .chain(item.profiles.reporters.values())
-                .chain(item.profiles.uploaders.values())
-        })
+        .flat_map(|item| item.profiles.urls())
         .collect();
     cached.retain(|key, _| urls.contains(key));
     let missing: Vec<_> = urls

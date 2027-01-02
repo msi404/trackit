@@ -18,6 +18,7 @@ const dependency = {
 
 // These are display treatments for the evidence labels supplied by Rust.
 const badges = new Map<string, NewLozengeProps>([
+  ["Answer", { appearance: "success" }],
   ["Backend", area],
   ["Frontend", area],
   ["Product", area],

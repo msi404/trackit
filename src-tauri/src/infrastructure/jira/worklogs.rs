@@ -45,7 +45,10 @@ impl Jira {
 
     pub(super) async fn worklogs(&self, items: &[Value]) -> Result<Worklogs> {
         let mut logs = Worklogs {
-            timezone: self.timezone.map(|z| z.name().to_owned()),
+            timezone: self
+                .timezone
+                .as_ref()
+                .and_then(|z| z.iana_name().map(str::to_owned)),
             ..Default::default()
         };
         let mut requests = vec![];

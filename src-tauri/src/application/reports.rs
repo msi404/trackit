@@ -1,12 +1,14 @@
 //! Reconstruct the history of the current personal selection. Jira assignment,
-//! sprint membership and estimates are snapshot values, not historical claims.
+//! estimates and selection are snapshot values. Scope additions use sprint changes.
 use super::{Report, kpi::automatic::Window};
-use crate::domain::{Event, Status};
-use chrono::{DateTime, Utc};
+use crate::domain::{Event, Status, Visit};
+use jiff::Timestamp;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
 mod aging;
+mod scope;
+pub use scope::ScopeChart;
 #[cfg(test)]
 mod tests;
 use aging::{Risk, Threshold};
@@ -18,7 +20,7 @@ pub use velocity::{Story, Velocity};
 #[serde(rename_all = "camelCase")]
 pub struct Reports {
     dated_sprint: bool,
-    through: DateTime<Utc>,
+    through: Timestamp,
     stages: Vec<String>,
     series: Vec<Point>,
     cycles: Vec<Cycle>,
@@ -26,6 +28,7 @@ pub struct Reports {
     mean_ms: Option<f64>,
     deviation_ms: Option<f64>,
     velocity: Option<Velocity>,
+    scope_chart: Option<ScopeChart>,
     aging: Vec<Aging>,
     wip_thresholds: Vec<Threshold>,
 }
@@ -66,6 +69,45 @@ struct Changes {
     resolved: usize,
 }
 
+fn cycle_start(visits: &[Visit]) -> Option<usize> {
+    visits
+        .iter()
+        .position(|v| !v.event.status.completed() && !queued(&v.event.status))
+}
+
+pub(crate) struct TimeWindow {
+    pub start_index: usize,
+    pub end_index: usize,
+    pub totals_ms: BTreeMap<Status, i64>,
+}
+
+// Stop at the first status in the final completed run. Earlier completed
+// intervals count toward elapsed time on reopened tickets, as on the control chart.
+pub(crate) fn ticket_times(visits: &[Visit]) -> (TimeWindow, Option<TimeWindow>) {
+    let end_index = visits
+        .iter()
+        .rposition(|v| !v.event.status.completed())
+        .map_or(0, |i| i + 1);
+    let window = |start_index: usize| {
+        let mut totals_ms = BTreeMap::new();
+        for index in start_index..end_index {
+            let visit = &visits[index];
+            let elapsed = if visit.event.status.completed() {
+                (visits[index + 1].event.at - visit.event.at).as_millis() as i64
+            } else {
+                visit.elapsed_ms
+            };
+            *totals_ms.entry(visit.event.status.clone()).or_default() += elapsed;
+        }
+        TimeWindow {
+            start_index,
+            end_index,
+            totals_ms,
+        }
+    };
+    (window(0), cycle_start(visits).map(window))
+}
+
 fn queued(status: &Status) -> bool {
     let Status::Other(name) = status else {
         return false;
@@ -76,9 +118,7 @@ fn queued(status: &Status) -> bool {
     )
 }
 
-fn final_completion<'a>(
-    events: impl DoubleEndedIterator<Item = &'a Event>,
-) -> Option<DateTime<Utc>> {
+fn final_completion<'a>(events: impl DoubleEndedIterator<Item = &'a Event>) -> Option<Timestamp> {
     events
         .rev()
         .take_while(|e| e.status.completed())
@@ -86,7 +126,12 @@ fn final_completion<'a>(
         .map(|e| e.at)
 }
 
-pub fn build(report: &Report, window: Option<Window>, velocity: Option<Velocity>) -> Reports {
+pub fn build(
+    report: &Report,
+    window: Option<Window>,
+    velocity: Option<Velocity>,
+    scope_chart: Option<ScopeChart>,
+) -> Reports {
     let through = window.map_or(report.as_of, |w| w.through);
     let start = window.map_or_else(
         || {
@@ -129,7 +174,6 @@ pub fn build(report: &Report, window: Option<Window>, velocity: Option<Velocity>
             changes.entry(created).or_default().created += 1;
         }
         let mut prior = None;
-        let mut first_active = None;
         let mut active_since = None;
         for v in visits {
             let event = &v.event;
@@ -144,8 +188,6 @@ pub fn build(report: &Report, window: Option<Window>, velocity: Option<Velocity>
                 active_since = None;
             } else {
                 if !queued(&event.status) {
-                    // Reopening restarts WIP age, but the cycle spans all work on the ticket.
-                    first_active.get_or_insert(event.at);
                     active_since.get_or_insert(event.at);
                 }
             }
@@ -153,11 +195,12 @@ pub fn build(report: &Report, window: Option<Window>, velocity: Option<Velocity>
         if let Some(at) = final_completion(visits.iter().map(|v| &v.event)) {
             if at >= start {
                 changes.entry(at).or_default().resolved += 1;
-                if let Some(since) = first_active {
+                if let Some(index) = cycle_start(visits) {
+                    let since = visits[index].event.at;
                     cycles.push(Cycle {
                         key: key.clone(),
-                        at: at.timestamp_millis(),
-                        cycle_ms: (at - since).num_milliseconds(),
+                        at: at.as_millisecond(),
+                        cycle_ms: (at - since).as_millis() as i64,
                     });
                 }
             }
@@ -168,8 +211,8 @@ pub fn build(report: &Report, window: Option<Window>, velocity: Option<Velocity>
             aging.push(Aging {
                 key: key.clone(),
                 visit_index: n - 1,
-                age_ms: (through - since).num_milliseconds(),
-                in_status_ms: elapsed.num_milliseconds(),
+                age_ms: (through - since).as_millis() as i64,
+                in_status_ms: elapsed.as_millis() as i64,
                 risk: aging::risk(&last.event.status, elapsed),
             });
         }
@@ -206,7 +249,7 @@ pub fn build(report: &Report, window: Option<Window>, velocity: Option<Velocity>
             .map(|(_, i)| counts[*i])
             .sum::<usize>();
         series.push(Point {
-            at: at.timestamp_millis(),
+            at: at.as_millisecond(),
             stages: counts.clone(),
             scope,
             done,
@@ -229,6 +272,7 @@ pub fn build(report: &Report, window: Option<Window>, velocity: Option<Velocity>
         mean_ms,
         deviation_ms,
         velocity,
+        scope_chart,
         aging,
         wip_thresholds: aging::thresholds().into(),
     }

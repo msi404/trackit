@@ -1,3 +1,4 @@
+import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
 import {
   DropdownItemCheckbox,
@@ -115,7 +116,27 @@ const columns: {
   },
 ];
 
-export const LinkedWorkItems = ({ ticket }: { ticket: Ticket }) => {
+export const LinkedWorkItems = ({
+  ticket,
+  subtaskPoints,
+}: {
+  ticket: Pick<Ticket, "key" | "links">;
+  subtaskPoints?: Record<string, number>;
+}) => {
+  const [expanded, expand] = useState(false);
+  const fields: typeof columns = subtaskPoints
+    ? [
+        columns[1],
+        columns[2],
+        {
+          name: "Story points",
+          width: 13,
+          render: (item) => subtaskPoints[item.key] ?? "—",
+        },
+        columns[3],
+        columns[4],
+      ]
+    : columns;
   const id = useId();
   const { items, offset, controls, start } = usePage(ticket.links, 5);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -129,8 +150,8 @@ export const LinkedWorkItems = ({ ticket }: { ticket: Ticket }) => {
       />
     );
   }
-  const visible = columns.filter(({ name }) => !hidden.includes(name));
-  const label = `Linked work items for ${ticket.key}`;
+  const visible = fields.filter(({ name }) => !hidden.includes(name));
+  const label = `${subtaskPoints ? "Subtasks" : "Linked work items"} for ${ticket.key}`;
   const menu = (
     <DropdownMenu<HTMLButtonElement>
       placement="bottom-end"
@@ -147,7 +168,7 @@ export const LinkedWorkItems = ({ ticket }: { ticket: Ticket }) => {
       )}
     >
       <DropdownItemCheckboxGroup title="Visible columns" id={id}>
-        {columns
+        {fields
           .filter(({ name }) => name !== "Work")
           .map(({ name }) => (
             <DropdownItemCheckbox
@@ -185,7 +206,7 @@ export const LinkedWorkItems = ({ ticket }: { ticket: Ticket }) => {
               { key: "columns", content: menu },
             ],
           }}
-          rows={items.map((item, index) => ({
+          rows={(expanded ? links : items).map((item, index) => ({
             key: `${item.key}-${offset + index}`,
             cells: visible.map(({ name, render }, column) => ({
               key: name,
@@ -197,7 +218,19 @@ export const LinkedWorkItems = ({ ticket }: { ticket: Ticket }) => {
       </div>
       {links.length > 5 && (
         <div className="border-t px-3 pb-2">
-          <PageControls {...controls} label={label} noun="link" />
+          {subtaskPoints ? (
+            <Button
+              appearance="subtle"
+              spacing="compact"
+              aria-expanded={expanded}
+              onClick={() => expand(!expanded)}
+            >
+              {expanded ? "Show fewer subtasks" : "Show more subtasks"} ·{" "}
+              {expanded ? links.length : items.length} of {links.length}
+            </Button>
+          ) : (
+            <PageControls {...controls} label={label} noun="link" />
+          )}
         </div>
       )}
     </div>

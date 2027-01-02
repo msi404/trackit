@@ -38,10 +38,12 @@ vi.mock("@/services/workspace", async (importOriginal) => ({
   syncJira: vi.fn(),
   refreshJira: vi.fn(),
   saveKpi: vi.fn(),
+  setReturnExcluded: vi.fn(),
   saveCapacity: vi.fn(),
   projects: vi.fn(),
   sprints: vi.fn(),
   openIssue: vi.fn(),
+  previewAttachment: vi.fn(),
 }));
 
 const project: Project = { id: "12", name: "Test", key: "T" };
@@ -196,6 +198,43 @@ it("opens a WIP row and returns focus to its ticket key", async () => {
   }
   await user.click(dialog.getByRole("button", { name: "Images only" }));
   expect(dialog.queryByText("Orders.csv")).toBeNull();
+  expect(api.previewAttachment).not.toHaveBeenCalled();
+  const preview = dialog.getByRole("button", { name: "Preview Payments.png" });
+  vi.mocked(api.previewAttachment)
+    .mockRejectedValueOnce({
+      kind: "network",
+      message: "Cannot reach Jira right now.",
+    })
+    .mockResolvedValueOnce({
+      src: "data:image/png;base64,iVBORw0KGgo=",
+      reduced: true,
+    });
+  await user.click(preview);
+  expect(await screen.findByText("Cannot reach Jira right now.")).toBeVisible();
+  expect(api.previewAttachment).toHaveBeenCalledWith("WEB-241", "1");
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(
+    await screen.findByRole("img", { name: "Payments.png" }),
+  ).toBeVisible();
+  expect(screen.getByText("Reduced preview")).toBeVisible();
+  const image = screen.getByRole("img", { name: "Payments.png" });
+  Object.defineProperties(image, {
+    naturalWidth: { value: 200 },
+    naturalHeight: { value: 113 },
+  });
+  const canvas = image.parentElement;
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 1600 },
+    clientHeight: { value: 904 },
+  });
+  await user.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(image).toHaveStyle({ width: "2000px" });
+  await user.click(screen.getByRole("button", { name: "Fit to window" }));
+  expect(canvas).toHaveAttribute("data-fit", "true");
+  await user.click(screen.getByRole("button", { name: "100% preview" }));
+  expect(screen.getByRole("button", { name: "Fit to window" })).toBeVisible();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(preview).toHaveFocus());
   await user.click(dialog.getByRole("button", { name: "Hide ticket details" }));
   expect(dialog.queryByRole("complementary")).toBeNull();
   await user.click(dialog.getByRole("button", { name: "Show ticket details" }));
@@ -389,11 +428,75 @@ it("distinguishes tasks, custom subtasks and older tickets without type data", a
   delete older.subtask;
   renderDesktop(data);
   const table = within(await screen.findByRole("table"));
-  expect(table.getByRole("img", { name: "Task" })).toBeVisible();
+  const taskRow = within(
+    table.getByRole("row", { name: new RegExp(task.key) }),
+  );
+  expect(taskRow.getByRole("img", { name: "Task" })).toBeVisible();
   expect(table.getByRole("img", { name: "Subtask · QA check" })).toBeVisible();
   expect(
     table.getByRole("img", { name: "Issue type unavailable" }),
   ).toBeVisible();
+});
+
+it("distinguishes a missing scope history from zero additions", async () => {
+  const data = structuredClone(saved);
+  const reports = reportsSchema.parse(reportFixtures[0]);
+  data.snapshots[0].reports = reports;
+  reports.scopeChart = {
+    series: [{ at: 0, tasks: 0, stories: 0, subtasks: 0, total: 0 }],
+    additions: [],
+    unknown: 1,
+  };
+  const user = renderDesktop(data);
+  await user.click(await screen.findByText("Scope chart"));
+  expect(await screen.findByText("Addition count unavailable")).toBeVisible();
+  expect(screen.getByText(/1 ticket uncounted/)).toBeVisible();
+  expect(screen.getByText("Ideal scope")).toBeVisible();
+  expect(screen.queryByText("Actual additions")).toBeNull();
+  await waitFor(() =>
+    expect(api.refreshJira).toHaveBeenCalledWith(
+      scope,
+      data.snapshots[0].report.asOf,
+      { section: "scope" },
+    ),
+  );
+});
+
+it("shows known additions immediately while checking older sprint history", async () => {
+  const data = structuredClone(saved);
+  const reports = reportsSchema.parse(reportFixtures[0]);
+  data.snapshots[0].reports = reports;
+  const chart = reports.scopeChart!;
+  chart.unknown = 13;
+  chart.additions[0].earliest = true;
+  const user = renderDesktop(data);
+  await user.click(await screen.findByText("Scope chart"));
+  expect(await screen.findByText("At least 8 added")).toBeVisible();
+  expect(screen.getByText("Known additions")).toBeVisible();
+  expect(screen.getByText(/13 tickets uncounted/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Show additions" }));
+  expect(screen.getByText(/Earliest possible · created/)).toBeVisible();
+});
+
+it("keeps the ideal and actual lines on a sprint with zero additions", async () => {
+  const data = structuredClone(saved);
+  const reports = reportsSchema.parse(reportFixtures[0]);
+  data.snapshots[0].reports = reports;
+  const zero = { tasks: 0, stories: 0, subtasks: 0, total: 0 };
+  reports.scopeChart = {
+    series: [
+      { at: 0, ...zero },
+      { at: 86400000, ...zero },
+    ],
+    additions: [],
+    unknown: 0,
+  };
+  const user = renderDesktop(data);
+  await user.click(await screen.findByText("Scope chart"));
+  expect(await screen.findByText("0 added")).toBeVisible();
+  expect(screen.getByText("Ideal scope")).toBeVisible();
+  expect(screen.getByText("Actual additions")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Show additions" })).toBeNull();
 });
 
 it("keeps sprint insights open when changing from project scope to a saved sprint", async () => {
@@ -490,11 +593,216 @@ it("separates earlier returns from an empty sprint and opens the right ticket", 
   expect(api.syncJira).not.toHaveBeenCalled();
 }, 20000);
 
+it("reviews the cited thread before excluding and restoring a single QA change", async () => {
+  const data = structuredClone(saved);
+  const snapshot = data.snapshots[0];
+  const card = scorecardSchema.parse(cards[0]);
+  const event = card.observed!.automatic!.returns![0];
+  const ticket = snapshot.report.tickets.find((t) => t.key === event.key)!;
+  const visitIndex = ticket.visits.findIndex((v) => v.at === event.at);
+  const visit = ticket.visits[visitIndex];
+  const question = ticket.comments[0];
+  question.answeredBy = "901";
+  ticket.comments.push({
+    id: "901",
+    at: "2026-12-23T11:15:00Z",
+    author: "Product",
+    text: "Yes, this is the intended behavior.",
+    reply: { id: question.id, inferred: false },
+  });
+  visit.sources.push({ commentId: "901", signals: ["Answer"] });
+  visit.reviewedCount = 2;
+  event.source = { id: "WEB-248:77:1", visitIndex };
+  snapshot.kpi = scorecardSchema.parse(card);
+  const excluded = structuredClone(card);
+  excluded.observed!.automatic!.returns![0].excluded = true;
+  excluded.baseline.qaReturns = excluded.inputs.qaReturns = 3;
+  vi.mocked(api.setReturnExcluded)
+    .mockResolvedValueOnce(scorecardSchema.parse(excluded))
+    .mockResolvedValueOnce(card);
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("link", { name: "KPI Center" }));
+  await user.click(await screen.findByRole("tab", { name: "Returns (4)" }));
+  expect(screen.queryByText("Exclude from Quality")).toBeNull();
+  const review = screen.getByRole("button", {
+    name: /Review evidence for WEB-248 · Business question/,
+  });
+  expect(screen.queryByText("Review evidence")).toBeNull();
+  expect(within(review).getByText("Business question")).toBeVisible();
+  expect(screen.getByText("Bug")).toBeVisible();
+  review.focus();
+  expect(review).toHaveAttribute("aria-haspopup", "dialog");
+  await user.keyboard("{Enter}");
+  const dialog = within(
+    await screen.findByRole("dialog", { name: /Review evidence · WEB-248/ }),
+  );
+  expect(dialog.getByText("Business question")).toBeVisible();
+  expect(dialog.getByText("In QA → Pending")).toBeVisible();
+  expect(screen.getByText("Answered · #901")).toBeVisible();
+  expect(screen.getByText("Yes, this is the intended behavior.")).toBeVisible();
+  expect(screen.getByText(/4 QA returns this sprint/)).toBeVisible();
+  await user.click(
+    screen.getByRole("button", { name: "Exclude from Quality" }),
+  );
+  expect(await dialog.findByText("QA · excluded by you")).toBeVisible();
+  expect(api.setReturnExcluded).toHaveBeenCalledWith(
+    scope,
+    snapshot.report.asOf,
+    event.source.id,
+    true,
+  );
+  expect(screen.getByText(/3 QA returns this sprint/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Restore to Quality" }));
+  expect(await screen.findByText(/4 QA returns this sprint/)).toBeVisible();
+  expect(api.setReturnExcluded).toHaveBeenLastCalledWith(
+    scope,
+    snapshot.report.asOf,
+    event.source.id,
+    false,
+  );
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(review).toHaveFocus());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText("Exclude from Quality")).toBeNull();
+  expect(api.saveKpi).not.toHaveBeenCalled();
+  expect(api.syncJira).not.toHaveBeenCalled();
+}, 20000);
+
+it("excludes and restores a code review blocker independently of QA returns", async () => {
+  const data = structuredClone(saved);
+  const snapshot = data.snapshots[0];
+  const card = scorecardSchema.parse(cards[0]);
+  const event = card.observed!.automatic!.returns![0];
+  const ticket = snapshot.report.tickets.find((t) => t.key === event.key)!;
+  const index = event.source!.visitIndex;
+  event.from = ticket.visits[index - 1].status = "Progress review";
+  ticket.visits[index].reason = "Dependency blocker";
+  event.kind = "Review";
+  card.baseline.reviewReturns = card.inputs.reviewReturns = 1;
+  card.baseline.qaReturns = card.inputs.qaReturns = 3;
+  snapshot.kpi = card;
+  const excluded = structuredClone(card);
+  excluded.observed!.automatic!.returns![0].excluded = true;
+  excluded.baseline.reviewReturns = excluded.inputs.reviewReturns = 0;
+  vi.mocked(api.setReturnExcluded)
+    .mockResolvedValueOnce(excluded)
+    .mockResolvedValueOnce(card);
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("link", { name: "KPI Center" }));
+  await user.click(await screen.findByRole("tab", { name: "Returns (4)" }));
+  await user.click(screen.getByText("Progress review → Pending"));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("Dependency blocker")).toBeVisible();
+  await user.click(
+    dialog.getByRole("button", { name: "Exclude from Quality" }),
+  );
+  expect(
+    await dialog.findByText("Code review · excluded by you"),
+  ).toBeVisible();
+  expect(api.setReturnExcluded).toHaveBeenCalledWith(
+    scope,
+    snapshot.report.asOf,
+    event.source!.id,
+    true,
+  );
+  expect(screen.getByText(/0 review · 3 QA returns this sprint/)).toBeVisible();
+  await user.click(dialog.getByRole("button", { name: "Restore to Quality" }));
+  expect(
+    await screen.findByText(/1 review · 3 QA returns this sprint/),
+  ).toBeVisible();
+  expect(api.setReturnExcluded).toHaveBeenLastCalledWith(
+    scope,
+    snapshot.report.asOf,
+    event.source!.id,
+    false,
+  );
+  expect(api.syncJira).not.toHaveBeenCalled();
+});
+
+it("warns when a manual review count overrides an exclusion", async () => {
+  const data = structuredClone(saved);
+  const card = scorecardSchema.parse(cards[0]);
+  const event = card.observed!.automatic!.returns![0];
+  event.kind = "Review";
+  event.from = "Progress review";
+  event.excluded = true;
+  card.inputs.reviewReturns = 2;
+  card.baseline.reviewReturns = 0;
+  card.baseline.qaReturns = card.inputs.qaReturns = 3;
+  data.snapshots[0].kpi = card;
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("link", { name: "KPI Center" }));
+  await user.click(await screen.findByRole("tab", { name: "Returns (4)" }));
+  expect(
+    screen.getByText(/Code review returns use a manual total/),
+  ).toBeVisible();
+  expect(screen.queryByText(/QA returns use a manual total/)).toBeNull();
+  await user.click(screen.getByText("Progress review → Pending"));
+  expect(
+    screen.getByText("A manual total overrides this count."),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Restore to Quality" }),
+  ).toBeVisible();
+});
+
+it("shows the Done date while retaining the original Bug evidence", async () => {
+  const data = structuredClone(saved);
+  const report = data.snapshots[0].report;
+  const ticket = report.tickets.find((t) => t.key === "WEB-236")!;
+  const bug = ticket.visits.find((v) => v.reason === "Bug")!;
+  bug.resolvedAt = report.asOf;
+  bug.ongoing = false;
+  ticket.visits.push({
+    status: "Done",
+    at: report.asOf,
+    completed: true,
+    elapsedMs: 0,
+    ongoing: true,
+    reason: null,
+    reviewedCount: 0,
+    sources: [],
+    relatedKeys: [],
+  });
+  const user = renderDesktop(data);
+  await user.click(await screen.findByRole("link", { name: "Pending review" }));
+  const row = await screen.findByRole("button", { name: /^WEB-236 ·/ });
+  expect(within(row).getByText("Resolved")).toBeVisible();
+  expect(within(row).getByText("Bug")).toBeVisible();
+  await user.click(row);
+  expect(
+    screen.getByText(/Ticket moved to Done/).querySelector("time"),
+  ).toHaveAttribute("dateTime", report.asOf);
+  expect(screen.getByText("Failure reported")).toBeVisible();
+});
+
 it("shows excluded To Do moves separately from the QA count", async () => {
   const data = structuredClone(saved);
   const card = scorecardSchema.parse(cards[0]);
   const events = card.observed!.automatic!.returns!;
-  events.push({ ...events[0], to: "To Do", kind: "ToDo" });
+  const ticket = data.snapshots[0].report.tickets.find(
+    (t) => t.key === events[0].key,
+  )!;
+  const at = "2026-12-23T14:10:00Z";
+  ticket.visits.at(-1)!.ongoing = false;
+  ticket.visits.push({
+    status: "To Do",
+    at,
+    elapsedMs: 0,
+    ongoing: true,
+    completed: false,
+    reason: null,
+    reviewedCount: 0,
+    sources: [],
+    relatedKeys: [],
+  });
+  events.push({
+    ...events[0],
+    at,
+    to: "To Do",
+    kind: "ToDo",
+    source: { id: "sample-todo", visitIndex: ticket.visits.length - 1 },
+  });
   data.snapshots[0].kpi = scorecardSchema.parse(card);
   const user = renderDesktop(data);
   await user.click(await screen.findByRole("link", { name: "KPI Center" }));
@@ -502,6 +810,11 @@ it("shows excluded To Do moves separately from the QA count", async () => {
   expect(screen.getByText("In QA → To Do")).toBeVisible();
   expect(screen.getByText("To Do · excluded")).toBeVisible();
   expect(screen.getByText(/4 QA returns this sprint/)).toBeVisible();
+  await user.click(screen.getByText("In QA → To Do"));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("In QA → To Do")).toBeVisible();
+  expect(dialog.queryByText("Exclude from Quality")).toBeNull();
+  await user.click(dialog.getByRole("button", { name: "Close" }));
   await user.click(screen.getByRole("button", { name: "Review inputs" }));
   expect(await screen.findByLabelText("QA returns")).toHaveValue(4);
   expect(screen.getByText(/Exclude moves to To Do/)).toBeVisible();
@@ -614,7 +927,7 @@ it("uses Windows sign-in, then selects a project and sprint without sending a to
   const site = await screen.findByLabelText("Jira site");
   expect(document.querySelector("input[type=password]")).toBeNull();
   await user.type(site, "team.atlassian.net");
-  await user.click(screen.getByRole("checkbox"));
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
   await user.click(
     screen.getByRole("button", { name: "Continue with Windows" }),
   );
@@ -953,6 +1266,43 @@ it("ignores a late automatic check after switching projects", async () => {
   expect(api.syncJira).not.toHaveBeenCalled();
 });
 
+it("keeps both local AI entry points off by default and restores an explicit preference", async () => {
+  const user = renderDesktop(saved);
+  const toggle = async (enabled: boolean) => {
+    await user.click(screen.getByRole("button", { name: "Jira settings" }));
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "Enable local AI",
+    });
+    expect((checkbox as HTMLInputElement).checked).toBe(!enabled);
+    await user.click(checkbox);
+    await waitFor(() =>
+      expect((checkbox as HTMLInputElement).checked).toBe(enabled),
+    );
+    await user.keyboard("{Escape}");
+  };
+  const check = async (enabled: boolean) => {
+    const ticket = await screen.findByRole("button", { name: "View WEB-248" });
+    expect(!!screen.queryByRole("link", { name: "User stories" })).toBe(
+      enabled,
+    );
+    await user.click(ticket);
+    const detail = within(await screen.findByRole("dialog"));
+    expect(!!detail.queryByRole("button", { name: "Story review" })).toBe(
+      enabled,
+    );
+    await user.keyboard("{Escape}");
+  };
+  try {
+    await check(false);
+    await toggle(true);
+    await check(true);
+    await toggle(false);
+    await check(false);
+  } finally {
+    localStorage.removeItem("trackit.localAi");
+  }
+}, 15000);
+
 it("honors manual mode and checks the saved sprint when automatic refresh is enabled", async () => {
   localStorage.setItem("trackit.autoRefresh", "off");
   const user = renderDesktop(saved);
@@ -1182,7 +1532,10 @@ it("reviews repeat visits independently and opens the full discussion without lo
   expect(visits()).toHaveLength(2);
   expect(visits()[0]).toHaveTextContent("Missing access");
   expect(screen.queryByText("WEB-248")).toBeNull();
-  await user.click(visits()[0]);
+  const firstRow = visits()[0];
+  await user.click(firstRow);
+  expect(firstRow).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByText("Please grant access.")).toBeVisible();
   expect(screen.queryByText("Checking now.")).toBeNull();
   expect(screen.queryByText(/Can you share the device size/)).toBeNull();
@@ -1192,11 +1545,14 @@ it("reviews repeat visits independently and opens the full discussion without lo
   expect(screen.getByText(/Can you share the device size/)).toBeVisible();
   expect(screen.getAllByText("Pending reason source")).toHaveLength(1);
   await user.click(screen.getByRole("button", { name: "Open discussion" }));
-  const dialog = within(await screen.findByRole("dialog"));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: ticket.title }),
+  );
   expect(dialog.getByText(/Can you share the device size/)).toBeVisible();
   await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(firstRow).toHaveAttribute("aria-expanded", "true");
   expect(search).toHaveValue("mobile");
-  expect(visits()[0]).toHaveAttribute("aria-expanded", "true");
   await user.click(screen.getByRole("button", { name: "Ongoing only" }));
   expect(visits()).toHaveLength(1);
   expect(visits()[0]).toHaveTextContent("Missing access");
@@ -1309,6 +1665,12 @@ it("pages Pending review and clamps on refresh", async () => {
   await user.click(screen.getByRole("button", { name: "Next Page" }));
   expect(screen.getByText("PAGE-11")).toBeVisible();
   expect(screen.queryByText("PAGE-1")).toBeNull();
+  const pageRow = screen.getByRole("button", { name: /^PAGE-11 ·/ });
+  await user.click(pageRow);
+  expect(pageRow).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(pageRow);
+  expect(pageRow).toHaveAttribute("aria-expanded", "false");
   vi.mocked(api.syncJira).mockResolvedValue(saved);
   await user.click(screen.getByRole("button", { name: "Refresh from Jira" }));
   expect(await screen.findByText("WEB-248")).toBeVisible();

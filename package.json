@@ -45,6 +45,7 @@
     "@atlaskit/skeleton": "^4.4.5",
     "@atlaskit/spinner": "^20.4.5",
     "@atlaskit/tabs": "^21.3.2",
+    "@atlaskit/textarea": "^11.0.2",
     "@atlaskit/textfield": "^11.0.1",
     "@atlaskit/tile": "^5.0.0",
     "@atlaskit/tokens": "^20.17.0",
@@ -53,6 +54,7 @@
     "@fontsource-variable/inter": "^6.0.0",
     "@tanstack/react-query": "^5.108.10",
     "@tanstack/react-router": "^1.172.1",
+    "@tanstack/react-store": "^0.11.4",
     "@tanstack/react-table": "^8.21.3",
     "@tauri-apps/api": "^2.13.0",
     "@xyflow/react": "^13.1.0",
@@ -87,6 +89,7 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
+    "prosemirror-view": "1.46.0",
     "react-dom": "$react-dom",
     "react": "$react"
   }

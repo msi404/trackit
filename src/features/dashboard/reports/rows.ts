@@ -2,6 +2,18 @@ import type { SprintEvidence } from "@/types/kpi";
 import type { Reports } from "@/types/reports";
 import type { Snapshot } from "@/types/workspace";
 
+// Keep a short stretch of the zero baseline visible before the first step.
+export const scopePoints = (
+  series: NonNullable<Reports["scopeChart"]>["series"],
+  full: boolean,
+) => {
+  if (full || series.length < 3) return series;
+  const first = series[1].at;
+  const lead = Math.ceil((series[series.length - 1].at - first) / 10);
+  const at = Math.max(series[0].at, first - lead);
+  return [{ ...series[0], at }, ...series.slice(1)];
+};
+
 export const velocityRows = (snapshots: Snapshot[], project: string) => {
   const rows: (NonNullable<Reports["velocity"]> & {
     label: string;

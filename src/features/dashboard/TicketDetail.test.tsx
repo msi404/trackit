@@ -1,8 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
+import linked from "@/fixtures/linked.json";
 import fixtures from "@/fixtures/workspace.json";
-import { workspaceSchema } from "@/types/workspace";
+import {
+  linkedTicketSchema,
+  type Ticket,
+  workspaceSchema,
+} from "@/types/workspace";
 import { DashboardContext } from "./context";
 import { TimeProvider } from "./Duration";
 import TicketDetail from "./TicketDetail";
@@ -131,6 +136,19 @@ function showTicket(
     { status: "In development", elapsedMs: 10000 },
   ];
   ticket.totalMs = 5200000;
+  ticket.leadTime = {
+    startIndex: 0,
+    endIndex: ticket.visits.length - 1,
+    totalMs: ticket.totalMs,
+    totals: ticket.totals,
+  };
+  ticket.cycleTime = ticket.leadTime;
+  return renderTicket(ticket, unavailable);
+}
+
+function renderTicket(ticket: Ticket, unavailable = false) {
+  const report = workspaceSchema.parse(fixtures)[0];
+  report.tickets = [ticket];
   const user = userEvent.setup();
   render(
     <TimeProvider>
@@ -154,6 +172,47 @@ function showTicket(
   );
   return user;
 }
+
+it("switches the status breakdown and remembers the time selection", async () => {
+  const result = linkedTicketSchema.parse(linked[0]);
+  if (!("ticket" in result)) throw new Error("Expected linked ticket history");
+  const user = renderTicket(result.ticket);
+  try {
+    const lead = within(screen.getByRole("tabpanel", { name: "Lead time" }));
+    expect(lead.getByText("5h")).toBeVisible();
+    await user.click(lead.getByRole("button", { name: /^To Do ·/ }));
+    expect(
+      screen.getByRole("button", { name: "Show all visits" }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Cycle time" }));
+    const cycle = within(screen.getByRole("tabpanel", { name: "Cycle time" }));
+    expect(cycle.queryByText("To Do")).toBeNull();
+    expect(
+      cycle.getByText(/From first active status · In Progress/),
+    ).toBeVisible();
+    expect(
+      cycle.getByRole("button", { name: /In Progress · 3h 30m/ }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Show all visits" }),
+    ).toBeNull();
+    expect(localStorage.getItem("trackit.ticketTime")).toBe("cycleTime");
+  } finally {
+    localStorage.removeItem("trackit.ticketTime");
+  }
+});
+
+it("explains when the cycle has no recorded start", async () => {
+  const ticket = workspaceSchema.parse(fixtures)[0].tickets[0];
+  ticket.cycleTime = null;
+  const user = renderTicket(ticket);
+  try {
+    await user.click(screen.getByRole("tab", { name: "Cycle time" }));
+    expect(screen.getByText(/No active status was recorded/)).toBeVisible();
+  } finally {
+    localStorage.removeItem("trackit.ticketTime");
+  }
+});
 
 it("keeps all visits and evidence in one continuous history while paging the Comments tab", async () => {
   const user = showTicket(false, false, true);
@@ -260,7 +319,8 @@ it("switches ticket tabs with the arrow keys and preserves the history filter", 
   ).toBeVisible();
   await user.click(screen.getByRole("button", { name: /^Pending/ }));
   const history = screen.getByRole("tab", { name: "History", selected: true });
-  const tabs = screen.getAllByRole("tab");
+  const activity = within(history.closest<HTMLElement>('[role="tablist"]')!);
+  const tabs = activity.getAllByRole("tab");
   expect(tabs.map((tab) => tab.textContent)).toEqual([
     "History",
     "Comments (5)",
@@ -273,7 +333,7 @@ it("switches ticket tabs with the arrow keys and preserves the history filter", 
   expect(
     await screen.findByRole("tabpanel", { name: "Comments (5)" }),
   ).toBeVisible();
-  expect(screen.getByRole("tab", { selected: true })).toHaveFocus();
+  expect(activity.getByRole("tab", { selected: true })).toHaveFocus();
   await user.keyboard("{ArrowLeft}");
   expect(
     await screen.findByRole("tabpanel", { name: "History" }),

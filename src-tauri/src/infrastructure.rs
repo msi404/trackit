@@ -1,6 +1,7 @@
 //! Infrastructure adapters and the offline example workspace.
 pub mod credentials;
 pub mod jira;
+pub mod ollama;
 #[cfg(windows)]
 #[path = "infrastructure/windows.rs"]
 pub mod platform;
@@ -11,11 +12,11 @@ pub mod storage;
 use crate::application::{IssueType, Link, Sprint, Ticket};
 use crate::domain::{Comment, Event, Reply, Status};
 use Status::*;
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration as Duration, Timestamp};
 
 // Build an ordered history ending at the sprint snapshot. Durations are in minutes.
-fn ticket(as_of: DateTime<Utc>, key: &str, title: &str, stages: &[(Status, i64)]) -> Ticket {
-    let mut at = as_of - Duration::minutes(stages.iter().map(|(_, minutes)| minutes).sum());
+fn ticket(as_of: Timestamp, key: &str, title: &str, stages: &[(Status, i64)]) -> Ticket {
+    let mut at = as_of - Duration::from_mins(stages.iter().map(|(_, minutes)| minutes).sum());
     let events = stages
         .iter()
         .map(|(status, minutes)| {
@@ -23,14 +24,19 @@ fn ticket(as_of: DateTime<Utc>, key: &str, title: &str, stages: &[(Status, i64)]
                 status: status.clone(),
                 at,
             };
-            at += Duration::minutes(*minutes);
+            at += Duration::from_mins(*minutes);
             entry
         })
         .collect();
+    let kind = match key {
+        "WEB-246" | "WEB-241" => "Task",
+        "WEB-239" => "User Story",
+        _ => "Sub-task",
+    };
     Ticket {
         kind: IssueType {
-            issue_type: Some("Sub-task".into()),
-            subtask: Some(true),
+            issue_type: Some(kind.into()),
+            subtask: Some(kind == "Sub-task"),
         },
         key: key.into(),
         title: title.into(),
@@ -48,7 +54,7 @@ fn note(mut ticket: Ticket, offset: i64, author: &str, text: &str) -> Ticket {
         .expect("sample Pending visit");
     let mut comment = Comment {
         id: format!("{}-{}", ticket.key, ticket.comments.len() + 1),
-        at: pending.at + Duration::minutes(offset),
+        at: pending.at + Duration::from_mins(offset),
         author: author.into(),
         text: text.into(),
         mentions: vec![],
@@ -81,7 +87,7 @@ fn linked(mut ticket: Ticket, key: &str, title: &str, blocks: bool) -> Ticket {
     ticket
 }
 
-pub fn sample_links() -> Vec<(DateTime<Utc>, Ticket)> {
+pub fn sample_links() -> Vec<(Timestamp, Ticket)> {
     let sprint = samples().remove(0);
     let mut result = vec![];
     for parent in sprint.my_tickets {
@@ -193,7 +199,7 @@ pub fn sample_worklogs(index: usize) -> crate::application::worklog::Worklogs {
         ]
     };
     Worklogs {
-        timezone: Some(chrono_tz::Asia::Baghdad.name().into()),
+        timezone: Some("Asia/Baghdad".into()),
         original_estimates_seconds: if index == 0 {
             [
                 ("WEB-246".into(), 14400),
@@ -224,7 +230,7 @@ pub fn sample_worklogs(index: usize) -> crate::application::worklog::Worklogs {
 
 pub fn samples() -> Vec<Sprint> {
     let now = "2026-12-23T15:00:00Z".parse().unwrap();
-    let previous = now - Duration::days(14);
+    let previous = now - Duration::from_hours(14 * 24);
     let current = vec![
         linked(
             note(

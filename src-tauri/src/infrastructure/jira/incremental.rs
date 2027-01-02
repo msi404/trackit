@@ -3,25 +3,27 @@ use super::{ISSUE_FIELDS, Jira, convert, valid_key};
 use crate::{
     application::{
         kpi::SprintData,
-        workspace::{Freshness, Scope, Snapshot, WorkItem},
+        workspace::{Freshness, Scope, Snapshot, SprintHistory, WorkItem},
     },
     error::{AppError, Result},
 };
-use chrono::{DateTime, Duration, Utc};
 use futures_util::{StreamExt, TryStreamExt, stream};
+use jiff::{SignedDuration as Duration, Timestamp};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(serde::Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Section {
+    Scope,
     Worklogs,
     Metrics,
     Velocity,
     Links,
 }
 
-const CORE: &str = "summary,created,updated,project,status,assignee,issuelinks,issuetype,comment";
+const CORE: &str =
+    "summary,created,updated,project,status,assignee,issuelinks,issuetype,comment,parent";
 const LOGS: &str = "assignee,updated,worklog,timeoriginalestimate,timetracking,timespent";
 
 fn revision_matches(raw: &Value, prior: &WorkItem) -> bool {
@@ -59,8 +61,8 @@ impl Scan {
     }
 }
 
-fn reconcile_due(saved: &Snapshot, at: DateTime<Utc>) -> bool {
-    at - saved.freshness.reconciled.unwrap_or(saved.as_of) >= Duration::minutes(15)
+fn reconcile_due(saved: &Snapshot, at: Timestamp) -> bool {
+    at - saved.freshness.reconciled.unwrap_or(saved.as_of) >= Duration::from_mins(15)
 }
 
 impl Jira {
@@ -135,7 +137,10 @@ impl Jira {
         if total > 0 && issues.iter().all(|i| i.history.is_none()) {
             return Err(AppError::InvalidResponse);
         }
-        let at = Utc::now();
+        if scope.sprint.is_some() {
+            self.parent_sprints(&mut issues).await?;
+        }
+        let at = Timestamp::now();
         Ok(Snapshot {
             freshness: Freshness {
                 reconciled: Some(at),
@@ -161,10 +166,11 @@ impl Jira {
             )
             .await,
         );
-        saved.as_of = Utc::now();
+        saved.as_of = Timestamp::now();
     }
 
     pub(super) fn invalidate_dependents(&self, saved: &mut Snapshot) {
+        saved.freshness.scope = None;
         saved.freshness.worklogs = None;
         saved.freshness.metrics = None;
         saved.freshness.links = None;
@@ -172,7 +178,7 @@ impl Jira {
     }
 
     #[cfg(test)]
-    pub(super) async fn needs_sync(&self, saved: &Snapshot, at: DateTime<Utc>) -> Result<bool> {
+    pub(super) async fn needs_sync(&self, saved: &Snapshot, at: Timestamp) -> Result<bool> {
         Ok(saved.avatars.is_none()
             || saved.minute_precision
             || saved.issues.iter().any(WorkItem::has_legacy_comments)
@@ -206,9 +212,11 @@ impl Jira {
             }
             if saved.minute_precision
                 || saved.avatars.is_none()
-                || !current
-                    .get(key)
-                    .is_some_and(|prev| revision_matches(row, prev) && !prev.has_legacy_comments())
+                || !current.get(key).is_some_and(|prev| {
+                    prev.source_id.is_some()
+                        && revision_matches(row, prev)
+                        && !prev.has_legacy_comments()
+                })
             {
                 changed.insert(key.to_owned());
             }
@@ -224,11 +232,12 @@ impl Jira {
     }
 
     pub(super) async fn poll(&self, saved: &mut Snapshot) -> Result<bool> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let due = reconcile_due(saved, now);
         let scan = self.scan(saved).await?;
         let dirty = scan.dirty();
-        if !dirty && !due {
+        let recheck = saved.issues.iter().any(|item| item.discussion_due(now));
+        if !dirty && !due && !recheck {
             return Ok(false);
         }
         let Scan {
@@ -271,8 +280,8 @@ impl Jira {
                 .buffered(3);
             while let Some(item) = reads.try_next().await? {
                 if let Some(prev) = old.get(&item.key)
-                    && ((prev.history.is_some() && item.history.is_none())
-                        || (prev.comments.is_some() && item.comments.is_none()))
+                    && prev.history.is_some()
+                    && item.history.is_none()
                 {
                     return Err(AppError::InvalidResponse);
                 }
@@ -314,6 +323,20 @@ impl Jira {
             .into_iter()
             .map(|key| old.remove(&key).ok_or(AppError::InvalidResponse))
             .collect::<Result<_>>()?;
+        if recheck {
+            let checked = Timestamp::now();
+            saved.issues = stream::iter(std::mem::take(&mut saved.issues))
+                .map(|mut item| async move {
+                    if item.discussion_due(checked) {
+                        let id = item.source_id.ok_or(AppError::InvalidResponse)?;
+                        self.refresh_comments(&mut item, id).await?;
+                    }
+                    Ok::<_, AppError>(item)
+                })
+                .buffered(3)
+                .try_collect()
+                .await?;
+        }
         saved.minute_precision = false;
         if removed {
             let keys: BTreeSet<_> = saved.issues.iter().map(|i| i.key.as_str()).collect();
@@ -325,32 +348,118 @@ impl Jira {
                 logs.jira_seconds.retain(|k, _| keys.contains(k.as_str()));
             }
         }
-        if dirty {
+        if dirty || recheck {
+            if dirty && saved.scope.sprint.is_some() {
+                self.parent_sprints(&mut saved.issues).await?;
+            }
             self.finish_personal(saved).await;
         }
         // Publish the personal revision first. Independently loaded sections
         // can then refresh one by one without delaying the active screen.
         if due {
             saved.freshness.reconciled = Some(now);
-            saved.as_of = Utc::now();
+            saved.as_of = Timestamp::now();
         }
-        Ok(dirty || due)
+        Ok(dirty || due || recheck)
+    }
+
+    // Older snapshots can have complete status histories but no sprint evidence.
+    // Check membership and revision before filling just that part of the cache.
+    async fn backfill_scope(&self, saved: &mut Snapshot, jql: &str) -> Result<bool> {
+        let missing = |item: &WorkItem| {
+            item.kind.tracks_scope()
+                && matches!(
+                    item.sprint_changes,
+                    None | Some(SprintHistory::Inherited { changes: None, .. })
+                )
+        };
+        if saved.scope.sprint.is_none() || !saved.issues.iter().any(missing) {
+            return Ok(false);
+        }
+        let mut fields = String::from("assignee,updated,parent");
+        let field = self.append_sprint_field(&mut fields).await?;
+        let rows = self
+            .my_issues(&format!("{jql} ORDER BY updated DESC"), &fields)
+            .await?;
+        let mut current = BTreeMap::new();
+        for row in &rows {
+            current.insert(convert::required(&row["key"])?, row);
+        }
+        if current.len() != saved.issues.len()
+            || saved.issues.iter().any(|item| {
+                !current
+                    .get(item.key.as_str())
+                    .is_some_and(|row| revision_matches(row, item))
+            })
+        {
+            // The next personal check will reconcile the changed selection.
+            return Ok(false);
+        }
+        let field = field.as_deref();
+        let mut pending = Vec::new();
+        for (index, item) in saved.issues.iter().enumerate() {
+            if missing(item)
+                && !matches!(
+                    item.sprint_changes,
+                    Some(SprintHistory::Inherited {
+                        parent: Some(_),
+                        ..
+                    })
+                )
+            {
+                let row = current[item.key.as_str()];
+                pending.push((index, super::number(convert::required(&row["id"])?)?));
+            }
+        }
+        let mut reads = stream::iter(pending)
+            .map(|(index, id)| async move {
+                (
+                    index,
+                    self.pages(&format!("issue/{id}/changelog"), "values").await,
+                )
+            })
+            .buffered(3);
+        while let Some((index, result)) = reads.next().await {
+            match result {
+                Ok(records) => {
+                    let item = &mut saved.issues[index];
+                    let parent = &current[item.key.as_str()]["fields"]["parent"];
+                    item.sprint_changes = convert::sprint_history(&records, field, item, parent);
+                }
+                Err(AppError::Forbidden | AppError::NotFound | AppError::InvalidResponse) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        self.parent_sprints(&mut saved.issues).await?;
+        Ok(true)
     }
 
     pub(super) async fn section(&self, saved: &mut Snapshot, section: Section) -> Result<bool> {
         let (project, jql) = Self::scope_query(&saved.scope)?;
-        let at = Utc::now();
+        let at = Timestamp::now();
         saved.freshness.reconciled.get_or_insert(saved.as_of);
         let checked = match section {
+            Section::Scope => saved.freshness.scope,
             Section::Worklogs => saved.freshness.worklogs,
             Section::Metrics => saved.freshness.metrics,
             Section::Links => saved.freshness.links,
             Section::Velocity => saved.freshness.velocity,
         };
-        if checked.is_some_and(|time| time <= at && at - time < Duration::seconds(55)) {
+        let interval = if section == Section::Scope {
+            Duration::from_mins(15)
+        } else {
+            Duration::from_secs(55)
+        };
+        if checked.is_some_and(|time| time <= at && at - time < interval) {
             return Ok(false);
         }
         match section {
+            Section::Scope => {
+                if !self.backfill_scope(saved, &jql).await? {
+                    return Ok(false);
+                }
+                saved.freshness.scope = Some(at);
+            }
             Section::Velocity => {
                 if let Some(sprint) = &saved.scope.sprint {
                     self.sprint_field().await?;
@@ -439,7 +548,7 @@ impl Jira {
                 self.finish_personal(saved).await;
             }
         }
-        saved.as_of = Utc::now();
+        saved.as_of = Timestamp::now();
         Ok(true)
     }
 }

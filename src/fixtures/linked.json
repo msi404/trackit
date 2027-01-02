@@ -16,6 +16,32 @@
           "elapsedMs": 5400000
         }
       ],
+      "leadTime": {
+        "startIndex": 0,
+        "endIndex": 2,
+        "totalMs": 18000000,
+        "totals": [
+          {
+            "status": "In Progress",
+            "elapsedMs": 12600000
+          },
+          {
+            "status": "To Do",
+            "elapsedMs": 5400000
+          }
+        ]
+      },
+      "cycleTime": {
+        "startIndex": 1,
+        "endIndex": 2,
+        "totalMs": 12600000,
+        "totals": [
+          {
+            "status": "In Progress",
+            "elapsedMs": 12600000
+          }
+        ]
+      },
       "visits": [
         {
           "status": "To Do",
@@ -74,6 +100,32 @@
           "elapsedMs": 5400000
         }
       ],
+      "leadTime": {
+        "startIndex": 0,
+        "endIndex": 2,
+        "totalMs": 18000000,
+        "totals": [
+          {
+            "status": "In Progress",
+            "elapsedMs": 12600000
+          },
+          {
+            "status": "To Do",
+            "elapsedMs": 5400000
+          }
+        ]
+      },
+      "cycleTime": {
+        "startIndex": 1,
+        "endIndex": 2,
+        "totalMs": 12600000,
+        "totals": [
+          {
+            "status": "In Progress",
+            "elapsedMs": 12600000
+          }
+        ]
+      },
       "visits": [
         {
           "status": "To Do",
@@ -143,6 +195,32 @@
           "elapsedMs": 5400000
         }
       ],
+      "leadTime": {
+        "startIndex": 0,
+        "endIndex": 2,
+        "totalMs": 18000000,
+        "totals": [
+          {
+            "status": "In Progress",
+            "elapsedMs": 12600000
+          },
+          {
+            "status": "To Do",
+            "elapsedMs": 5400000
+          }
+        ]
+      },
+      "cycleTime": {
+        "startIndex": 1,
+        "endIndex": 2,
+        "totalMs": 12600000,
+        "totals": [
+          {
+            "status": "In Progress",
+            "elapsedMs": 12600000
+          }
+        ]
+      },
       "visits": [
         {
           "status": "To Do",
@@ -190,6 +268,32 @@
           "elapsedMs": 5400000
         }
       ],
+      "leadTime": {
+        "startIndex": 0,
+        "endIndex": 2,
+        "totalMs": 18000000,
+        "totals": [
+          {
+            "status": "In Progress",
+            "elapsedMs": 12600000
+          },
+          {
+            "status": "To Do",
+            "elapsedMs": 5400000
+          }
+        ]
+      },
+      "cycleTime": {
+        "startIndex": 1,
+        "endIndex": 2,
+        "totalMs": 12600000,
+        "totals": [
+          {
+            "status": "In Progress",
+            "elapsedMs": 12600000
+          }
+        ]
+      },
       "visits": [
         {
           "status": "To Do",

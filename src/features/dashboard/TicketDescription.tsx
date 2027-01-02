@@ -1,11 +1,19 @@
 import Button from "@atlaskit/button/default/button";
 import { DynamicTableStateless } from "@atlaskit/dynamic-table";
 import Heading from "@atlaskit/heading";
+import { Pressable } from "@atlaskit/primitives/compiled";
 import Tooltip from "@atlaskit/tooltip";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { FileIcon, ImageIcon } from "@/lib/icons";
 import type { TicketDetails } from "@/types/workspace";
 import { FormattedText } from "./FormattedText";
+import { ImagePreview } from "./ImagePreview";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { JiraLink } from "./TicketContext";
 
@@ -26,28 +34,44 @@ const useDescriptionPreview = () => {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  return { content, long, expanded, setExpanded };
+  const toggle = () => {
+    if (expanded)
+      content.current?.closest("section")?.scrollIntoView?.({ block: "start" });
+    setExpanded(!expanded);
+  };
+  return { content, long, expanded, toggle };
 };
 
-export const TicketDescription = ({ details }: { details: TicketDetails }) => {
-  const { content, long, expanded, setExpanded } = useDescriptionPreview();
-  const plain = <DescriptionFallback text={details.description} />;
+export const DescriptionPreview = ({
+  children,
+  heading,
+}: {
+  children: ReactNode;
+  heading: "h2" | "h3";
+}) => {
+  const id = useId();
+  const { content, long, expanded, toggle } = useDescriptionPreview();
   return (
-    <section className="ticket-description">
-      <Heading as="h2" size="small">
+    <section className="ticket-description scroll-mt-4">
+      <Heading as={heading} size="small">
         Description
       </Heading>
-      <div className="ticket-document" data-collapsed={long && !expanded}>
+      <div
+        id={id}
+        className="ticket-document"
+        data-collapsed={long && !expanded}
+      >
         <div ref={content} className="ticket-prose">
-          <FormattedText document={details.document} fallback={plain} />
+          {children}
         </div>
       </div>
       {long && (
         <Button
           appearance="subtle"
           spacing="compact"
+          aria-controls={id}
           aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
+          onClick={toggle}
         >
           {expanded ? "Show less" : "Show full description"}
         </Button>
@@ -55,6 +79,15 @@ export const TicketDescription = ({ details }: { details: TicketDetails }) => {
     </section>
   );
 };
+
+export const TicketDescription = ({ details }: { details: TicketDetails }) => (
+  <DescriptionPreview heading="h2">
+    <FormattedText
+      document={details.document}
+      fallback={<DescriptionFallback text={details.description} />}
+    />
+  </DescriptionPreview>
+);
 
 const added = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
@@ -69,7 +102,10 @@ export const Attachments = ({
   files: NonNullable<TicketDetails["attachments"]>;
 }) => {
   const [images, filter] = useState(false);
-  const visible = files.filter((file) => !images || file.image);
+  const [selected, select] = useState<string>();
+  const pictures = files.filter((file) => file.image);
+  const index = pictures.findIndex((file) => file.id === selected);
+  const visible = images ? pictures : files;
   return (
     <section className="mt-6">
       <div className="mb-3 flex items-center gap-2">
@@ -79,7 +115,7 @@ export const Attachments = ({
         <span className="ml-auto text-xs">
           <JiraLink issue={issue} label="View in Jira" />
         </span>
-        {files.some((file) => file.image) && (
+        {pictures.length > 0 && (
           <div className="flex rounded-md bg-muted p-0.5">
             <Button
               appearance="subtle"
@@ -122,7 +158,17 @@ export const Attachments = ({
                   content: (
                     <div className="flex items-center gap-2">
                       <Icon label={file.image ? "Image" : "File"} />
-                      <bdi>{file.name}</bdi>
+                      {file.image ? (
+                        <Pressable
+                          data-link="preview"
+                          aria-label={`Preview ${file.name}`}
+                          onClick={() => select(file.id)}
+                        >
+                          <bdi>{file.name}</bdi>
+                        </Pressable>
+                      ) : (
+                        <bdi>{file.name}</bdi>
+                      )}
                     </div>
                   ),
                 },
@@ -157,6 +203,15 @@ export const Attachments = ({
           })}
         />
       </div>
+      {index >= 0 && (
+        <ImagePreview
+          issue={issue}
+          pictures={pictures}
+          index={index}
+          select={select}
+          close={() => select(undefined)}
+        />
+      )}
     </section>
   );
 };

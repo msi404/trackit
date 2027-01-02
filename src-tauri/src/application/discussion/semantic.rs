@@ -144,6 +144,25 @@ fn score(query: &[f32], examples: &[Vec<f32>]) -> f32 {
     (best + second) / 2.0
 }
 
+// Retrieve examples for review only. No matches feed the Pending classifier.
+pub(crate) fn related_questions(query: &str, candidates: &[String]) -> Vec<usize> {
+    let Some(index) = INDEX.as_ref() else {
+        return Vec::new();
+    };
+    let query = index.model.encode_single(query);
+    let mut hits = candidates
+        .iter()
+        .enumerate()
+        .filter_map(|(i, text)| {
+            let vector = index.model.encode_single(text);
+            let similarity: f32 = query.iter().zip(vector).map(|(a, b)| a * b).sum();
+            (similarity >= 0.45).then_some((i, similarity))
+        })
+        .collect::<Vec<_>>();
+    hits.sort_by(|a, b| b.1.total_cmp(&a.1));
+    hits.into_iter().take(3).map(|(i, _)| i).collect()
+}
+
 pub(super) fn infer(sentence: &str, request: bool) -> Option<Signal> {
     if sentence
         .split_whitespace()

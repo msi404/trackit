@@ -1,0 +1,30 @@
+.jira-document [data-mention-id] {background:var(--ds-background-neutral); padding:1px 4px; border-radius:12px;}
+.jira-document .code {font:var(--ds-font-code);background:var(--ds-background-neutral);border-radius:4px;padding:2px 4px;}
+.jira-document .fabric-text-color-mark {color:var(--custom-palette-color);}
+.jira-document .fabric-background-color-mark {background-color:var(--custom-palette-color);}
+.jira-document :is(p,li) {unicode-bidi:plaintext;}
+.jira-document p {white-space:pre-wrap; margin:0;}
+.jira-document :is(p,pre,blockquote,table,ul,ol)+:is(p,pre,blockquote,table,ul,ol) {margin-top:12px;}
+.jira-document :is(h1,h2,h3,h4,h5,h6) {margin:20px 0 12px;}
+.jira-document h1 {font:var(--ds-font-heading-large);}
+.jira-document h2 {font:var(--ds-font-heading-medium);}
+.jira-document h3 {font:var(--ds-font-heading-small);}
+.jira-document :is(h4,h5,h6) {font:var(--ds-font-heading-xsmall);}
+.jira-document :first-child {margin-top:0;}
+.jira-document :is(ol,ul) {padding-inline-start:24px; margin:0;}
+.jira-document ol {list-style-type:decimal;}
+.jira-document ul {list-style-type:disc;}
+.jira-document ul ul {list-style-type:circle;}
+.jira-document li+li {margin-top:4px;}
+.jira-document blockquote {border-inline-start:3px solid var(--ds-border-bold);padding-inline-start:14px;}
+.jira-document :is(pre,code) {background:var(--ds-background-neutral);border-radius:4px;font:var(--ds-font-code);}
+.jira-document pre {white-space:pre-wrap;padding:12px;}
+.jira-document pre code {background:none;}
+.jira-document table {border-collapse:collapse;table-layout:fixed;width:100%;}
+.jira-document :is(th,td) {border:1px solid var(--ds-border);padding:6px 8px;vertical-align:top;}
+.jira-document th {background:var(--ds-background-neutral);}
+.jira-document [data-panel-type] {border-radius:6px; padding:12px; background:var(--ds-background-information);}
+.jira-document [data-panel-type=warning] {background:var(--ds-background-warning);}
+.jira-document [data-panel-type=error] {background:var(--ds-background-danger);}
+.jira-document [data-panel-type=success] {background:var(--ds-background-success);}
+.jira-document [data-node-type=status] {background:var(--ds-background-neutral); padding:2px 6px; border-radius:4px;}

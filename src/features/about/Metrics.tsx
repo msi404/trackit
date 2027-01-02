@@ -152,8 +152,14 @@ export const TimeGuide = () => {
         <div className="guide-copy">
           <p>
             A visit runs from entry to exit. An open visit runs to the snapshot
-            time. Each refresh includes new activity. Time stops during
-            completed statuses and resumes if the ticket reopens.
+            time. Overview totals pause during completed statuses and resume if
+            the ticket reopens.
+          </p>
+          <p>
+            In ticket details, <strong>Lead time</strong> starts at creation.
+            <strong> Cycle time</strong> starts at the first active status. Both
+            run through final completion or the snapshot for open tickets. They
+            include waiting time and any time between completion and reopening.
           </p>
           <p>
             In the table, <strong>Time in status</strong> shows the current

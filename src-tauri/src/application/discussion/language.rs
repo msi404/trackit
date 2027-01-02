@@ -471,6 +471,44 @@ fn authored_lines(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+pub(super) fn asks_question(text: &str) -> bool {
+    authored_lines(text).any(|line| {
+        if line.contains(['?', '؟']) {
+            return true;
+        }
+        let hints = PATTERNS.matches(&normalize(line));
+        hints.matched(Hint::Clarify as usize) || hints.matched(Hint::Choice as usize)
+    })
+}
+
+// A reply alone can be an acknowledgement or a second question. Look for
+// an explicit answer in the author's own statements, outside quotes and code.
+pub(super) fn answers_question(text: &str) -> bool {
+    static ANSWER: LazyLock<RegexSet> = LazyLock::new(|| {
+        RegexSet::new([
+            r"\b(?:this|that|it) is (?:the )?(?:intended|expected) behaviou?r\b",
+            r"\b(?:(?:works?|working) as (?:intended|designed)|(?:this|that) is by design)\b",
+            r"\b(?:(?:this|that) answers (?:the|your) question|the answer is)\b",
+            r"\b(?:i|we|product|the product owner) (?:have |has )?(?:confirm|confirmed|decided|approved) (?:that|the|this)\b",
+            r"\b(?:yes|no) (?:it|this|we|you|that) (?:is|are|should|must|can|cannot|does|do)\b",
+            r"\b(?:هذا (?:هو )?السلوك (?:المطلوب|المتوقع)|الاجابة هي)\b",
+        ]).expect("valid answer patterns")
+    });
+    static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:not sure|maybe|possibly|unconfirmed|not confirmed|still waiting|if|whether|cannot confirm|can t confirm|no answer|unanswered|not answered|لم يتم)\b")
+            .expect("valid uncertainty pattern")
+    });
+    authored_lines(text).any(|line| {
+        line.split_inclusive(['.', '!', '?', '؟', ';', '؛'])
+            .any(|part| {
+                let statement = normalize(part);
+                !part.ends_with(['?', '؟'])
+                    && !UNCERTAIN.is_match(&statement)
+                    && ANSWER.is_match(&statement)
+            })
+    })
+}
+
 /// A progress report can occur under any workflow status, independently of
 /// whether it also explains a Pending visit. Never infer an actual transition.
 pub(crate) fn is_status_update(text: &str) -> bool {

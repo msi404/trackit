@@ -1,0 +1,11 @@
+.preview-canvas {
+  display: flex;
+  height: calc(100dvh - 240px);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--ds-surface-sunken);
+}
+.preview-canvas > * { margin: auto; flex: none; }
+.preview-canvas img { max-width: none; max-height: none; height: auto; }
+.preview-canvas[data-fit="true"] img { width: 100%; height: 100%; object-fit: contain; }

@@ -11,6 +11,7 @@ import {
 } from "@/services/workspace";
 import type { Scope, SyncProgress, WorkspaceData } from "@/types/workspace";
 import { useAutoRefresh } from "./useAutoRefresh";
+import { useLocalAi } from "./useLocalAi";
 
 export type Step = "connect" | "choose" | "manage" | "remove";
 
@@ -18,6 +19,7 @@ export function useWorkspace(path: string, report?: string) {
   // biome-ignore lint/style/noNonNullAssertion: Atlaskit requires a non-null element ref and reads it after the trigger mounts.
   const settingsTrigger = useRef<HTMLButtonElement>(null!);
   const client = useQueryClient();
+  const localAi = useLocalAi();
   const query = useQuery({
     queryKey: workspaceKey,
     queryFn: loadWorkspace,
@@ -25,6 +27,7 @@ export function useWorkspace(path: string, report?: string) {
     staleTime: Infinity,
     retry: false,
   });
+  const [connectionRevision, resetConnection] = useState(0);
   const [selected, setSelected] = useState(0);
   const [step, setStep] = useState<Step | null>(null);
   const [editing, setEditing] = useState(false);
@@ -74,25 +77,8 @@ export function useWorkspace(path: string, report?: string) {
       ["jira", "refresh", scope.project.id, scope.sprint?.id, "check"],
       true,
     );
-    // A manual refresh returns summaries of other scopes. Preserve any
-    // already loaded local views of the same session and revision.
-    const previous = client.getQueryData<WorkspaceData>(workspaceKey);
-    replace({
-      ...result,
-      snapshots: result.snapshots.map((s) =>
-        s.unloaded
-          ? (previous?.snapshots.find(
-              (old) =>
-                !old.unloaded &&
-                old.scope.project.id === s.scope.project.id &&
-                old.scope.sprint?.id === s.scope.sprint?.id &&
-                (old.revision ?? old.report.asOf) ===
-                  (s.revision ?? s.report.asOf),
-            ) ?? s)
-          : s,
-      ),
-    });
-
+    // A sync can revoke discussion access in other saved selections.
+    replace(result);
     show(null);
   }
 
@@ -115,6 +101,7 @@ export function useWorkspace(path: string, report?: string) {
     run("Waiting for Windows sign-in", async () => {
       const result = await connectJira(site, remember);
       client.removeQueries({ queryKey: ["jira"] });
+      resetConnection((v) => v + 1);
       const position = result.snapshots.findIndex(
         (s) =>
           s.scope.project.id === current?.scope.project.id &&
@@ -131,6 +118,7 @@ export function useWorkspace(path: string, report?: string) {
     run("Removing the local workspace", async () => {
       await disconnectJira();
       client.removeQueries({ queryKey: ["jira"] });
+      resetConnection((v) => v + 1);
       replace({ sample: false, site: null, connected: false, snapshots: [] });
       show(null);
     });
@@ -140,6 +128,8 @@ export function useWorkspace(path: string, report?: string) {
       ? `${busy} · ${progress.done} / ${progress.total}`
       : busy;
   return {
+    localAi,
+    connectionRevision,
     settingsTrigger,
     query,
     data,

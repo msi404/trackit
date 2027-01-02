@@ -1,4 +1,5 @@
 import AddIconModule from "@atlaskit/icon/core/add";
+import SparkleIconModule from "@atlaskit/icon/core/ai-sparkle";
 import ArrowLeftIconModule from "@atlaskit/icon/core/arrow-left";
 import ArrowRightIconModule from "@atlaskit/icon/core/arrow-right";
 import BugIconModule from "@atlaskit/icon/core/bug";
@@ -71,6 +72,7 @@ export const ScorecardIcon = icon(ScorecardIconModule);
 export const CommentIcon = icon(CommentIconModule);
 export const InfoIcon = icon(InfoIconModule);
 export const ArrowLeftIcon = icon(ArrowLeftIconModule);
+export const SparkleIcon = icon(SparkleIconModule);
 export const DecisionIcon = icon(DecisionIconModule);
 export const DataFlowIcon = icon(DataFlowIconModule);
 export const LinkIcon = icon(LinkIconModule);

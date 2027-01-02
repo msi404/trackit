@@ -3,17 +3,72 @@
 mod language;
 mod semantic;
 pub(crate) use language::is_status_update;
+pub(crate) use semantic::related_questions;
 #[cfg(test)]
 mod tests;
 
 use super::{Link, PendingClassifier};
 use crate::domain::{Area, Comment, PendingReview, Reason, Signal, Source, Status, Visit};
 use Signal::*;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use language::Evidence;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub struct ConversationEngine;
+
+/// Link answers after classification so later outcomes never replace the
+/// original reason. Explicit replies can arrive after a different visit.
+pub(super) fn follow_ups(
+    visits: &[Visit],
+    comments: &[Comment],
+    reviews: &mut BTreeMap<usize, PendingReview>,
+    as_of: Timestamp,
+) -> BTreeMap<String, String> {
+    use crate::domain::Reply;
+    let mut earlier = BTreeMap::<&str, &Comment>::new();
+    let mut answers = BTreeMap::new();
+    for note in comments
+        .iter()
+        .filter(|c| c.at >= visits[0].event.at && c.at <= as_of)
+    {
+        if let Some(Reply::Parent(id) | Reply::AddressedToPrevious(id)) = &note.reply
+            && let Some(parent) = earlier.get(id.as_str())
+            && language::asks_question(&parent.text)
+            && language::answers_question(&note.text)
+        {
+            answers.insert(id.clone(), note.id.clone());
+        }
+        earlier.insert(&note.id, note);
+    }
+    let done = visits.last().filter(|v| v.event.status == Status::Done);
+    for review in reviews.values_mut() {
+        if review.reason == Reason::Bug {
+            review.resolved_at = done.map(|v| v.event.at);
+        }
+        let replies: Vec<_> = review
+            .sources
+            .iter()
+            .filter_map(|source| answers.get(&source.comment_id))
+            .collect();
+        if replies.is_empty() {
+            continue;
+        }
+        for id in replies {
+            if let Some(source) = review.sources.iter_mut().find(|s| s.comment_id == *id) {
+                source.signals.insert(Answer);
+            } else {
+                review.sources.push(Source {
+                    comment_id: id.clone(),
+                    signals: BTreeSet::from([Answer]),
+                });
+            }
+        }
+        review
+            .sources
+            .sort_by_key(|source| earlier.get(source.comment_id.as_str()).map(|c| c.at));
+    }
+    answers
+}
 
 impl PendingClassifier for ConversationEngine {
     fn classify(
@@ -21,7 +76,7 @@ impl PendingClassifier for ConversationEngine {
         visits: &[Visit],
         comments: &[Comment],
         links: &[Link],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     ) -> BTreeMap<usize, PendingReview> {
         let mut cases = BTreeMap::new();
         for (i, visit) in visits.iter().enumerate() {

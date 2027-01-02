@@ -1,5 +1,5 @@
 use crate::{application::status_label, domain::Status};
-use chrono::Duration;
+use jiff::SignedDuration as Duration;
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -31,9 +31,9 @@ pub(super) fn risk(status: &Status, elapsed: Duration) -> Option<Risk> {
         other => other,
     };
     let (_, healthy, warning) = LIMITS.into_iter().find(|(s, _, _)| s == stage)?;
-    Some(if elapsed <= Duration::days(healthy) {
+    Some(if elapsed <= Duration::from_hours(healthy * 24) {
         Risk::Low
-    } else if elapsed <= Duration::days(warning) {
+    } else if elapsed <= Duration::from_hours(warning * 24) {
         Risk::Medium
     } else {
         Risk::High

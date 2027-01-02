@@ -1,6 +1,6 @@
 use super::automatic::Window;
 use crate::application::workspace::SprintDetails;
-use chrono::Duration;
+use jiff::SignedDuration as Duration;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -28,14 +28,12 @@ impl CapacityPlan {
     pub(super) fn from_sprint(sprint: SprintDetails, timezone: &str) -> Option<Self> {
         let start = sprint.start_date?;
         // Exclude an end exactly at local midnight from the planned workdays.
-        let through = sprint
-            .end_date?
-            .checked_sub_signed(Duration::nanoseconds(1))?;
+        let through = sprint.end_date?.checked_sub(Duration::from_nanos(1)).ok()?;
         if through < start {
             return None;
         }
         let workdays = Window { start, through }
-            .calendar(timezone.parse().ok()?, None)
+            .calendar(&jiff::tz::TimeZone::get(timezone).ok()?, None)
             .days
             .len();
         let hours_per_day = 7.;

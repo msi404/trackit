@@ -1,6 +1,7 @@
+use crate::application::reports::{TimeWindow, ticket_times};
 use crate::application::{Link, Report, TicketReport};
 use crate::domain::{Area, Comment, Reason, Reply, Signal, Status, Visit};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -8,7 +9,7 @@ use std::collections::BTreeMap;
 #[serde(rename_all = "camelCase")]
 pub struct Dashboard {
     name: String,
-    as_of: DateTime<Utc>,
+    as_of: Timestamp,
     total_ms: i64,
     pending_count: usize,
     tickets: Vec<Ticket>,
@@ -38,6 +39,8 @@ pub struct Ticket {
     title: String,
     total_ms: i64,
     totals: Vec<Total>,
+    lead_time: TicketTime,
+    cycle_time: Option<TicketTime>,
     visits: Vec<Interval>,
     links: Vec<Link>,
     comments: Vec<Evidence>,
@@ -45,10 +48,32 @@ pub struct Ticket {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct TicketTime {
+    start_index: usize,
+    end_index: usize,
+    total_ms: i64,
+    totals: Vec<Total>,
+}
+
+impl From<TimeWindow> for TicketTime {
+    fn from(window: TimeWindow) -> Self {
+        Self {
+            start_index: window.start_index,
+            end_index: window.end_index,
+            total_ms: window.totals_ms.values().sum(),
+            totals: totals(window.totals_ms),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Interval {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resolved_at: Option<Timestamp>,
     status: String,
     completed: bool,
-    at: DateTime<Utc>,
+    at: Timestamp,
     elapsed_ms: i64,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     exceeds_day: bool,
@@ -72,11 +97,13 @@ struct Citation {
 
 #[derive(Serialize)]
 struct Evidence {
+    #[serde(rename = "answeredBy", skip_serializing_if = "Option::is_none")]
+    answered_by: Option<String>,
     id: String,
     author: String,
     #[serde(rename = "statusUpdate", skip_serializing_if = "std::ops::Not::not")]
     status_update: bool,
-    at: DateTime<Utc>,
+    at: Timestamp,
     text: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     mentions: Vec<(usize, usize)>,
@@ -119,6 +146,7 @@ fn area_label(area: Area) -> &'static str {
 
 fn signal_label(signal: Signal) -> &'static str {
     match signal {
+        Signal::Answer => "Answer",
         Signal::Failure => "Failure reported",
         Signal::Expected => "Expected result",
         Signal::Actual => "Observed result",
@@ -165,6 +193,7 @@ impl From<Comment> for Evidence {
             }
         }
         Self {
+            answered_by: None,
             id: c.id,
             author: c.author,
             status_update: crate::application::discussion::is_status_update(&c.text),
@@ -192,6 +221,7 @@ impl From<Visit> for Interval {
             .map(|review| reason_label(review.reason));
         let review = visit.review.unwrap_or_default();
         Self {
+            resolved_at: review.resolved_at,
             completed: event.status.completed(),
             status: status_label(event.status),
             at: event.at,
@@ -216,15 +246,28 @@ impl From<Visit> for Interval {
 }
 
 impl From<TicketReport> for Ticket {
-    fn from(ticket: TicketReport) -> Self {
+    fn from(mut ticket: TicketReport) -> Self {
+        let (lead, cycle) = ticket_times(&ticket.timeline.visits);
         Self {
             kind: ticket.kind,
             key: ticket.key,
             title: ticket.title,
             total_ms: ticket.timeline.totals_ms.values().sum(),
             totals: totals(ticket.timeline.totals_ms),
+            lead_time: lead.into(),
+            cycle_time: cycle.map(Into::into),
             visits: ticket.timeline.visits.into_iter().map(Into::into).collect(),
-            comments: ticket.comments.into_iter().map(Into::into).collect(),
+            comments: ticket
+                .comments
+                .into_iter()
+                .map(|comment| {
+                    let answered_by = ticket.answers.remove(&comment.id);
+                    Evidence {
+                        answered_by,
+                        ..comment.into()
+                    }
+                })
+                .collect(),
             links: ticket.links,
         }
     }
@@ -256,12 +299,12 @@ mod tests {
     use super::*;
     use crate::application::{PendingClassifier, discussion::ConversationEngine};
     use crate::domain::{Event, timeline};
-    use chrono::Duration;
+    use jiff::SignedDuration as Duration;
     use serde::Deserialize;
 
     #[test]
     fn marks_only_the_individual_visit_that_exceeds_a_day() {
-        let start = DateTime::UNIX_EPOCH;
+        let start = Timestamp::UNIX_EPOCH;
         let history = timeline(
             vec![
                 Event {
@@ -269,11 +312,11 @@ mod tests {
                     status: Status::Pending,
                 },
                 Event {
-                    at: start + Duration::days(1),
+                    at: start + Duration::from_hours(24),
                     status: Status::InQa,
                 },
             ],
-            start + Duration::hours(49),
+            start + Duration::from_hours(49),
         )
         .unwrap();
         let intervals: Vec<_> = history.visits.into_iter().map(Interval::from).collect();
@@ -305,8 +348,8 @@ mod tests {
     fn about_examples_match_the_conversation_engine() {
         let examples: Vec<Example> =
             serde_json::from_str(include_str!("../../src/features/about/examples.json")).unwrap();
-        let start = DateTime::UNIX_EPOCH;
-        let end = start + Duration::days(1);
+        let start = Timestamp::UNIX_EPOCH;
+        let end = start + Duration::from_hours(24);
         for example in examples {
             let status = match example.status.as_str() {
                 "In QA" => Status::InQa,
@@ -320,7 +363,7 @@ mod tests {
                 .enumerate()
                 .map(|(i, note)| Comment {
                     id: i.to_string(),
-                    at: start + Duration::minutes(i as i64 * 45),
+                    at: start + Duration::from_mins(i as i64 * 45),
                     author: note.author.clone(),
                     text: note.text.clone(),
                     mentions: vec![],

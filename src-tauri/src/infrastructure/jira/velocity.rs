@@ -3,8 +3,8 @@ use crate::{
     application::reports::{Story, Velocity},
     error::{AppError, Result},
 };
-use chrono::Utc;
 use futures_util::{StreamExt, TryStreamExt, stream};
+use jiff::Timestamp;
 
 impl Jira {
     pub(super) async fn story_velocity(
@@ -27,7 +27,7 @@ impl Jira {
             sprint.id
         );
         let rows = self.search(&jql, &fields).await?;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let Some(window) = details.window(now) else {
             return Ok(None);
         };

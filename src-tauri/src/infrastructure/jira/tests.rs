@@ -23,9 +23,10 @@ fn fixture(server: &MockServer) -> Jira {
             token: "synthetic-token".into(),
         },
         account_id: "me".into(),
-        timezone: Some(chrono_tz::Asia::Baghdad),
+        timezone: Some(jiff::tz::TimeZone::get("Asia/Baghdad").unwrap()),
         custom_fields: OnceLock::new(),
         discovered_links: HashSet::new(),
+        planning_images: BTreeMap::new(),
     }
 }
 
@@ -224,6 +225,434 @@ fn issue() -> Value {
     }})
 }
 
+fn attachment_cache(client: &Jira) -> Cache {
+    let mut raw = issue();
+    raw["fields"]["attachment"] = json!([
+        {"id":"81","filename":"test.png","mimeType":"image/png","content":"https://example.invalid/ignored"},
+        {"id":"82","filename":"other.csv","mimeType":"text/csv"}
+    ]);
+    let mut item = convert::issue(&raw).unwrap();
+    item.details = Some(convert::ticket_details(&raw["fields"], None));
+    Cache {
+        site: client.auth.site.clone(),
+        account_id: client.account_id.clone(),
+        snapshots: vec![Snapshot {
+            scope: scope(),
+            issues: vec![item],
+            as_of: "2026-12-24T00:00:00Z".parse().unwrap(),
+            freshness: Default::default(),
+            velocity: None,
+            avatars: None,
+            worklogs: None,
+            kpi: Default::default(),
+            minute_precision: false,
+        }],
+    }
+}
+
+#[tokio::test]
+async fn planning_pages_through_visible_sprint_stories_without_changing_personal_scope() {
+    let server = MockServer::start().await;
+    let mut client = fixture(&server);
+    let cache = attachment_cache(&client);
+    let story = |id: &str| {
+        json!({"id":id,"key":format!("WEB-{id}"),"fields":{
+            "project":{"id":"101"},"issuetype":{"name":"Story"},"status":{"name":"Open"},
+            "summary":"Change name","assignee":{"accountId":"another"},
+            "description":{"type":"doc","content":[
+                {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"User story"}]},
+                {"type":"paragraph","content":[{"type":"text","text":"Edit display name","marks":[
+                    {"type":"strong"},{"type":"link","attrs":{"href":"https://example.invalid/private"}}
+                ]}]},
+                {"type":"mediaSingle","content":[{"type":"media","attrs":{"type":"file","id":"12345678-1234-4321-8222-123456789abc","collection":"hidden"}}]}
+            ]},
+            "attachment":[{"id":"81","filename":"form.png","mimeType":"image/png"},{"id":"82","filename":"file.txt","mimeType":"text/plain"}],
+            "reporter":{"displayName":"Rae"},"customfield_25":5,"customfield_26":{"value":"M"},
+            "issuelinks":[{"type":{"inward":"relates to"},"inwardIssue":{"key":"WEB-99","fields":{"summary":"Related"}}}],
+            "customfield_24":{"type":"doc","content":[{"type":"table","content":[{"type":"tableRow","content":[
+                {"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"Email"}]}]},
+                {"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"Keep email locked."}]}]}
+            ]}]}]},"subtasks":[{"key":"WEB-5","fields":{"summary":"Save changes"}}]
+        }})
+    };
+    Mock::given(method("GET"))
+        .and(path("/issuetype/project"))
+        .and(query_param("projectId", "101"))
+        .respond_with(answer(
+            json!([{"name":"Story","id":"12"},{"name":"Bug","id":"18"}]),
+        ))
+        .mount(&server)
+        .await;
+    let list = "project = 101 AND sprint = 7 AND issuetype in (12) ORDER BY updated DESC, key ASC";
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("jql", list))
+        .and(query_param("nextPageToken", "next"))
+        .respond_with(answer(
+            json!({"issues":[story("11"),story("12")],"isLast":true}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param("jql", list))
+        .respond_with(answer(
+            json!({"issues":[story("11")],"isLast":false,"nextPageToken":"next"}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let rows = client.stories(&cache, &scope()).await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].key, "WEB-12");
+    assert_eq!(rows[1].children, Some(1));
+    Mock::given(method("GET"))
+        .and(path("/field"))
+        .respond_with(answer(
+            json!([{"id":"customfield_24","name":"Acceptance criteria"},{"id":"customfield_25","name":"Story Points"},{"id":"customfield_26","name":"Complexity"}]),
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param(
+            "jql",
+            r#"project = 101 AND sprint = 7 AND key = "WEB-12""#,
+        ))
+        .and(query_param(
+            "fields",
+            "summary,status,issuetype,project,description,subtasks,attachment,parent,assignee,reporter,priority,components,labels,fixVersions,duedate,timetracking,issuelinks,customfield_24,customfield_25,customfield_26",
+        ))
+        .respond_with(answer(json!({"issues":[story("12")],"isLast":true})))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET")).and(path("/attachment/content/81")).and(query_param("redirect","true"))
+        .respond_with(ResponseTemplate::new(303).insert_header("Location","https://api.media.atlassian.com/file/12345678-1234-4321-8222-123456789abc/binary?token=private"))
+        .expect(1).mount(&server).await;
+    Mock::given(method("GET")).and(path("/search/jql")).and(query_param("jql","key in (WEB-5,WEB-99)"))
+        .respond_with(answer(json!({"issues":[
+          {"id":"5","key":"WEB-5","fields":{"assignee":{"displayName":"Sam"},"customfield_25":3,"status":{"name":"Closed","statusCategory":{"key":"done"}}}},
+          {"id":"99","key":"WEB-99","fields":{"status":{"name":"Open","statusCategory":{"key":"new"}}}}
+        ],"isLast":true}))).expect(1).mount(&server).await;
+    let detail = client
+        .planning_detail(&cache, &scope(), "WEB-12")
+        .await
+        .unwrap();
+    assert_eq!(
+        detail.description.text,
+        "User story\nEdit display name\n[attachment]"
+    );
+    assert_eq!(detail.images.len(), 1);
+    assert!(detail.images[0].inline);
+    assert!(!serde_json::to_string(&detail).unwrap().contains("private"));
+    let doc = detail.description.document.unwrap();
+    assert_eq!(doc["content"][2]["content"][0]["attrs"]["id"], "81");
+    assert!(!doc.to_string().contains("hidden"));
+    // Open another story, then request an image from the first without reloading it.
+    let mut other = story("11");
+    for field in ["attachment", "subtasks", "issuelinks"] {
+        other["fields"][field] = json!([]);
+    }
+    Mock::given(method("GET"))
+        .and(path("/search/jql"))
+        .and(query_param(
+            "jql",
+            r#"project = 101 AND sprint = 7 AND key = "WEB-11""#,
+        ))
+        .respond_with(answer(json!({"issues":[other],"isLast":true})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    client
+        .planning_detail(&cache, &scope(), "WEB-11")
+        .await
+        .unwrap();
+
+    Mock::given(method("GET"))
+        .and(path("/attachment/content/81"))
+        .and(query_param("redirect", "false"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_bytes(include_bytes!("../../../icons/icon.png").to_vec()),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(
+        client
+            .preview_attachment(&cache, "WEB-12", "81")
+            .await
+            .is_ok()
+    );
+    assert_eq!(
+        client.preview_attachment(&cache, "WEB-12", "82").await,
+        Err(AppError::NotFound)
+    );
+    assert_eq!(
+        client.preview_attachment(&cache, "WEB-11", "81").await,
+        Err(AppError::NotFound)
+    );
+    assert_eq!(doc["content"][0]["attrs"]["level"], 2);
+    assert_eq!(
+        doc["content"][1]["content"][0]["marks"][0]["type"],
+        "strong"
+    );
+    assert!(!doc.to_string().contains("example.invalid"));
+    assert_eq!(detail.criteria[0].text, "Email | Keep email locked.");
+    assert_eq!(
+        detail.criteria[0].document.as_ref().unwrap()["content"][0]["type"],
+        "table"
+    );
+    assert_eq!(detail.details.reporter.as_deref(), Some("Rae"));
+    assert_eq!(detail.extra[0].1, "M");
+    assert_eq!(detail.details.points, Some(5.0));
+    assert_eq!(detail.points["WEB-5"], 3.0);
+    assert_eq!(detail.links[0].relation, "relates to");
+    assert_eq!(
+        serde_json::to_value(&detail.progress).unwrap(),
+        json!({"done":1,"todo":0,"active":0,"unknown":0})
+    );
+    let children = detail.existing.unwrap();
+    assert_eq!(children[0].title, "Save changes");
+    assert_eq!(children[0].assignee.as_deref(), Some("Sam"));
+    assert_eq!(cache.snapshots[0].issues.len(), 1);
+}
+
+#[tokio::test]
+async fn planning_requires_matching_account_scope_and_story_type() {
+    let server = MockServer::start().await;
+    let mut client = fixture(&server);
+    let mut cache = attachment_cache(&client);
+    let project = Scope {
+        sprint: None,
+        ..scope()
+    };
+    assert!(matches!(
+        client.stories(&cache, &project).await,
+        Err(AppError::Scope)
+    ));
+    cache.snapshots[0].scope = project.clone();
+    assert!(matches!(
+        client
+            .planning_detail(&cache, &project, "WEB-2 OR true")
+            .await,
+        Err(AppError::Scope)
+    ));
+    cache.account_id = "other".into();
+    assert!(matches!(
+        client.stories(&cache, &project).await,
+        Err(AppError::Scope)
+    ));
+    assert!(server.received_requests().await.unwrap().is_empty());
+    cache.account_id = client.account_id.clone();
+    Mock::given(method("GET"))
+        .and(path("/field"))
+        .respond_with(answer(json!([])))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET")).and(path("/search/jql"))
+        .and(query_param("jql",r#"project = 101 AND key = "WEB-2""#))
+        .respond_with(answer(json!({"issues":[{"id":"2","key":"WEB-2","fields":{"project":{"id":"101"},"issuetype":{"name":"Bug"},"summary":"Other","status":{"name":"Open"}}}],"isLast":true}))).expect(1).mount(&server).await;
+    assert!(matches!(
+        client.planning_detail(&cache, &project, "WEB-2").await,
+        Err(AppError::InvalidResponse)
+    ));
+}
+
+#[tokio::test]
+async fn story_review_reads_only_the_recorded_parent_and_discards_incomplete_threads() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let mut cache = attachment_cache(&client);
+    let item = &mut cache.snapshots[0].issues[0];
+    item.details.as_mut().unwrap().parent = Some(crate::application::workspace::Parent {
+        key: "WEB-42".into(),
+        title: Some("Parent".into()),
+        kind: Some("Story".into()),
+        status: None,
+    });
+    item.comments = Some(vec![]);
+    assert!(matches!(
+        client.story(&cache, &scope(), "WEB-42").await,
+        Err(AppError::Scope)
+    ));
+    assert!(server.received_requests().await.unwrap().is_empty());
+    Mock::given(method("GET"))
+        .and(path("/field"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"id":"customfield_24","name":"Acceptance criteria"}
+        ])))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET")).and(path("/issue/WEB-42")).and(query_param("fields","summary,description,subtasks,customfield_24"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "key":"WEB-42","fields":{"summary":"Profile","description":"Edit display name",
+                "customfield_24":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Email is read-only."}]}]},
+                "subtasks":[{"key":"WEB-1","fields":{"summary":"Test"}},{"key":"WEB-9","fields":{"summary":"API"}}]}
+        }))).mount(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/issue/WEB-1"))
+        .and(query_param("fields", "customfield_24"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "key":"WEB-1","fields":{"customfield_24":"Do not allow an empty name."}
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET")).and(path("/issue/WEB-42/comment")).and(query_param("startAt","0"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"total":2,"comments":[{"id":"41","created":"2026-12-18T16:00:00.000+0000","body":"First reply"}]})))
+        .mount(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/issue/WEB-42/comment"))
+        .and(query_param("startAt", "1"))
+        .respond_with(ResponseTemplate::new(403))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let story = client.story(&cache, &scope(), "WEB-1").await.unwrap();
+    let review =
+        crate::application::story::Context::build(&cache, &scope(), "WEB-1", Some(story)).unwrap();
+    assert!(review.story.contains("Email is read-only."));
+    assert!(review.task.contains("Test"));
+    assert!(review.task.contains("Do not allow an empty name."));
+    assert_eq!(review.sources.len(), 1);
+    assert_eq!(review.sources[0].text, "API");
+    assert!(
+        review
+            .warnings
+            .iter()
+            .any(|w| w.contains("Comments for WEB-42"))
+    );
+    let saved = crate::application::story::Context::build(&cache, &scope(), "WEB-1", None).unwrap();
+    assert_eq!(saved.story, "Parent");
+    assert!(!saved.warnings.is_empty());
+}
+
+#[tokio::test]
+async fn preview_fetches_only_known_images_from_the_connected_jira_site() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let mut cache = attachment_cache(&client);
+    cache.account_id = "other".into();
+    assert_eq!(
+        client.preview_attachment(&cache, "WEB-1", "81").await,
+        Err(AppError::Disconnected)
+    );
+    cache.account_id = client.account_id.clone();
+    for (key, id) in [
+        ("WEB-2", "81"),
+        ("WEB-1", "82"),
+        ("WEB-1", "83"),
+        ("WEB-1", "../81"),
+    ] {
+        assert!(client.preview_attachment(&cache, key, id).await.is_err());
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+    for (response, expected) in [
+        (ResponseTemplate::new(403), AppError::Forbidden),
+        (
+            ResponseTemplate::new(303).insert_header("Location", "/other"),
+            AppError::InvalidResponse,
+        ),
+        (
+            ResponseTemplate::new(200).set_body_string("<svg/>"),
+            AppError::UnsupportedImage,
+        ),
+    ] {
+        Mock::given(path("/attachment/content/81"))
+            .respond_with(response)
+            .expect(1)
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        assert_eq!(
+            client.preview_attachment(&cache, "WEB-1", "81").await,
+            Err(expected)
+        );
+    }
+    Mock::given(method("GET"))
+        .and(path("/attachment/content/81"))
+        .and(query_param("redirect", "false"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_bytes(include_bytes!("../../../icons/icon.png").to_vec()),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let image = client
+        .preview_attachment(&cache, "WEB-1", "81")
+        .await
+        .unwrap();
+    assert!(!image.reduced);
+    assert!(image.src.starts_with("data:image/png;base64,"));
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 4);
+    assert!(
+        requests
+            .iter()
+            .all(|r| r.method == "GET" && r.headers.contains_key("authorization"))
+    );
+    assert!(
+        !serde_json::to_string(&cache)
+            .unwrap()
+            .contains("data:image")
+    );
+}
+
+#[tokio::test]
+async fn oversized_images_use_bounded_jira_previews_without_redirects() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let cache = attachment_cache(&client);
+    let png = include_bytes!("../../../icons/icon.png");
+    let mut large_dimensions = png.to_vec();
+    // Simulate a long screenshot without allocating the decoded pixels.
+    large_dimensions[16..20].copy_from_slice(&2000u32.to_be_bytes());
+    large_dimensions[20..24].copy_from_slice(&20000u32.to_be_bytes());
+
+    for original in [large_dimensions.clone(), vec![0; 10 * 1024 * 1024 + 1]] {
+        Mock::given(path("/attachment/content/81"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(original))
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    for (size, body) in [
+        ("2048", png.to_vec()),
+        ("2048", large_dimensions),
+        ("1024", png.to_vec()),
+    ] {
+        Mock::given(method("GET"))
+            .and(path("/attachment/thumbnail/81"))
+            .and(query_param("width", size))
+            .and(query_param("height", size))
+            .and(query_param("redirect", "false"))
+            .and(query_param("fallbackToDefault", "false"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    for expected_requests in [2, 5] {
+        let image = client
+            .preview_attachment(&cache, "WEB-1", "81")
+            .await
+            .unwrap();
+        assert!(image.reduced);
+        assert!(image.src.starts_with("data:image/png;base64,"));
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(requests.len(), expected_requests);
+        assert!(
+            requests
+                .iter()
+                .all(|r| r.headers.contains_key("authorization"))
+        );
+    }
+}
+
 #[test]
 fn keeps_task_and_custom_subtask_metadata_and_reads_older_snapshots() {
     let mut raw = issue();
@@ -278,9 +707,7 @@ async fn detects_sprint_closure_without_ticket_changes_and_preserves_the_planned
     let info = convert::sprint_details(&closed).unwrap();
     assert_eq!(
         info.window(at).unwrap().through,
-        "2026-12-23T08:00:00Z"
-            .parse::<chrono::DateTime<Utc>>()
-            .unwrap()
+        "2026-12-23T08:00:00Z".parse::<jiff::Timestamp>().unwrap()
     );
     assert_ne!(info.end_date, info.complete_date);
     saved.scope.sprint.as_mut().unwrap().details = Some(info);
@@ -352,11 +779,11 @@ async fn automatic_checks_compare_all_personal_keys_and_revisions_without_fetchi
     saved.issues[0].comments = Some(vec![]);
     assert!(
         client
-            .needs_sync(&saved, at + chrono::Duration::minutes(15))
+            .needs_sync(&saved, at + jiff::SignedDuration::from_mins(15))
             .await
             .unwrap()
     );
-    saved.issues[0].updated = Some(at - chrono::Duration::minutes(2));
+    saved.issues[0].updated = Some(at - jiff::SignedDuration::from_mins(2));
     assert!(client.needs_sync(&saved, at).await.unwrap());
     saved.issues[0] = convert::issue(&second).unwrap();
     saved.issues[0].key = "WEB-3".into();
@@ -384,6 +811,7 @@ async fn opening_a_ticket_updates_only_changed_histories_and_recalculates_the_sp
     raw["fields"]["issuelinks"] = json!([]);
     let mut old = convert::issue(&raw).unwrap();
     old.history = Some(vec![]);
+    old.sprint_changes = Some(SprintHistory::Direct(vec![]));
     old.comments = Some(vec![]);
     let mut other = old.clone();
     other.source_id = Some(11);
@@ -437,12 +865,12 @@ async fn opening_a_ticket_updates_only_changed_histories_and_recalculates_the_sp
         Mock::given(method("GET"))
             .and(path(format!("/issue/10/{suffix}")))
             .respond_with(answer(body))
-            .expect(1)
+            .expect(if suffix == "comment" { 3 } else { 1 })
             .mount(&server)
             .await;
         Mock::given(path(format!("/issue/11/{suffix}")))
             .respond_with(ResponseTemplate::new(403))
-            .expect(0)
+            .expect(if suffix == "comment" { 1 } else { 0 })
             .mount(&server)
             .await;
     }
@@ -972,7 +1400,7 @@ async fn author_and_assignee_share_a_cached_photo_and_status_does_not_require_pe
     ] {
         Mock::given(path(format!("/issue/10/{suffix}")))
             .respond_with(answer(body))
-            .expect(1)
+            .expect(if suffix == "comment" { 2 } else { 1 })
             .mount(&server)
             .await;
     }
@@ -1073,6 +1501,246 @@ async fn restricted_link_metadata_preserves_visible_fields_and_old_snapshots() {
         .unwrap();
     assert_eq!(item.links[0].priority.as_deref(), Some("High"));
     assert!(item.links.iter().all(|link| link.assignee.is_none()));
+}
+
+#[tokio::test]
+async fn scope_reads_all_sprint_pages_and_backfills_legacy_evidence() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    client.custom_fields.get_or_init(|| CustomFields {
+        sprint: Some("customfield_90".into()),
+        ..Default::default()
+    });
+    let mut raw = issue();
+    raw["fields"]["issuetype"] = json!({"name":"Task","subtask":false});
+    raw["fields"]["updated"] = json!("2026-12-23T08:00:00Z");
+    raw["fields"]["comment"] = json!({"total":0});
+    let mut legacy = convert::issue(&raw).unwrap();
+    legacy.history = Some(vec![]);
+    legacy.comments = Some(vec![]);
+    let first = json!({"id":"1","created":"2026-12-19T12:00:00Z","items":[
+        {"field":"Sprint","from":null,"to":"17"},
+        {"field":"Sprint","fieldId":"customfield_91","from":null,"to":"7"}
+    ]});
+    let second = json!({"id":"2","created":"2026-12-22T13:00:00+0300","items":[
+        {"fieldId":"customfield_90","from":"17","to":"17, 7"}
+    ]});
+    for (offset, rows) in [("0", json!([first])), ("1", json!([first, second]))] {
+        Mock::given(method("GET"))
+            .and(path("/issue/10/changelog"))
+            .and(query_param("startAt", offset))
+            .respond_with(answer(json!({"total":3,"values":rows})))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let item = client
+        .read_item(raw.clone(), Some(legacy), false)
+        .await
+        .unwrap();
+    let cached = serde_json::from_value(serde_json::to_value(item).unwrap()).unwrap();
+    let item = client.read_item(raw, Some(cached), false).await.unwrap();
+    assert!(
+        matches!(&item.sprint_changes, Some(SprintHistory::Direct(changes)) if changes.len() == 2)
+    );
+    let mut scope = scope();
+    scope.sprint.as_mut().unwrap().details = convert::sprint_details(&json!({
+        "state":"active","startDate":"2026-12-20T00:00:00Z","endDate":"2026-12-21T00:00:00Z"
+    }));
+    let result = analyze(Snapshot {
+        freshness: Default::default(),
+        velocity: None,
+        avatars: None,
+        worklogs: None,
+        kpi: Default::default(),
+        scope,
+        as_of: "2026-12-23T12:00:00Z".parse().unwrap(),
+        minute_precision: false,
+        issues: vec![item],
+    })
+    .unwrap();
+    let reports = serde_json::to_value(result.reports).unwrap();
+    assert_eq!(
+        reports["scopeChart"]["additions"],
+        json!([
+            {"key":"WEB-1","at":"2026-12-22T10:00:00Z","inferred":false}
+        ])
+    );
+}
+
+#[tokio::test]
+async fn subtasks_share_parent_sprint_evidence_without_counting_the_parent() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let mut rows = vec![];
+    for (id, created, parent) in [(10, 18, 50), (11, 23, 50), (12, 19, 51)] {
+        let mut raw = issue();
+        raw["id"] = json!(id.to_string());
+        raw["key"] = json!(format!("WEB-{id}"));
+        raw["fields"]["created"] = json!(format!("2026-12-{created}T08:00:00Z"));
+        raw["fields"]["parent"] = json!({"id":parent.to_string()});
+        raw["fields"]["comment"] = json!({"total":0});
+        raw["fields"]["issuelinks"] = json!([]);
+        rows.push(raw);
+        Mock::given(path(format!("/issue/{id}/changelog")))
+            .respond_with(answer(json!({"total":0,"values":[]})))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(path("/field"))
+        .respond_with(answer(json!([])))
+        .mount(&server)
+        .await;
+    Mock::given(path("/search/jql"))
+        .respond_with(answer(json!({"isLast":true,"issues":rows})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/issue/50/changelog")).respond_with(answer(json!({"total":1,"values":[
+        {"id":"4","created":"2026-12-22T09:00:00Z","items":[{"field":"Sprint","from":null,"to":"7"}]}
+    ]}))).expect(1).mount(&server).await;
+    Mock::given(path("/issue/51/changelog"))
+        .respond_with(ResponseTemplate::new(403))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mut selection = scope();
+    selection.sprint.as_mut().unwrap().details = convert::sprint_details(&json!({
+        "state":"active","startDate":"2026-12-20T00:00:00Z"
+    }));
+    let mut snapshot = client.initial(selection, &[], |_, _| {}).await.unwrap();
+    snapshot.as_of = "2026-12-24T00:00:00Z".parse().unwrap();
+    let result = analyze(snapshot).unwrap();
+    assert_eq!(result.report.tickets.len(), 3);
+    let reports = serde_json::to_value(result.reports).unwrap();
+    let chart = &reports["scopeChart"];
+    assert_eq!(chart["unknown"], 1);
+    assert_eq!(
+        chart["additions"],
+        json!([
+            {"key":"WEB-10","at":"2026-12-22T09:00:00Z","inferred":true},
+            {"key":"WEB-11","at":"2026-12-23T08:00:00Z","inferred":true}
+        ])
+    );
+    assert_eq!(chart["series"][3]["subtasks"], 2);
+    assert_eq!(chart["series"][3]["total"], 2);
+}
+
+#[tokio::test]
+async fn older_active_sprint_counts_proven_additions_then_loads_only_missing_history() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let mut selection = scope();
+    selection.sprint.as_mut().unwrap().details = convert::sprint_details(&json!({
+        "state":"active","startDate":"2026-12-20T00:00:00Z"
+    }));
+    let mut rows = vec![];
+    let mut issues = vec![];
+    for (id, created) in [(10, 18), (11, 21)] {
+        let mut raw = issue();
+        raw["id"] = json!(id.to_string());
+        raw["key"] = json!(format!("WEB-{id}"));
+        raw["fields"]["created"] = json!(format!("2026-12-{created}T08:00:00Z"));
+        raw["fields"]["updated"] = json!("2026-12-23T08:00:00Z");
+        raw["fields"]["parent"] = json!({"id":"50"});
+        let mut item = convert::issue(&raw).unwrap();
+        item.history = Some(vec![]);
+        item.comments = Some(vec![]);
+        issues.push(item);
+        rows.push(raw);
+        Mock::given(path(format!("/issue/{id}/changelog")))
+            .respond_with(answer(json!({"total":0,"values":[]})))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(path(format!("/issue/{id}/comment")))
+            .respond_with(ResponseTemplate::new(403))
+            .expect(0)
+            .mount(&server)
+            .await;
+    }
+    let mut saved = Snapshot {
+        freshness: Default::default(),
+        velocity: None,
+        avatars: None,
+        worklogs: None,
+        kpi: Default::default(),
+        scope: selection,
+        issues,
+        as_of: "2026-12-24T00:00:00Z".parse().unwrap(),
+        minute_precision: false,
+    };
+    let chart = |s: &Snapshot| {
+        serde_json::to_value(analyze(s.clone()).unwrap().reports).unwrap()["scopeChart"].take()
+    };
+    let before = chart(&saved);
+    assert_eq!(before["unknown"], 1);
+    assert_eq!(
+        before["additions"],
+        json!([
+            {"key":"WEB-11","at":"2026-12-21T08:00:00Z","inferred":true,"earliest":true}
+        ])
+    );
+    Mock::given(path("/field"))
+        .respond_with(answer(json!([])))
+        .mount(&server)
+        .await;
+    Mock::given(path("/search/jql"))
+        .respond_with(answer(json!({"isLast":true,"issues":rows})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/issue/50/changelog")).respond_with(answer(json!({"total":1,"values":[
+        {"id":"4","created":"2026-12-22T09:00:00Z","items":[{"field":"Sprint","from":null,"to":"7"}]}
+    ]}))).expect(1).mount(&server).await;
+    assert!(
+        client
+            .refresh(&mut saved, Refresh::Section(Section::Scope))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !client
+            .refresh(&mut saved, Refresh::Section(Section::Scope))
+            .await
+            .unwrap()
+    );
+    let after = chart(&saved);
+    assert_eq!(after["unknown"], 0);
+    assert_eq!(
+        after["additions"],
+        json!([
+            {"key":"WEB-10","at":"2026-12-22T09:00:00Z","inferred":true},
+            {"key":"WEB-11","at":"2026-12-22T09:00:00Z","inferred":true}
+        ])
+    );
+}
+
+#[tokio::test]
+async fn malformed_or_partial_changelogs_preserve_unknown_sprint_history() {
+    let server = MockServer::start().await;
+    let mut raw = issue();
+    raw["fields"]["issuetype"] = json!({"name":"Story","subtask":false});
+    raw["fields"]["comment"] = json!({"total":0});
+    let first = json!({"id":"1","created":"2026-12-19T12:00:00Z","items":[
+        {"field":"Sprint","from":null,"to":"Sprint 7"}
+    ]});
+    assert!(convert::sprint_changes(std::slice::from_ref(&first), None).is_none());
+    assert!(convert::changes(vec![first]).unwrap().is_empty());
+    Mock::given(path("/issue/10/changelog"))
+        .and(query_param("startAt", "0"))
+        .respond_with(answer(json!({"total":2,"values":[{"id":"1","items":[]}]})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/issue/10/changelog"))
+        .and(query_param("startAt", "1"))
+        .respond_with(ResponseTemplate::new(403))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let item = fixture(&server).read_item(raw, None, false).await.unwrap();
+    assert!(item.sprint_changes.is_none());
+    assert!(item.history.is_none());
 }
 
 #[tokio::test]
@@ -1221,7 +1889,7 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
         worklogs: None,
         kpi: Default::default(),
         scope: scope(),
-        as_of: Utc::now(),
+        as_of: Timestamp::now(),
         minute_precision: false,
         issues: vec![invalid],
     };
@@ -1243,7 +1911,7 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
             worklogs: None,
             kpi: Default::default(),
             scope: s,
-            as_of: Utc::now(),
+            as_of: Timestamp::now(),
             minute_precision: false,
             issues: vec![],
         });
@@ -1263,7 +1931,7 @@ fn missing_history_is_reported_and_new_data_only_replaces_its_scope() {
         worklogs: None,
         kpi: Default::default(),
         scope: next_scope,
-        as_of: Utc::now(),
+        as_of: Timestamp::now(),
         minute_precision: false,
         issues: vec![],
     });
@@ -1359,7 +2027,7 @@ fn quoted_reports_and_code_stay_readable_without_overriding_the_actual_request()
 async fn incremental_refresh_downloads_only_two_revisions_and_detects_removal() {
     let server = MockServer::start().await;
     let client = fixture(&server);
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut rows: Vec<_> = (1..=33)
         .map(|i| {
             let mut row = issue();
@@ -1450,7 +2118,7 @@ async fn incremental_refresh_downloads_only_two_revisions_and_detects_removal() 
 }
 
 #[tokio::test]
-async fn opening_missing_details_reuses_saved_history_and_only_reads_comments_once() {
+async fn opening_details_reuses_history_but_rechecks_comment_visibility() {
     let server = MockServer::start().await;
     let client = fixture(&server);
     let mut raw = issue();
@@ -1472,7 +2140,7 @@ async fn opening_missing_details_reuses_saved_history_and_only_reads_comments_on
         .expect(1)
         .mount(&server)
         .await;
-    Mock::given(path("/issue/10/comment")).respond_with(answer(json!({"total":1,"comments":[{"id":"81","body":"Visible note","created":"2026-12-19T08:00:00Z"}]}))).expect(1).mount(&server).await;
+    Mock::given(path("/issue/10/comment")).respond_with(answer(json!({"total":1,"comments":[{"id":"81","body":"Visible note","created":"2026-12-19T08:00:00Z"}]}))).expect(2).mount(&server).await;
     let mut saved = client.initial(scope(), &[], |_, _| {}).await.unwrap();
     assert_eq!(saved.issues[0].deferred_comments, Some(1));
     assert!(
@@ -1500,6 +2168,79 @@ async fn opening_missing_details_reuses_saved_history_and_only_reads_comments_on
     cache.snapshots[0].issues[0].source_id = Some(10);
     assert!(cache.share_details(&selection));
     assert!(cache.snapshots[0].issues[0].details.is_some());
-    assert_eq!(cache.snapshots[0].issues[0].deferred_comments, None);
+    assert_eq!(cache.snapshots[0].issues[0].deferred_comments, Some(1));
+    assert!(cache.snapshots[0].issues[0].comments.is_none());
     assert!(!cache.share_details(&selection));
+}
+
+#[tokio::test]
+async fn unchanged_revision_drops_revoked_comments_in_every_saved_selection() {
+    let server = MockServer::start().await;
+    let client = fixture(&server);
+    let mut raw = issue();
+    raw["fields"]["updated"] = json!("2026-12-23T08:00:00Z");
+    raw["fields"]["issuelinks"] = json!([]);
+    let mut item = convert::issue(&raw).unwrap();
+    item.history = Some(vec![]);
+    item.comments = Some(
+        convert::notes(vec![json!({
+            "id":"7", "body":"Old discussion", "created":"2026-12-22T08:00:00Z"
+        })])
+        .unwrap(),
+    );
+    item.profiles.comments.insert("7".into(), "photo".into());
+    let at: Timestamp = "2026-12-24T00:00:00Z".parse().unwrap();
+    item.comments_checked_at = Some(at);
+    assert!(!item.discussion_due(at + jiff::SignedDuration::from_mins(14)));
+    assert!(item.discussion_due(at + jiff::SignedDuration::from_mins(15)));
+    let mut saved = Snapshot {
+        freshness: Default::default(),
+        velocity: None,
+        avatars: Some(Default::default()),
+        worklogs: None,
+        kpi: Default::default(),
+        scope: scope(),
+        as_of: at,
+        minute_precision: false,
+        issues: vec![item],
+    };
+    saved.scope.sprint = None;
+    let mut second = saved.clone();
+    second.scope = scope();
+    Mock::given(path("/search/jql"))
+        .respond_with(answer(json!({"isLast":true,"issues":[raw]})))
+        .expect(3)
+        .mount(&server)
+        .await;
+    Mock::given(path("/issue/10/comment"))
+        .respond_with(answer(json!({"total":1,"comments":[{
+            "id":"8","body":"New visible comment","created":"2026-12-22T10:00:00Z"
+        }]})))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/issue/10/comment"))
+        .respond_with(ResponseTemplate::new(403))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(client.refresh(&mut saved, Refresh::Check).await.unwrap());
+    assert_eq!(saved.issues[0].comments.as_ref().unwrap()[0].id, "8");
+    assert!(saved.issues[0].profiles.comments.is_empty());
+    assert!(!client.refresh(&mut saved, Refresh::Check).await.unwrap());
+    let mut cache = Cache {
+        site: client.auth.site.clone(),
+        account_id: client.account_id.clone(),
+        snapshots: vec![saved, second],
+    };
+    assert!(cache.invalidate_discussions(0));
+    assert!(cache.snapshots[1].issues[0].comments.is_none());
+    assert!(cache.snapshots[1].issues[0].profiles.comments.is_empty());
+    let saved = &mut cache.snapshots[0];
+    saved.issues[0].comments_checked_at = None; // legacy snapshot
+    assert!(client.refresh(saved, Refresh::Check).await.unwrap());
+    assert!(saved.issues[0].comments.is_none());
+    assert!(saved.issues[0].history.is_some());
+    assert_eq!(analyze(saved.clone()).unwrap().missing_comments, ["WEB-1"]);
 }

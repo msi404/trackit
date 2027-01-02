@@ -5,10 +5,10 @@ use Reason::{
     MissingAccess, MissingTestData, TestEnvironment, Uncategorized,
 };
 use Status::*;
-use chrono::Duration;
+use jiff::SignedDuration as Duration;
 
-fn time(minute: i64) -> DateTime<Utc> {
-    DateTime::UNIX_EPOCH + Duration::minutes(minute)
+fn time(minute: i64) -> Timestamp {
+    Timestamp::UNIX_EPOCH + Duration::from_mins(minute)
 }
 
 fn evaluate(
@@ -49,6 +49,98 @@ fn review(messages: &[&str]) -> PendingReview {
         .map(|(i, &text)| (i as i64 * 35, "Reviewer", text))
         .collect::<Vec<_>>();
     evaluate(&[(0, Pending)], &notes, &[]).remove(&0).unwrap()
+}
+
+#[test]
+fn a_linked_answer_is_visible_only_on_its_question_and_visit() {
+    use crate::domain::Reply;
+    let history = timeline(
+        [InQa, Pending, InQa, Pending]
+            .into_iter()
+            .enumerate()
+            .map(|(i, status)| Event {
+                at: time(i as i64 * 10),
+                status,
+            })
+            .collect(),
+        time(60),
+    )
+    .unwrap();
+    let note = |at, text: &str, reply| Comment {
+        id: format!("c{at}"),
+        at: time(at),
+        author: "Tester".into(),
+        text: text.into(),
+        mentions: vec![],
+        reply,
+    };
+    let reply = || Some(Reply::Parent("c9".into()));
+    let comments = vec![
+        note(
+            9,
+            "Should we allow editing old versions? We need a product decision.",
+            None,
+        ),
+        note(11, "Thanks, I'll check.", reply()),
+        note(12, "Is this the intended behavior?", reply()),
+        note(
+            13,
+            "> This is the intended behavior.\nStill waiting.",
+            reply(),
+        ),
+        note(14, "Yes, this is the intended behavior.", None),
+        note(
+            40,
+            "Based on the latest story, yes, this is the intended behavior. I hope this answers your question.",
+            reply(),
+        ),
+    ];
+    let mut cases = ConversationEngine.classify(&history.visits, &comments, &[], time(60));
+    assert!(follow_ups(&history.visits, &comments, &mut cases, time(30)).is_empty());
+    let answers = follow_ups(&history.visits, &comments, &mut cases, time(60));
+    assert_eq!(answers["c9"], "c40");
+    assert_eq!(cases[&1].reason, BusinessQuestion);
+    assert!(
+        cases[&1]
+            .sources
+            .iter()
+            .any(|s| s.comment_id == "c40" && s.signals.contains(&Answer))
+    );
+    assert!(
+        !cases[&3]
+            .sources
+            .iter()
+            .any(|s| s.signals.contains(&Answer))
+    );
+}
+
+#[test]
+fn only_current_done_on_the_ticket_marks_a_bug_resolved() {
+    for (statuses, resolved) in [
+        (vec![InQa, Pending], None),
+        (vec![InQa, Pending, Development, InQa], None),
+        (vec![InQa, Pending, Done], Some(time(20))),
+        (vec![InQa, Pending, Done, Development], None),
+        (vec![InQa, Pending, Done, InQa, Done], Some(time(40))),
+    ] {
+        let history = timeline(
+            statuses
+                .into_iter()
+                .enumerate()
+                .map(|(i, status)| Event {
+                    at: time(i as i64 * 10),
+                    status,
+                })
+                .collect(),
+            time(60),
+        )
+        .unwrap();
+        let mut cases = BTreeMap::from([(1, review(&["QA verification failed."]))]);
+        follow_ups(&history.visits, &[], &mut cases, time(60));
+        assert_eq!(cases[&1].reason, Bug);
+        assert_eq!(cases[&1].resolved_at, resolved);
+        assert_eq!(ids(&cases[&1]), ["0"]);
+    }
 }
 
 #[test]
