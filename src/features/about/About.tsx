@@ -3,6 +3,7 @@ import Lozenge from "@atlaskit/lozenge";
 import Tabs, { Tab, TabPanel } from "@atlaskit/tabs";
 import { SegmentedTabList } from "@/components/SegmentedTabList";
 import { version } from "../../../src-tauri/tauri.conf.json";
+import { KpiGuide } from "./KpiGuide";
 import { PendingGuide, TimeGuide } from "./Metrics";
 import { ModelGuide, PrivacyGuide } from "./Technology";
 import { Walkthrough } from "./Walkthrough";
@@ -13,6 +14,7 @@ const topics = [
   { title: "Time & scope", Page: TimeGuide },
   { title: "Pending reasons", Page: PendingGuide },
   { title: "Local AI", Page: ModelGuide },
+  { title: "KPI Center", Page: KpiGuide },
   { title: "Privacy", Page: PrivacyGuide },
 ];
 
@@ -29,8 +31,8 @@ const About = () => {
             <Lozenge appearance="neutral">v{version}</Lozenge>
           </div>
           <p className="mt-1 text-muted-foreground">
-            See where your Jira tickets spend time and what may have prompted
-            each return to Pending.
+            Follow your Jira tickets from creation to completion, check why work
+            paused and see which returns affect your sprint score.
           </p>
         </div>
       </div>

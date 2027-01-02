@@ -2,6 +2,7 @@ import Heading from "@atlaskit/heading";
 import { MetricText } from "@atlaskit/primitives/compiled";
 import { useState } from "react";
 import { DisplayMenu } from "@/features/dashboard/DisplayMenu";
+import { OutcomeBadge } from "@/features/dashboard/EvidenceBadge";
 import {
   duration,
   reasonColors,
@@ -66,6 +67,11 @@ export const PendingGuide = () => {
         </Heading>
         <div className="guide-copy">
           <p>
+            In <strong>Pending review</strong>, select the row to expand its
+            evidence. Select it again to collapse it. The ticket key opens the
+            full history.
+          </p>
+          <p>
             <strong>Reviewed</strong> counts the distinct comments examined
             across the ticket. <strong>Cited</strong> counts the comments that
             support or challenge the explanation for this particular visit.
@@ -76,18 +82,43 @@ export const PendingGuide = () => {
             keeps the whole conversation visible when you filter the timeline.
           </p>
           <p>
-            A comment from the preceding status can explain a move. A later
-            reply can correct it, even after a quick exit. A successful retest
-            can follow a genuine failure. An explicit retraction can change the
-            suggestion.
+            <strong>With replies</strong> groups the thread across status
+            changes. <strong>Visit context</strong> adds comments posted during
+            the visit. Use <strong>All comments</strong> to check for later
+            corrections or a competing explanation.
           </p>
+        </div>
+        <div className="mt-6">
+          <Heading as="h3" size="small">
+            What happened next?
+          </Heading>
+          <dl className="guide-glossary">
+            <div>
+              <dt>
+                <OutcomeBadge label="Answered" />
+              </dt>
+              <dd>
+                A reply appears to answer a cited question. Check the reply
+                number to see what it covers. Other questions may still be open.
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <OutcomeBadge label="Resolved" />
+              </dt>
+              <dd>
+                A ticket with a reported bug is now Done. The badge shows the
+                ticket’s status. Read the retest evidence to confirm the fix.
+              </dd>
+            </div>
+          </dl>
         </div>
         <div className="guide-result mt-5">
           <strong>Reason and responsibility are separate</strong>
           <p className="mt-1">
-            “Bug” describes a failure. “Likely area” points to where to
-            investigate, such as the backend. Trackit never assigns personal
-            fault or deducts KPI points.
+            “Bug” describes a reported failure. “Area” suggests where to
+            investigate. Neither assigns fault. The KPI Center tab explains how
+            Jira transitions count toward Quality.
           </p>
         </div>
       </section>
@@ -156,10 +187,17 @@ export const TimeGuide = () => {
             the ticket reopens.
           </p>
           <p>
-            In ticket details, <strong>Lead time</strong> starts at creation.
-            <strong> Cycle time</strong> starts at the first active status. Both
-            run through final completion or the snapshot for open tickets. They
-            include waiting time and any time between completion and reopening.
+            Open a ticket and choose <strong>Lead time</strong> to start at
+            creation or <strong>Cycle time</strong> to start at the first active
+            status. Trackit remembers your choice. Select a status in the
+            breakdown to see the visits in that period.
+          </p>
+          <p>
+            Cycle time skips the initial queue, including To Do and Ready for
+            development. If work never entered an active status, cycle time is
+            unavailable. Both clocks include later waits and time between
+            completion and reopening. They stop at final completion or, for open
+            tickets, the snapshot.
           </p>
           <p>
             In the table, <strong>Time in status</strong> shows the current

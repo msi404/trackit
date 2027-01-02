@@ -6,30 +6,36 @@ import {
   ClockIcon,
   CommentIcon,
   DataFlowIcon,
-  DecisionIcon,
+  ScorecardIcon,
+  WorkItemsIcon,
 } from "@/lib/icons";
 import examples from "./examples.json";
 
 const steps = [
   {
+    icon: WorkItemsIcon,
+    title: "Start with Overview",
+    text: "Choose a project or sprint to see your assigned tickets. Use the Scope chart to check what entered the sprint late. Open All tickets for the list without charts.",
+  },
+  {
     icon: ClockIcon,
-    title: "Rebuild the timeline",
-    text: "Trackit reads Jira’s status changes and adds up every visit. A Status badge marks a progress report or QA result at any stage. Only Pending visits get a suggested reason.",
-  },
-  {
-    icon: CommentIcon,
-    title: "Read the whole discussion",
-    text: "For a ticket with a Pending visit, Trackit checks every visible comment, including yours. Timing helps connect each reply to the right visit.",
-  },
-  {
-    icon: DecisionIcon,
-    title: "Look for clear evidence",
-    text: "Rules recognize explicit failures, questions, corrections and dependencies in English and Arabic. A clear statement can be enough on its own.",
+    title: "Compare elapsed and logged time",
+    text: "Open a ticket to compare Lead time and Cycle time. Both include nights and weekends. Worklog shows the time you recorded in Jira.",
   },
   {
     icon: DataFlowIcon,
-    title: "Compare indirect wording",
-    text: "For selected English sentences, a local model looks for similar examples. Trackit combines the evidence and suggests one reason for each visit.",
+    title: "Follow linked work",
+    text: "Use Node view to trace dependencies. Open a ticket to inspect its history, comments and linked work items.",
+  },
+  {
+    icon: CommentIcon,
+    title: "Investigate a pause",
+    text: "Expand a row in Pending review. Compare the cited comments with later replies to see why the ticket moved and what happened next.",
+  },
+  {
+    icon: ScorecardIcon,
+    title: "Check the sprint score",
+    text: "Open KPI Center and select Returns under Jira evidence. Each row opens the evidence for one transition, even when a ticket appears more than once.",
   },
 ];
 
@@ -43,12 +49,16 @@ const Example = () => {
     <section className="panel guide-card" aria-labelledby="example-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Heading id="example-title" as="h2" size="medium">
-          Try an example
+          Try a Pending review
         </Heading>
         <Lozenge appearance="discovery">
           Sample {selected + 1} of {examples.length}
         </Lozenge>
       </div>
+      <p className="mt-2 text-muted-foreground">
+        Choose a fictional discussion to see which comments support the
+        suggested reason.
+      </p>
       <div className="mt-4 mb-1">
         <Select
           inputId="guide-example"
@@ -91,7 +101,7 @@ const Example = () => {
             <span aria-hidden>·</span>
             <strong>
               {item.method === "Similar wording"
-                ? "Local model · Similar wording"
+                ? "Built-in model · Similar wording"
                 : item.method === "Rules"
                   ? "Explicit rules"
                   : "Model skipped"}
@@ -108,11 +118,11 @@ export const Walkthrough = () => {
     <div className="guide-grid">
       <section className="panel guide-card">
         <Heading as="h2" size="medium">
-          Does every ticket use AI?
+          Find your way around Trackit
         </Heading>
         <p className="mt-2">
-          No. Trackit builds a timeline for each ticket. Only some comments need
-          the local model.
+          Trackit reads Jira without changing it. You can use every view below
+          with local AI turned off.
         </p>
         <ol className="guide-steps mt-6">
           {steps.map(({ icon: Icon, title, text }) => (

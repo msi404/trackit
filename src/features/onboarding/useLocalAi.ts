@@ -3,15 +3,18 @@ import { localAiEnabled, setLocalAi } from "@/services/localAi";
 
 const key = ["local-ai"] as const;
 
-export const useLocalAi = () => {
-  const client = useQueryClient();
-  const setting = useQuery({
+export const useLocalAiSetting = () =>
+  useQuery({
     queryKey: key,
     queryFn: localAiEnabled,
     networkMode: "always",
     staleTime: Infinity,
     retry: false,
   });
+
+export const useLocalAi = () => {
+  const client = useQueryClient();
+  const setting = useLocalAiSetting();
   const save = useMutation({
     mutationFn: setLocalAi,
     networkMode: "always",

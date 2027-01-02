@@ -414,10 +414,12 @@ describe("Sample workspace", () => {
     expect(screen.getByText("Model skipped")).toBeVisible();
     expect(screen.getByText("No comments analyzed")).toBeVisible();
     await chooseExample("An indirect failure");
-    expect(screen.getByText("Local model · Similar wording")).toBeVisible();
+    expect(screen.getByText("Built-in model · Similar wording")).toBeVisible();
     expect(screen.getByText("1 cited · 1 reviewed")).toBeVisible();
     await user.click(screen.getByRole("tab", { name: "Pending reasons" }));
     const panel = within(screen.getByRole("tabpanel"));
+    expect(panel.getByText("Answered")).toBeVisible();
+    expect(panel.getByText("Resolved")).toBeVisible();
     for (const reason of [
       "Bug",
       "Clarification",
@@ -434,7 +436,45 @@ describe("Sample workspace", () => {
     }
     await user.keyboard("{ArrowRight}");
     expect(await screen.findByText("Potion Base 8M")).toBeVisible();
+    expect(screen.getByText("Local AI off")).toBeVisible();
+    expect(screen.getByText("Enable local AI")).toBeVisible();
+    await user.click(screen.getByText("More about the technology"));
     expect(screen.getByText("Operations research")).toBeVisible();
+  });
+
+  it("shows the active AI setting and lets readers practice one return exclusion offline", async () => {
+    localStorage.setItem("trackit.localAi", "on");
+    const models = vi.spyOn(stories, "storyModels").mockResolvedValue([]);
+    try {
+      const user = await renderWorkspace();
+      await user.click(screen.getByRole("link", { name: "About" }));
+      await user.click(await screen.findByRole("tab", { name: "Local AI" }));
+      expect(screen.getByText("Local AI on")).toBeVisible();
+      expect(models).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("tab", { name: "KPI Center" }));
+      const example = within(
+        screen.getByRole("region", { name: "One ticket, two returns" }),
+      );
+      expect(example.getByRole("status")).toHaveTextContent(
+        "1 code review return · 1 QA return",
+      );
+      await user.click(
+        example.getByRole("button", { name: "Exclude from Quality" }),
+      );
+      expect(example.getByRole("status")).toHaveTextContent(
+        "0 code review returns · 1 QA return",
+      );
+      expect(example.getByText("Excluded by you")).toBeVisible();
+      await user.click(
+        example.getByRole("button", { name: "Restore to Quality" }),
+      );
+      expect(example.queryByText("Excluded by you")).not.toBeInTheDocument();
+      expect(example.getByRole("status")).toHaveTextContent(
+        "1 code review return · 1 QA return",
+      );
+    } finally {
+      models.mockRestore();
+    }
   });
 
   it("keeps the example conversion independent of Overview and its status filter", async () => {

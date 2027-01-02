@@ -26,7 +26,9 @@ A fresh checkout contains only the source. Install the [build prerequisites](#ru
 
 ## Explore About
 
-Choose **About** in the top bar before or after signing in. The [About page](docs/previews/about.png) works offline. Its five tabs explain the workflow, time and scope, Pending reasons, the local language model and privacy.
+Choose **About** in the top bar before or after signing in. The [About page](docs/previews/about.png) works offline. Its six tabs cover the workspace, time and scope, Pending reasons, local AI, KPI Center and privacy.
+
+In **Local AI**, check whether the optional story tools are on and learn how the built-in Pending model works independently. In **KPI Center**, practice excluding and restoring one return without changing a saved score.
 
 Under **How it works**, compare **No visit to Pending** with **An indirect failure**. Both use the same comment. Only the second ticket needs a reason for a Pending visit. The fictional examples cover all ten reasons. A Rust test checks their results and citations against the classifier. Under **Time & scope**, try the weekend conversion without changing workspace settings.
 

@@ -6,16 +6,10 @@ import { useState } from "react";
 import type { Ticket } from "@/types/workspace";
 import type { ActivityGroup, PendingActivity } from "./activity";
 import { useDashboard } from "./context";
-import { EvidenceBadge } from "./EvidenceBadge";
+import { EvidenceBadge, OutcomeBadge } from "./EvidenceBadge";
 import { PagedList } from "./Pagination";
 import { CommentList, JiraLink } from "./TicketContext";
 import { usePendingEvidence, visitComments } from "./usePendingEvidence";
-
-const OutcomeBadge = ({ label }: { label: "Resolved" | "Answered" }) => (
-  <span className="pending-outcome">
-    <Lozenge appearance="accent-green">{label}</Lozenge>
-  </span>
-);
 
 export const VisitOutcome = ({
   visit,
